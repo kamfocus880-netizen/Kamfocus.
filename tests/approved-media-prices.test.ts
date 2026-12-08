@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
     databaseUrl: "",
     isProduction: false,
     mediaWorkerEnabled: true,
-    freeAiApiKey: "test-free-ai-key",
+    huggingFaceToken: "test-hf-token",
     geminiApiKey: "test-gemini-key",
     sessionJwtSecret: "",
     phoneIndexSecret: "",
@@ -80,7 +80,7 @@ function makeContext(verified = true): TrpcContext {
 }
 
 beforeEach(() => {
-  mocks.env.freeAiApiKey = "test-free-ai-key";
+  mocks.env.huggingFaceToken = "test-hf-token";
   mocks.env.geminiApiKey = "test-gemini-key";
   // This value exists only in the mocked test ENV; the preview configuration is untouched.
   mocks.env.mediaWorkerEnabled = false;
@@ -240,14 +240,14 @@ describe("approved media prices (mocked tRPC and database)", () => {
     expect(mocks.storeSource).not.toHaveBeenCalled();
   });
 
-  it("route amélioration et fusion vers Free.ai avec accord et données privées, sans crédit Kam Focus", async () => {
+  it("route amélioration et fusion vers Hugging Face avec accord et données privées, sans crédit Kam Focus", async () => {
     mocks.env.mediaWorkerEnabled = true;
     const caller = appRouter.createCaller(makeContext());
     const onePhoto = [{ kind: "upload" as const, image: { contentType: "image/jpeg" as const, dataBase64: "AAAA" } }];
     const requestKey = "00000000-0000-4000-8000-000000000321";
     const first = await caller.media.editPhoto({ requestKey, mode: "enhance", references: onePhoto, consent: true });
     const enhance = mocks.createProjectAndJob.mock.calls[0][0];
-    expect(enhance).toMatchObject({ kind: "image", provider: "free.ai", model: "free-ai-image-enhance", creditCost: 0 });
+    expect(enhance).toMatchObject({ kind: "image", provider: "huggingface", model: "black-forest-labs/FLUX.1-Kontext-dev", creditCost: 0 });
     const enhancePayload = JSON.parse(await enhance.prepareRequestPayload());
     expect(enhancePayload.photoEdit).toMatchObject({ mode: "enhance", consent: true, references: [{ kind: "upload", key: expect.stringMatching(/^kam-focus\/photo-edit\/37\//) }] });
     expect(enhancePayload.photoEdit.consentedAt).toBeTruthy();
@@ -263,7 +263,7 @@ describe("approved media prices (mocked tRPC and database)", () => {
     mocks.getUserJob.mockResolvedValue(null);
     await caller.media.editPhoto({ requestKey: "00000000-0000-4000-8000-000000000322", mode: "merge", prompt: "Créer une scène dans un parc.", references: twoPhotos, consent: true });
     const merge = mocks.createProjectAndJob.mock.calls[1][0];
-    expect(merge).toMatchObject({ kind: "image", provider: "free.ai", model: "free-ai-image-edit", creditCost: 0 });
+    expect(merge).toMatchObject({ kind: "image", provider: "huggingface", model: "black-forest-labs/FLUX.1-Kontext-dev", creditCost: 0 });
     const mergePayload = JSON.parse(await merge.prepareRequestPayload());
     expect(mergePayload.photoEdit).toMatchObject({ mode: "merge", prompt: "Créer une scène dans un parc.", consent: true });
     expect(mergePayload.photoEdit.references).toHaveLength(2);
@@ -272,9 +272,9 @@ describe("approved media prices (mocked tRPC and database)", () => {
     expect(mocks.wallet).not.toHaveBeenCalled();
   });
 
-  it("refuse les modes photo si Free.ai est indisponible, sans basculer vers Gemini", async () => {
+  it("refuse les modes photo si Hugging Face est indisponible, sans basculer vers Gemini", async () => {
     mocks.env.mediaWorkerEnabled = true;
-    mocks.env.freeAiApiKey = "";
+    mocks.env.huggingFaceToken = "";
     const caller = appRouter.createCaller(makeContext());
     await expect(caller.media.editPhoto({
       requestKey: "00000000-0000-4000-8000-000000000321",

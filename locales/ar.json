@@ -586,7 +586,7 @@
   "La création n’a pas abouti. Vérifiez vos projets ou réessayez plus tard.": "لم يكتمل الإنشاء. تحقّق من مشاريعك أو حاول مرة أخرى لاحقًا.",
   "Le média terminé est introuvable dans votre compte.": "تعذر العثور على الوسائط المكتملة في حسابك.",
   "Le téléchargement du média est temporairement indisponible.": "تنزيل الوسائط غير متاح مؤقتًا.",
-  "La clé Free.ai n’est pas disponible côté serveur.": "مفتاح Free.ai غير متاح على الخادم.",
+  "Le jeton Hugging Face (HF_TOKEN) n’est pas disponible côté serveur.": "رمز Hugging Face (HF_TOKEN) غير متاح على الخادم.",
   "La retouche photo n’est pas disponible pour le moment.": "تحرير الصور غير متاح حاليًا.",
   "Une ou plusieurs photos ne sont pas valides. Choisissez des images qui vous appartiennent et respectez les limites indiquées.": "صورة واحدة أو أكثر غير صالحة. اختر صورًا تملكها والتزم بالحدود الموضحة.",
   "La génération vidéo n’est pas disponible pour le moment.": "إنشاء الفيديو غير متاح حاليًا.",

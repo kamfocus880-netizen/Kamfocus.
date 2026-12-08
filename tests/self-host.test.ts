@@ -27,7 +27,7 @@ const originals = {
   supabasePublishableKey: ENV.supabasePublishableKey,
   supabaseServiceRoleKey: ENV.supabaseServiceRoleKey,
   geminiApiKey: ENV.geminiApiKey,
-  freeAiApiKey: ENV.freeAiApiKey,
+  huggingFaceToken: ENV.huggingFaceToken,
   notificationWebhookUrl: ENV.notificationWebhookUrl,
   moovEnabled: ENV.moovEnabled,
   mediaWorkerEnabled: ENV.mediaWorkerEnabled,
@@ -52,7 +52,7 @@ describe("self-host feature report", () => {
     ENV.supabasePublishableKey = "";
     ENV.supabaseServiceRoleKey = "";
     ENV.geminiApiKey = "";
-    ENV.freeAiApiKey = "";
+    ENV.huggingFaceToken = "";
     ENV.notificationWebhookUrl = "";
     ENV.moovEnabled = true;
     ENV.moovRecipient = "63123456";
@@ -68,7 +68,7 @@ describe("self-host feature report", () => {
     expect(report.supabaseAuth.reason).toContain("EXPO_PUBLIC_SUPABASE_URL");
     expect(report.storage.reason).toContain("SUPABASE_SERVICE_ROLE_KEY");
     expect(report.gemini.reason).toContain("GEMINI_API_KEY");
-    expect(report.freeAiImages.reason).toContain("FREE_AI_API_KEY");
+    expect(report.huggingFaceImages.reason).toContain("HF_TOKEN");
     expect(report.notifications.reason).toContain("NOTIFICATION_WEBHOOK_URL");
     expect(report.moov.enabled).toBe(true);
     expect(report.crypto.enabled).toBe(false);
