@@ -113,6 +113,13 @@ const config: ExpoConfig = {
         cameraPermission: "Kam Focus peut utiliser l’appareil photo uniquement pour une publication choisie par vous.",
       },
     ],
+    [
+      "expo-notifications",
+      {
+        color: "#6D5DF6",
+        defaultChannel: "default",
+      },
+    ],
     "expo-secure-store",
     "expo-sharing",
     [

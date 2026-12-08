@@ -4,6 +4,7 @@ import { Image, ScrollView, StyleSheet, View, type PressableProps, type StylePro
 import { LocalizedPressable as Pressable, LocalizedText as Text, LocalizedTextInput as TextInput } from "@/lib/localization/runtime";
 import { KAM } from "@/lib/app-theme";
 import { useThemeContext } from "@/lib/theme-provider";
+import { NotificationBell } from "@/components/notification-bell";
 
 export { KAM };
 
@@ -40,7 +41,10 @@ export function ScreenHeader({
           <Ionicons name="cloud" size={14} color={KAM.violet} />
           <Text translate={false} style={styles.brandName}>KAM FOCUS</Text>
         </View>
-        <View style={styles.brandAccent} />
+        <View style={[ui.row, { gap: 10 }]}>
+          <NotificationBell />
+          <View style={styles.brandAccent} />
+        </View>
       </View>
       {eyebrow ? <Text style={styles.eyebrow}>{eyebrow.toUpperCase()}</Text> : null}
       <Text style={styles.title}>{title}</Text>
