@@ -46,7 +46,7 @@ export default function TabLayout() {
           headerShown: false,
           tabBarButton: HapticTab,
           tabBarActiveTintColor: KAM.violet,
-          tabBarInactiveTintColor: "#5F788B",
+          tabBarInactiveTintColor: KAM.muted,
           tabBarLabelStyle: styles.label,
           tabBarStyle: [styles.bar, { height: 58 + bottomPadding, paddingBottom: bottomPadding }],
           tabBarIcon: ({ color, focused }) => (
