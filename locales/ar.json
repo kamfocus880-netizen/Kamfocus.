@@ -1021,5 +1021,12 @@
   "Réclamation": "اعتراض",
   "Paiement crypto indisponible pour le moment.": "الدفع بالعملات الرقمية غير متاح حاليًا.",
   "Paiement lancé": "تم بدء الدفع",
-  "Airtel · {0} FCFA": "Airtel · {0} فرنك"
+  "Airtel · {0} FCFA": "Airtel · {0} فرنك",
+  "Demande Moov en cours : {0} FCFA.": "طلب Moov قيد التنفيذ: {0} فرنك.",
+  "Votre paiement Moov est en cours de vérification.": "جارٍ التحقق من دفعة Moov الخاصة بك.",
+  "Coller": "لصق",
+  "Copier l’adresse": "نسخ العنوان",
+  "Crédits (1 crédit = 1 FCFA)": "الرصيد (1 رصيد = 1 فرنك)",
+  "J’ai payé": "لقد دفعت",
+  "Nombre de crédits invalide.": "عدد الأرصدة غير صالح."
 }

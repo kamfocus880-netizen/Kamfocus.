@@ -1021,5 +1021,12 @@
   "Réclamation": "Claim",
   "Paiement crypto indisponible pour le moment.": "Crypto payment is unavailable right now.",
   "Paiement lancé": "Payment started",
-  "Airtel · {0} FCFA": "Airtel · {0} FCFA"
+  "Airtel · {0} FCFA": "Airtel · {0} FCFA",
+  "Demande Moov en cours : {0} FCFA.": "Moov request in progress: {0} FCFA.",
+  "Votre paiement Moov est en cours de vérification.": "Your Moov payment is being verified.",
+  "Coller": "Paste",
+  "Copier l’adresse": "Copy the address",
+  "Crédits (1 crédit = 1 FCFA)": "Credits (1 credit = 1 FCFA)",
+  "J’ai payé": "I paid",
+  "Nombre de crédits invalide.": "Invalid number of credits."
 }

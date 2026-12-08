@@ -1021,5 +1021,12 @@
   "Réclamation": "অভিযোগ",
   "Paiement crypto indisponible pour le moment.": "ক্রিপ্টো পেমেন্ট এখন পাওয়া যাচ্ছে না।",
   "Paiement lancé": "পেমেন্ট শুরু হয়েছে",
-  "Airtel · {0} FCFA": "Airtel · {0} FCFA"
+  "Airtel · {0} FCFA": "Airtel · {0} FCFA",
+  "Demande Moov en cours : {0} FCFA.": "Moov অনুরোধ চলমান: {0} FCFA।",
+  "Votre paiement Moov est en cours de vérification.": "আপনার Moov পেমেন্ট যাচাই করা হচ্ছে।",
+  "Coller": "পেস্ট করুন",
+  "Copier l’adresse": "ঠিকানা কপি করুন",
+  "Crédits (1 crédit = 1 FCFA)": "ক্রেডিট (১ ক্রেডিট = ১ FCFA)",
+  "J’ai payé": "আমি পেমেন্ট করেছি",
+  "Nombre de crédits invalide.": "ক্রেডিটের সংখ্যা সঠিক নয়।"
 }
