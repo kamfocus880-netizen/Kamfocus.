@@ -1007,5 +1007,19 @@
   "Les notifications n’ont pas pu être chargées.": "Notifications could not be loaded.",
   "Notifications": "Notifications",
   "Paiements, crédits, créations et nouvelles publications.": "Payments, credits, creations and new posts.",
-  "Tout marquer comme lu": "Mark all as read"
+  "Tout marquer comme lu": "Mark all as read",
+  "Code copié.": "Code copied.",
+  "Saisir la référence": "Enter the reference",
+  "Acheter": "Buy",
+  "Crypto": "Crypto",
+  "Mobile Money": "Mobile Money",
+  "Montant (FCFA)": "Amount (FCFA)",
+  "Ne partagez jamais votre PIN.": "Never share your PIN.",
+  "Capture envoyée. L’Admin vérifie le paiement.": "Screenshot sent. The Admin is checking the payment.",
+  "Envoyer la capture": "Send the screenshot",
+  "Importer la capture": "Upload the screenshot",
+  "Réclamation": "Claim",
+  "Paiement crypto indisponible pour le moment.": "Crypto payment is unavailable right now.",
+  "Paiement lancé": "Payment started",
+  "Airtel · {0} FCFA": "Airtel · {0} FCFA"
 }

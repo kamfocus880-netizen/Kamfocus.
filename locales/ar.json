@@ -1007,5 +1007,19 @@
   "Les notifications n’ont pas pu être chargées.": "تعذّر تحميل الإشعارات.",
   "Notifications": "الإشعارات",
   "Paiements, crédits, créations et nouvelles publications.": "المدفوعات والرصيد والإبداعات والمنشورات الجديدة.",
-  "Tout marquer comme lu": "تعليم الكل كمقروء"
+  "Tout marquer comme lu": "تعليم الكل كمقروء",
+  "Code copié.": "تم نسخ الرمز.",
+  "Saisir la référence": "إدخال المرجع",
+  "Acheter": "شراء",
+  "Crypto": "عملات رقمية",
+  "Mobile Money": "الدفع عبر الهاتف (Mobile Money)",
+  "Montant (FCFA)": "المبلغ (فرنك)",
+  "Ne partagez jamais votre PIN.": "لا تشارك رمز PIN الخاص بك أبدًا.",
+  "Capture envoyée. L’Admin vérifie le paiement.": "تم إرسال اللقطة. يتحقق المشرف من الدفع.",
+  "Envoyer la capture": "إرسال اللقطة",
+  "Importer la capture": "استيراد اللقطة",
+  "Réclamation": "اعتراض",
+  "Paiement crypto indisponible pour le moment.": "الدفع بالعملات الرقمية غير متاح حاليًا.",
+  "Paiement lancé": "تم بدء الدفع",
+  "Airtel · {0} FCFA": "Airtel · {0} فرنك"
 }

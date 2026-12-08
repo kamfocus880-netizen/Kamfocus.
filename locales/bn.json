@@ -1007,5 +1007,19 @@
   "Les notifications n’ont pas pu être chargées.": "বিজ্ঞপ্তিগুলো লোড করা যায়নি।",
   "Notifications": "বিজ্ঞপ্তি",
   "Paiements, crédits, créations et nouvelles publications.": "পেমেন্ট, ক্রেডিট, সৃষ্টি এবং নতুন পোস্ট।",
-  "Tout marquer comme lu": "সব পড়া হয়েছে হিসেবে চিহ্নিত করুন"
+  "Tout marquer comme lu": "সব পড়া হয়েছে হিসেবে চিহ্নিত করুন",
+  "Code copié.": "কোড কপি হয়েছে।",
+  "Saisir la référence": "রেফারেন্স লিখুন",
+  "Acheter": "কিনুন",
+  "Crypto": "ক্রিপ্টো",
+  "Mobile Money": "মোবাইল মানি",
+  "Montant (FCFA)": "পরিমাণ (FCFA)",
+  "Ne partagez jamais votre PIN.": "আপনার PIN কখনো শেয়ার করবেন না।",
+  "Capture envoyée. L’Admin vérifie le paiement.": "স্ক্রিনশট পাঠানো হয়েছে। অ্যাডমিন পেমেন্ট যাচাই করছেন।",
+  "Envoyer la capture": "স্ক্রিনশট পাঠান",
+  "Importer la capture": "স্ক্রিনশট আপলোড করুন",
+  "Réclamation": "অভিযোগ",
+  "Paiement crypto indisponible pour le moment.": "ক্রিপ্টো পেমেন্ট এখন পাওয়া যাচ্ছে না।",
+  "Paiement lancé": "পেমেন্ট শুরু হয়েছে",
+  "Airtel · {0} FCFA": "Airtel · {0} FCFA"
 }
