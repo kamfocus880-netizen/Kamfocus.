@@ -129,7 +129,7 @@ Optionnel :
 - `KAM_FOCUS_USDT_FCFA_RATE` — combien de FCFA (donc de crédits) pour 1 USDT. Vide = 606.
 - `KAM_FOCUS_CRYPTO_AUTO_APPROVE` — vide = un TxID USDT TRC20 ou BEP20 confirmé (bon contrat, bon destinataire, montant suffisant, assez de confirmations, pas trop ancien, jamais déjà utilisé) ajoute les crédits tout de suite, dans la même limite quotidienne que les reçus. `false` laisse le TxID dans la file Admin. Binance Pay reste toujours manuel. Si les confirmations manquent, le serveur réessaie pendant 2 heures, puis la demande passe à l’Admin. Si l’explorateur est injoignable, la demande reste pour l’Admin avec la raison. L’Admin peut annuler un crédit automatique.
 - `KAM_FOCUS_CRYPTO_AUTO_VERIFY=true` — utile seulement si l’approbation automatique est sur `false` : le TxID est quand même lu sur Tronscan ou un nœud public BSC, et le résultat est montré à l’Admin, sans crédit. Ne mettez jamais une clé privée ni une phrase de récupération dans ce fichier.
-- `KAM_FOCUS_VIDEO_RESOLUTION=720p` — force le 720p. Par défaut la vidéo est en **360p**, et repasse en 720p seulement si Google refuse le 360p. Les clips durent **8 à 15 secondes**.
+- `KAM_FOCUS_VIDEO_RESOLUTION=720p` — force le 720p. Par défaut la vidéo est en **360p** ; si Google refuse le 360p, elle est retentée une fois en 360p (ou en 720p seulement si `KAM_FOCUS_ALLOW_720P_FALLBACK=true`). Les clips durent **8 à 15 secondes**.
 - `NOTIFICATION_WEBHOOK_URL` — une adresse qui reçoit un JSON `{ "title", "content" }` quand un quota IA est atteint. Sans elle, la même alerte est écrite dans le journal du serveur.
 - `EXPO_PUBLIC_API_BASE_URL` — l’adresse de l’API pour une application Android compilée. Le site web utilise automatiquement son propre domaine.
 

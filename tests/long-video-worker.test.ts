@@ -32,6 +32,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const video = (label: string) => Buffer.from(`mp4-${label}`).toString("base64").replace(/=+$/, "").padEnd(Math.ceil(Buffer.from(`mp4-${label}`).toString("base64").replace(/=+$/, "").length / 4) * 4, "=");
 const originalKey = ENV.geminiApiKey;
 const originalResolution = ENV.videoResolution;
+const originalAllow720p = ENV.allow720pFallback;
 
 const project: Project = {
   id: "11111111-1111-4111-8111-111111111111", userId: 7, kind: "video", title: "t", prompt: "Lever de soleil", provider: "google-gemini",
@@ -71,6 +72,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   ENV.geminiApiKey = originalKey;
   ENV.videoResolution = originalResolution;
+  ENV.allow720pFallback = originalAllow720p;
 });
 
 describe("orchestration des vidéos longues (fournisseur simulé)", () => {
@@ -245,8 +247,38 @@ describe("orchestration des vidéos longues (fournisseur simulé)", () => {
   });
 });
 
-describe("vidéos longues : repli 360p → 720p puis canevas unique", () => {
-  it("un refus de résolution sur la 1re partie relance en 720p et impose le 720p aux parties suivantes", async () => {
+describe("vidéos longues : nouvelle tentative de résolution puis canevas unique", () => {
+  it("par défaut, un refus de résolution sur la 1re partie relance en 360p (jamais en 720p) et reste en 360p ensuite", async () => {
+    ENV.allow720pFallback = "";
+    const h = harness();
+    const posts: Record<string, unknown>[] = [];
+    let polls = 0;
+    vi.stubGlobal("fetch", vi.fn<MockFetch>(async (_input, init) => {
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body));
+        posts.push(body);
+        if (posts.length === 1) {
+          return new Response(JSON.stringify({ error: { status: "INVALID_ARGUMENT", message: "Invalid resolution: 360p" } }), { status: 400, headers: { "content-type": "application/json" } });
+        }
+        return json({ id: `v1_seg${posts.length}`, status: "in_progress" });
+      }
+      polls += 1;
+      if (polls % 2 === 1) return json({ status: "in_progress" });
+      return json({ status: "completed", steps: [{ type: "model_output", content: [{ type: "video", mime_type: "video/mp4", data: video(`s${posts.length}`) }] }] });
+    }));
+    for (let i = 0; i < 12 && h.deps.saveCompletedMedia.mock.calls.length === 0; i += 1) await h.tick();
+    expect(posts.length).toBe(3);
+    expect(posts.every((body) => (body.response_format as { resolution: string }).resolution === "360p")).toBe(true);
+    expect(h.state().videoResolution).toBe("360p");
+    expect(h.state().resolutionFallbackUsed).toBe(true);
+    expect(h.state().segments.every((segment) => segment.resolution !== "720p")).toBe(true);
+    expect(vi.mocked(assembleLongVideo).mock.calls[0][2]).toMatchObject({ resolution: "360p" });
+    expect(h.deps.saveCompletedMedia).toHaveBeenCalledTimes(1);
+    expect(h.deps.failJob).not.toHaveBeenCalled();
+  });
+
+  it("KAM_FOCUS_ALLOW_720P_FALLBACK=true : un refus de résolution sur la 1re partie relance en 720p et impose le 720p aux parties suivantes", async () => {
+    ENV.allow720pFallback = "true";
     const h = harness();
     const starts: Record<string, unknown>[] = [];
     let polls = 0;

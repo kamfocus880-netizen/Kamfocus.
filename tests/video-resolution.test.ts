@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { ENV } from "../server/_core/env";
 import { DEFAULT_VIDEO_RESOLUTION, parseVideoResolution, VIDEO_RESOLUTION, VIDEO_RESOLUTION_SIZE } from "../shared/video-duration";
-import { isResolutionFailure, isSafetyOrContentFailure, preferredVideoResolution, shouldFallbackTo720p } from "../server/services/video-resolution";
+import { isResolutionFailure, isSafetyOrContentFailure, preferredVideoResolution, resolutionRetryTarget, shouldFallbackTo720p } from "../server/services/video-resolution";
 
 const original = ENV.videoResolution;
+const originalAllow720p = ENV.allow720pFallback;
 
 afterEach(() => {
   ENV.videoResolution = original;
+  ENV.allow720pFallback = originalAllow720p;
 });
 
 describe("résolution vidéo configurée (KAM_FOCUS_VIDEO_RESOLUTION)", () => {
@@ -76,9 +78,34 @@ describe("repli 360p → 720p uniquement pour un échec de résolution", () => {
     })).toBe(false);
   });
 
-  it("n’autorise qu’un seul repli, depuis le 360p uniquement", () => {
+  it("n’autorise qu’un seul repli, depuis le 360p uniquement (repli 720p activé explicitement)", () => {
+    ENV.allow720pFallback = "true";
     expect(shouldFallbackTo720p("360p", false, { resolutionRejected: true })).toBe(true);
     expect(shouldFallbackTo720p("360p", true, { resolutionRejected: true })).toBe(false);
     expect(shouldFallbackTo720p("720p", false, { resolutionRejected: true })).toBe(false);
+  });
+});
+
+describe("tarif v4 : pas de repli 720p sans KAM_FOCUS_ALLOW_720P_FALLBACK=true", () => {
+  it("par défaut, un refus de résolution 360p est retenté une seule fois en 360p", () => {
+    ENV.allow720pFallback = "";
+    expect(resolutionRetryTarget("360p", false, { resolutionRejected: true })).toBe("360p");
+    expect(resolutionRetryTarget("360p", true, { resolutionRejected: true })).toBeNull();
+    expect(shouldFallbackTo720p("360p", false, { resolutionRejected: true })).toBe(false);
+  });
+
+  it("KAM_FOCUS_ALLOW_720P_FALLBACK=true autorise l’unique repli en 720p", () => {
+    ENV.allow720pFallback = "true";
+    expect(resolutionRetryTarget("360p", false, { resolutionRejected: true })).toBe("720p");
+    expect(shouldFallbackTo720p("360p", false, { resolutionRejected: true })).toBe(true);
+    ENV.allow720pFallback = "1";
+    expect(resolutionRetryTarget("360p", false, { resolutionRejected: true })).toBe("360p");
+  });
+
+  it("aucune nouvelle tentative de résolution pour un échec de sécurité ou générique", () => {
+    ENV.allow720pFallback = "true";
+    expect(resolutionRetryTarget("360p", false, { status: 400, body: "SAFETY: prompt blocked" })).toBeNull();
+    expect(resolutionRetryTarget("360p", false, { codes: ["INVALID_ARGUMENT"] })).toBeNull();
+    expect(resolutionRetryTarget("720p", false, { resolutionRejected: true })).toBeNull();
   });
 });

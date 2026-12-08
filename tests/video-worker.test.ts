@@ -27,6 +27,7 @@ type MockFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Respo
 
 const originalKey = ENV.geminiApiKey;
 const originalResolution = ENV.videoResolution;
+const originalAllow720p = ENV.allow720pFallback;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 function setup(project: Partial<Project> = {}) {
@@ -68,6 +69,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   ENV.geminiApiKey = originalKey;
   ENV.videoResolution = originalResolution;
+  ENV.allow720pFallback = originalAllow720p;
 });
 
 describe("worker vidéo Gemini Omni Flash", () => {
@@ -213,10 +215,73 @@ describe("échec de remboursement", () => {
   });
 });
 
-describe("repli automatique 360p → 720p (crédits inchangés)", () => {
-  const video = Buffer.from("mp4-ok").toString("base64");
+describe("nouvelle tentative après un refus de résolution 360p (crédits inchangés, 720p désactivé par défaut)", () => {
+  it("par défaut, au démarrage, un refus de résolution 360p relance immédiatement en 360p, une seule fois", async () => {
+    ENV.allow720pFallback = "";
+    const { jobUpdates } = setup();
+    let starts = 0;
+    const fetchMock = vi.fn<MockFetch>(async (_input, init) => {
+      if (init?.method === "POST") {
+        starts += 1;
+        const body = JSON.parse(String(init.body));
+        expect(body.response_format?.resolution).toBe("360p");
+        if (starts === 1) return json({ error: { status: "INVALID_ARGUMENT", message: "Invalid value for field resolution: 360p" } }, 400);
+        return json({ id: "v1_retry360", status: "in_progress" });
+      }
+      return json({ status: "in_progress" });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await processClaimedJob(job({ providerJobId: null }, { reservedCredits: 300, durationSeconds: 8 }));
+    const posts = fetchMock.mock.calls.filter((call) => call[1]?.method === "POST");
+    expect(posts).toHaveLength(2);
+    const saved = jobUpdates().find((values) => values.providerJobId === "v1_retry360");
+    expect(saved).toBeDefined();
+    expect(JSON.parse(String(saved?.requestPayload))).toMatchObject({
+      reservedCredits: 300,
+      videoResolution: "360p",
+      resolutionFallbackUsed: true,
+    });
+    expect(refundCreditsForJob).not.toHaveBeenCalled();
+  });
 
-  it("au démarrage, un refus de résolution 360p relance immédiatement en 720p, une seule fois", async () => {
+  it("par défaut, un échec asynchrone lié à la résolution relance le même travail en 360p, sans nouvelle réservation", async () => {
+    ENV.allow720pFallback = "";
+    const { jobUpdates } = setup();
+    vi.stubGlobal("fetch", vi.fn<MockFetch>(async () => json({
+      id: "v1_abc",
+      status: "failed",
+      errors: [{ code: "INVALID_ARGUMENT", message: "Unsupported resolution 360p" }],
+    })));
+    await processClaimedJob(job({}, { reservedCredits: 300, durationSeconds: 8 }));
+    const retry = jobUpdates().at(-1)!;
+    expect(retry).toMatchObject({ providerJobId: null, status: "retry_wait" });
+    expect(retry.attempts ?? 0).toBe(0);
+    expect(JSON.parse(String(retry.requestPayload))).toMatchObject({
+      reservedCredits: 300,
+      videoResolution: "360p",
+      resolutionFallbackUsed: true,
+    });
+    expect(refundCreditsForJob).not.toHaveBeenCalled();
+  });
+
+  it("par défaut, si la nouvelle tentative 360p échoue encore pour la résolution, échec avec remboursement intégral", async () => {
+    ENV.allow720pFallback = "";
+    const { jobUpdates } = setup();
+    const fetchMock = vi.fn<MockFetch>(async () => json({
+      id: "v1_abc",
+      status: "failed",
+      errors: [{ code: "INVALID_ARGUMENT", message: "Unsupported resolution 360p" }],
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    await processClaimedJob(job({}, { reservedCredits: 300, durationSeconds: 8, videoResolution: "360p", resolutionFallbackUsed: true }));
+    expect(fetchMock.mock.calls.filter((call) => call[1]?.method === "POST")).toHaveLength(0);
+    expect(refundCreditsForJob).toHaveBeenCalledTimes(1);
+    expect(refundCreditsForJob).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), 300);
+    expect(jobUpdates().at(-1)).toMatchObject({ status: "failed" });
+  });
+
+  it("KAM_FOCUS_ALLOW_720P_FALLBACK=true : au démarrage, un refus de résolution 360p relance en 720p, une seule fois", async () => {
+    ENV.allow720pFallback = "true";
     const { jobUpdates } = setup();
     const fetchMock = vi.fn<MockFetch>(async (_input, init) => {
       if (init?.method === "POST") {
@@ -229,7 +294,7 @@ describe("repli automatique 360p → 720p (crédits inchangés)", () => {
       return json({ status: "in_progress" });
     });
     vi.stubGlobal("fetch", fetchMock);
-    await processClaimedJob(job({ providerJobId: null }, { reservedCredits: 560, durationSeconds: 8 }));
+    await processClaimedJob(job({ providerJobId: null }, { reservedCredits: 300, durationSeconds: 8 }));
     const posts = fetchMock.mock.calls.filter((call) => call[1]?.method === "POST");
     expect(posts).toHaveLength(2);
     expect(JSON.parse(String(posts[0][1]?.body)).response_format.resolution).toBe("360p");
@@ -237,46 +302,29 @@ describe("repli automatique 360p → 720p (crédits inchangés)", () => {
     const saved = jobUpdates().find((values) => values.providerJobId === "v1_720");
     expect(saved).toBeDefined();
     expect(JSON.parse(String(saved?.requestPayload))).toMatchObject({
-      reservedCredits: 560,
+      reservedCredits: 300,
       videoResolution: "720p",
       resolutionFallbackUsed: true,
     });
     expect(refundCreditsForJob).not.toHaveBeenCalled();
   });
 
-  it("un échec de sécurité au démarrage n’est pas retenté en 720p", async () => {
+  it("un échec de sécurité au démarrage n’est jamais retenté", async () => {
     const { jobUpdates } = setup();
-    vi.stubGlobal("fetch", vi.fn<MockFetch>(async () => json({ error: { status: "INVALID_ARGUMENT", message: "Request blocked by SAFETY policy" } }, 400)));
-    await processClaimedJob(job({ providerJobId: null }, { reservedCredits: 560 }));
+    const fetchMock = vi.fn<MockFetch>(async () => json({ error: { status: "INVALID_ARGUMENT", message: "Request blocked by SAFETY policy" } }, 400));
+    vi.stubGlobal("fetch", fetchMock);
+    await processClaimedJob(job({ providerJobId: null }, { reservedCredits: 300 }));
+    expect(fetchMock.mock.calls.filter((call) => call[1]?.method === "POST")).toHaveLength(1);
     expect(refundCreditsForJob).toHaveBeenCalledTimes(1);
     expect(jobUpdates().at(-1)).toMatchObject({ status: "failed" });
   });
 
-  it("un INVALID_ARGUMENT générique (sans mention de résolution) échoue sans repli", async () => {
+  it("un INVALID_ARGUMENT générique (sans mention de résolution) échoue sans nouvelle tentative de résolution", async () => {
     const { jobUpdates } = setup();
     vi.stubGlobal("fetch", vi.fn<MockFetch>(async () => json({ id: "v1_abc", status: "failed", errors: [{ code: "INVALID_ARGUMENT" }] })));
-    await processClaimedJob(job({}, { reservedCredits: 560 }));
+    await processClaimedJob(job({}, { reservedCredits: 300 }));
     expect(refundCreditsForJob).toHaveBeenCalledTimes(1);
     expect(jobUpdates().at(-1)).toMatchObject({ status: "failed" });
-  });
-
-  it("un échec asynchrone lié à la résolution relance le même travail en 720p, sans nouvelle réservation", async () => {
-    const { jobUpdates } = setup();
-    vi.stubGlobal("fetch", vi.fn<MockFetch>(async () => json({
-      id: "v1_abc",
-      status: "failed",
-      errors: [{ code: "INVALID_ARGUMENT", message: "Unsupported resolution 360p" }],
-    })));
-    await processClaimedJob(job({}, { reservedCredits: 560, durationSeconds: 8 }));
-    const retry = jobUpdates().at(-1)!;
-    expect(retry).toMatchObject({ providerJobId: null, status: "retry_wait" });
-    expect(retry.attempts ?? 0).toBe(0);
-    expect(JSON.parse(String(retry.requestPayload))).toMatchObject({
-      reservedCredits: 560,
-      videoResolution: "720p",
-      resolutionFallbackUsed: true,
-    });
-    expect(refundCreditsForJob).not.toHaveBeenCalled();
   });
 
   it("KAM_FOCUS_VIDEO_RESOLUTION=720p envoie directement du 720p, sans essai 360p", async () => {
@@ -284,7 +332,7 @@ describe("repli automatique 360p → 720p (crédits inchangés)", () => {
     const { jobUpdates } = setup();
     const fetchMock = vi.fn<MockFetch>(async () => json({ id: "v1_forced", status: "in_progress" }));
     vi.stubGlobal("fetch", fetchMock);
-    await processClaimedJob(job({ providerJobId: null }, { reservedCredits: 560 }));
+    await processClaimedJob(job({ providerJobId: null }, { reservedCredits: 300 }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).response_format.resolution).toBe("720p");
     const saved = jobUpdates().find((values) => values.providerJobId === "v1_forced");
