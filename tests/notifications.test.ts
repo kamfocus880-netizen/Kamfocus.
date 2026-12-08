@@ -11,6 +11,7 @@ import {
   deliverToUsers,
   feedNotifyIntervalMs,
   isExpoPushToken,
+  notificationGroupFor,
   notifyAdmins,
   notifyUser,
   sendExpoPush,
@@ -62,7 +63,7 @@ describe("service de notifications", () => {
     const insert = chain([{ userId: 7 }]);
     const select = chain([{ token: TOKEN_A }]);
     const del = chain(undefined);
-    mocks.db = { insert: vi.fn(() => insert), select: vi.fn(() => select), delete: vi.fn(() => del) };
+    mocks.db = { insert: vi.fn(() => insert), select: vi.fn().mockReturnValueOnce(chain([])).mockReturnValue(select), delete: vi.fn(() => del) };
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: [{ status: "error", details: { error: "DeviceNotRegistered" } }] })));
     vi.stubGlobal("fetch", fetchMock);
     const notified = await deliverToUsers([7, 7, 8, -1], { type: "credit_received", title: "Crédit reçu : 5 crédits", body: "Merci", data: { route: "/credits" }, dedupeKey: "credit:airtel:r1" });
@@ -73,6 +74,26 @@ describe("service de notifications", () => {
     const pushed = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(pushed[0]).toMatchObject({ to: TOKEN_A, title: "Crédit reçu : 5 crédits", data: { route: "/credits", type: "credit_received" } });
     expect((mocks.db as { delete: ReturnType<typeof vi.fn> }).delete).toHaveBeenCalledTimes(1);
+  });
+
+  it("ne notifie pas (ni in-app ni push) un compte qui a coupé ce type, mais garde les alertes Admin", async () => {
+    const muted = chain([{ userId: 7 }]);
+    const insert = chain([{ userId: 8 }]);
+    const tokens = chain([]);
+    mocks.db = { select: vi.fn().mockReturnValueOnce(muted).mockReturnValueOnce(tokens), insert: vi.fn(() => insert) };
+    vi.stubGlobal("fetch", vi.fn());
+    const notified = await deliverToUsers([7, 8], { type: "generation_ready", title: "Prêt", body: "OK" });
+    expect(notified).toEqual([8]);
+    expect((insert.calls.values[0][0] as Array<{ userId: number }>).map((row) => row.userId)).toEqual([8]);
+
+    const allMuted = chain([{ userId: 7 }]);
+    const insertNever = vi.fn();
+    mocks.db = { select: vi.fn(() => allMuted), insert: insertNever };
+    await expect(deliverToUsers([7], { type: "credit_received", title: "Crédit", body: "OK" })).resolves.toEqual([]);
+    expect(insertNever).not.toHaveBeenCalled();
+    expect(notificationGroupFor("credit_received")).toBe("payments");
+    expect(notificationGroupFor("feed_post")).toBe("feed");
+    expect(notificationGroupFor("admin_alert")).toBeNull();
   });
 
   it("ne bloque jamais l’appelant : base absente ou en erreur", async () => {

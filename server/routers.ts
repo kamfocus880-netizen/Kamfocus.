@@ -68,6 +68,8 @@ import { RECEIPT_CONTENT_TYPES, RECEIPT_MAX_BYTES } from "../shared/airtel-recei
 import { videoReferencesSchema, type VideoReferenceInput } from "../shared/video-inspiration";
 import { storeVideoReferences, validateVideoReferences } from "./services/video-references";
 import { AdminCreditBonusError, grantAdminCreditBonus } from "./services/admin-credit-bonus";
+import { AccountDeletionError, DELETE_CONFIRMATION, deleteAccount } from "./services/account-deletion";
+import { ProfileError, getProfile, getWalletHistory, removeAvatar, setAvatar, setNotificationPrefs, updateDisplayName } from "./services/profile";
 import { countUnreadNotifications, listUserNotifications, markNotificationsRead, notifyCreditReceived, notifyFeedPost, notifyGenerationStarted, notifyPaymentReviewed, notifyPaymentStarted, notifyProofWaitingForAdmin, registerPushToken, removePushToken } from "./services/notifications";
 import { minimumVideoDurationForSource, VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE, videoSourceInputSchema, type VideoSourceClip } from "../shared/video-source";
 import { prepareVideoSource, storeVideoSource } from "./services/video-source";
@@ -320,6 +322,17 @@ async function createJob(input: {
   return { jobId, projectId };
 }
 
+async function withProfileErrors<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof ProfileError) {
+      throw new TRPCError({ code: error.kind === "invalid" ? "BAD_REQUEST" : error.kind === "not_found" ? "NOT_FOUND" : "SERVICE_UNAVAILABLE", message: error.message });
+    }
+    throw error;
+  }
+}
+
 export const appRouter = router({
   system: systemRouter,
   community: router({
@@ -490,6 +503,7 @@ export const appRouter = router({
   }),
   wallet: router({
     summary: verifiedProcedure.query(({ ctx }) => getWalletSummary(ctx.user.id)),
+    history: verifiedProcedure.query(({ ctx }) => withProfileErrors(() => getWalletHistory(ctx.user.id))),
     airtelRequests: verifiedProcedure.query(({ ctx }) => withAirtelPaymentErrors(() => listUserAirtelRequests(ctx.user.id))),
     moovRequests: verifiedProcedure.query(({ ctx }) => withMoovPaymentErrors(() => listUserMoovRequests(ctx.user.id))),
     cryptoRequests: verifiedProcedure.query(({ ctx }) => withCryptoPaymentErrors(() => listUserCryptoRequests(ctx.user.id))),
@@ -585,6 +599,36 @@ export const appRouter = router({
     cancelAirtelRequest: verifiedProcedure.input(z.object({
       requestId: z.string().uuid(),
     })).mutation(({ ctx, input }) => withAirtelPaymentErrors(() => cancelAirtelRequest({ userId: ctx.user.id, ...input }))),
+  }),
+  profile: router({
+    get: verifiedProcedure.query(({ ctx }) => withProfileErrors(async () => {
+      const profile = await getProfile(ctx.user.id);
+      return { ...profile, role: ctx.user.role, email: ctx.email, loginMethod: ctx.user.loginMethod };
+    })),
+    updateName: verifiedProcedure.input(z.object({ displayName: z.string().max(200) }))
+      .mutation(({ ctx, input }) => withProfileErrors(() => updateDisplayName(ctx.user.id, input.displayName))),
+    setNotificationPrefs: verifiedProcedure.input(z.object({
+      payments: z.boolean().optional(), generation: z.boolean().optional(), feed: z.boolean().optional(),
+    }))
+      .mutation(({ ctx, input }) => withProfileErrors(() => setNotificationPrefs(ctx.user.id, input))),
+    uploadAvatar: verifiedProcedure.input(z.object({
+      contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+      dataBase64: z.string().min(4).max(Math.ceil(2 * 1024 * 1024 / 3) * 4),
+    })).mutation(({ ctx, input }) => withProfileErrors(() => setAvatar(ctx.user.id, input.contentType, input.dataBase64))),
+    removeAvatar: verifiedProcedure.mutation(({ ctx }) => withProfileErrors(() => removeAvatar(ctx.user.id))),
+  }),
+  account: router({
+    delete: verifiedProcedure.input(z.object({ confirmation: z.literal(DELETE_CONFIRMATION) })).mutation(async ({ ctx }) => {
+      try {
+        return await deleteAccount({ userId: ctx.user.id, email: ctx.email, role: ctx.user.role });
+      } catch (error) {
+        if (error instanceof AccountDeletionError) {
+          throw new TRPCError({ code: error.kind === "admin" || error.kind === "busy" || error.kind === "payment_pending" ? "FORBIDDEN" : error.kind === "not_found" ? "NOT_FOUND" : "SERVICE_UNAVAILABLE", message: error.message });
+        }
+        console.error(`[Account] suppression en échec : ${error instanceof Error ? error.name : "erreur"}`);
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "La suppression du compte n’a pas pu aboutir. Réessayez plus tard." });
+      }
+    }),
   }),
   projects: router({
     list: viewerProcedure.query(async ({ ctx }) => {

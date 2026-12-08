@@ -5,6 +5,7 @@ import {
   moovPaymentRequests,
   notifications,
   pushTokens,
+  userProfiles,
   users,
 } from "../../drizzle/schema";
 import { getDb } from "../db";
@@ -34,6 +35,21 @@ export type NotificationInput = {
   /** Same key for the same user = stored and pushed only once. */
   dedupeKey?: string;
 };
+
+/** Preference group of each type (Profil > Notifications). Admin alerts are never optional. */
+export type NotificationGroup = "payments" | "generation" | "feed";
+const TYPE_GROUP: Partial<Record<NotificationType, NotificationGroup>> = {
+  payment_started: "payments",
+  credit_received: "payments",
+  payment_rejected: "payments",
+  generation_started: "generation",
+  generation_ready: "generation",
+  generation_failed: "generation",
+  feed_post: "feed",
+};
+export function notificationGroupFor(type: NotificationType): NotificationGroup | null {
+  return TYPE_GROUP[type] ?? null;
+}
 
 export type PaymentOperator = "airtel" | "moov" | "crypto";
 
@@ -124,10 +140,22 @@ async function pushToUsers(userIds: number[], input: NotificationInput): Promise
 
 /** Stores the notification for each user (deduplicated) and pushes it to the newly notified ones. */
 export async function deliverToUsers(userIds: number[], input: NotificationInput): Promise<number[]> {
-  const unique = [...new Set(userIds.filter((id) => Number.isSafeInteger(id) && id > 0))];
+  let unique = [...new Set(userIds.filter((id) => Number.isSafeInteger(id) && id > 0))];
   if (unique.length === 0) return [];
   const db = await getDb();
   if (!db) return [];
+  const group = notificationGroupFor(input.type);
+  if (group) {
+    // Users who switched this type off in their profile get neither the in-app item nor the push.
+    const column = group === "payments" ? userProfiles.notifyPayments : group === "generation" ? userProfiles.notifyGeneration : userProfiles.notifyFeed;
+    const muted = await db.select({ userId: userProfiles.userId }).from(userProfiles)
+      .where(and(inArray(userProfiles.userId, unique), eq(column, false)));
+    if (muted.length) {
+      const mutedIds = new Set(muted.map((row) => row.userId));
+      unique = unique.filter((id) => !mutedIds.has(id));
+      if (unique.length === 0) return [];
+    }
+  }
   const title = clip(input.title, 200);
   const body = clip(input.body, 2_000);
   const data = input.data ? JSON.stringify(input.data).slice(0, 4_000) : null;
