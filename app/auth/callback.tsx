@@ -15,6 +15,7 @@ import {
 } from "@/lib/supabase-auth";
 import {
   NATIVE_EMAIL_REDIRECT_URL,
+  callbackErrorIsOAuthFailure,
   isValidEmailCallbackCode,
   parseEmailCallbackUrl,
   type EmailCallbackPayload,
@@ -26,10 +27,12 @@ import { LocalizedText as Text } from "@/lib/localization/runtime";
 
 type CallbackState = "processing" | "error";
 
+const PROVIDER_FAILURE_NOTICE = "La connexion n’a pas abouti ou a été annulée. Revenez à l’accès et réessayez.";
+
 export default function EmailCallbackScreen() {
   useThemeContext();
   const router = useRouter();
-  const params = useLocalSearchParams<{ code?: string | string[]; error?: string | string[] }>();
+  const params = useLocalSearchParams<{ code?: string | string[]; error?: string | string[]; error_code?: string | string[] }>();
   const [state, setState] = useState<CallbackState>("processing");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("Vérification de votre lien…");
@@ -38,7 +41,22 @@ export default function EmailCallbackScreen() {
     Platform.OS === "web" && typeof window !== "undefined" ? parseEmailCallbackUrl(window.location.href) : null,
   );
 
+  const nativeErrorCode = Array.isArray(params.error_code) ? params.error_code[0] : params.error_code;
+  // A refused or cancelled provider sign-in (Google) is not an expired email link.
+  const providerFailure = useRef(
+    Platform.OS === "web" && typeof window !== "undefined"
+      ? callbackErrorIsOAuthFailure(window.location.href)
+      : Boolean(params.error) && nativeErrorCode !== "otp_expired",
+  );
+
   const finish = useCallback(async (payload: EmailCallbackPayload | null) => {
+    if (!payload || payload.kind === "error") {
+      if (providerFailure.current) {
+        setState("error");
+        setNotice(PROVIDER_FAILURE_NOTICE);
+        return;
+      }
+    }
     if (!payload) {
       setState("error");
       setNotice("Ce lien ne peut pas être ouvert. Revenez à l’accès et demandez-en un nouveau.");

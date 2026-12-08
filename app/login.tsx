@@ -26,6 +26,8 @@ import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
+import { GoogleSignInButton } from "@/components/google-sign-in-button";
+import { googleSignInErrorMessage, signInWithGoogle } from "@/lib/google-auth";
 import { authenticateWithPasskey, isPasskeyAvailable } from "@/lib/passkey-auth";
 import { trpc } from "@/lib/trpc";
 
@@ -284,6 +286,42 @@ export default function EmailLoginScreen() {
     }
   };
 
+  const continueWithGoogle = async () => {
+    if (operationInFlight.current) return;
+    operationInFlight.current = true;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const user = await signInWithGoogle();
+      if (user) {
+        // The shared auth hook observes the server-authenticated session and performs navigation.
+        setNotice("Connexion avec Google réussie. Redirection en cours…");
+        setNoticeTone("success");
+      } else if (Platform.OS === "web") {
+        setNotice("Redirection vers Google…");
+        setNoticeTone("muted");
+        // The browser leaves for Google: keep the button locked until the page unloads.
+        return;
+      }
+    } catch (error) {
+      setNotice(googleSignInErrorMessage(error));
+      setNoticeTone("warning");
+    }
+    operationInFlight.current = false;
+    setBusy(false);
+  };
+
+  const googleBlock = (
+    <>
+      <GoogleSignInButton
+        title={mode === "signup" ? "S’inscrire avec Google" : "Continuer avec Google"}
+        onPress={() => void continueWithGoogle()}
+        disabled={busy}
+      />
+      <Text style={{ color: KAM.muted, fontSize: 12, textAlign: "center" }}>ou avec votre adresse courriel</Text>
+    </>
+  );
+
   const signInWithPasskey = async () => {
     if (operationInFlight.current || Platform.OS === "web" || !providers.data?.passkeys || !isPasskeyAvailable()) return;
     operationInFlight.current = true;
@@ -342,6 +380,7 @@ export default function EmailLoginScreen() {
 
       {step === "form" && mode === "signin" && (
         <>
+          {googleBlock}
           <Field
             label="Adresse courriel" value={email}
             onChangeText={(value) => { setEmail(value); setNotice(null); }}
@@ -374,6 +413,7 @@ export default function EmailLoginScreen() {
 
       {step === "form" && (mode === "signup" || mode === "recovery") && (
         <>
+          {mode === "signup" ? googleBlock : null}
           <Field
             label="Adresse courriel" value={email}
             onChangeText={(value) => { setEmail(value); setNotice(null); }}
