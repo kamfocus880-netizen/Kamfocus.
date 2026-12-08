@@ -8,7 +8,7 @@ Vous aurez besoin de trois choses extérieures, toutes gratuites au départ :
 2. Une clé **Google Gemini** (vidéos, transcription, texte).
 3. Pour encaisser avec Moov Money, **votre numéro marchand**. Sans ce numéro, le reste de l’application fonctionne ; Moov utilise alors le numéro déjà prévu dans le code, ou vous pouvez le couper.
 
-Les photos (création et retouche) passent par **Free.ai**. Sans cette clé, les photos sont simplement désactivées. Le serveur ne plante pas.
+Les photos (création et retouche) passent par **Hugging Face** (Inference Providers). Sans le jeton `HF_TOKEN`, les photos sont simplement désactivées. Le serveur ne plante pas.
 
 ## 0. Ce que vous installez sur le téléphone (Termux)
 
@@ -123,7 +123,7 @@ Chaque secret de session doit faire **au moins 32 caractères**. Les deux premie
 
 Optionnel :
 
-- `FREE_AI_API_KEY` — photos. Sans elle, les photos affichent que le service est désactivé.
+- `HF_TOKEN` — photos (jeton Hugging Face avec la permission « Inference Providers »; `HUGGINGFACE_API_KEY` est accepté comme alias). Facultatifs : `HF_IMAGE_MODEL` (défaut `black-forest-labs/FLUX.1-schnell`), `HF_IMAGE_EDIT_MODEL` (défaut `black-forest-labs/FLUX.1-Kontext-dev`), `HF_IMAGE_PROVIDER` (`hf-inference` ou `fal-ai`). Sans jeton, les photos affichent que le service est désactivé.
 - `KAM_FOCUS_MOOV_RECIPIENT` — **votre** numéro Moov marchand. Obligatoire. Sans lui, Moov est masqué. Ne laissez pas le numéro de quelqu’un d’autre : l’argent irait chez cette personne. `KAM_FOCUS_MOOV_ENABLED=false` coupe Moov.
 - `KAM_FOCUS_USDT_TRC20_ADDRESS` et `KAM_FOCUS_USDT_BEP20_ADDRESS` — adresses de réception USDT (Binance ou OKX, réseau TRON ou BNB Smart Chain). `KAM_FOCUS_BINANCE_PAY_ID` est optionnel. Sans aucune de ces trois valeurs, le paiement crypto est masqué.
 - `KAM_FOCUS_USDT_FCFA_RATE` — combien de FCFA (donc de crédits) pour 1 USDT. Vide = 606.
@@ -192,7 +192,7 @@ L’offre gratuite s’endort après un moment d’inactivité. Le premier appel
 | Fichiers (vidéos, photos, reçus) | `SUPABASE_SERVICE_ROLE_KEY` | l’enregistrement des médias est refusé, le reste répond |
 | Sessions | `KAM_FOCUS_SESSION_JWT_SECRET` et `KAM_FOCUS_PHONE_INDEX_SECRET` | la connexion indique que les deux secrets manquent ou sont trop courts |
 | Vidéo, texte, transcription | `GEMINI_API_KEY` | erreur explicite, pas une page blanche |
-| Photos | `FREE_AI_API_KEY` | photos désactivées |
+| Photos | `HF_TOKEN` | photos désactivées |
 | Moov | `KAM_FOCUS_MOOV_RECIPIENT` | masqué tant que votre numéro Moov n’est pas écrit ici |
 | Crypto USDT | `KAM_FOCUS_USDT_TRC20_ADDRESS` ou `KAM_FOCUS_USDT_BEP20_ADDRESS` ou `KAM_FOCUS_BINANCE_PAY_ID` | masqué, et `/api/health` explique pourquoi |
 | Crédit USDT automatique | une adresse TRC20 ou BEP20, et pas `KAM_FOCUS_CRYPTO_AUTO_APPROVE=false` | file Admin ; Binance Pay reste manuel même si l’adresse existe |

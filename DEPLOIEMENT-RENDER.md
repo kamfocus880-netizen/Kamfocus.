@@ -128,7 +128,7 @@ Le traitement des vidéos tourne **dans le même service** (ne mettez pas `KAM_F
 | `KAM_FOCUS_PHONE_INDEX_SECRET` | un autre long secret |
 | `JWT_SECRET` | un troisième secret |
 | `GEMINI_API_KEY` | Google AI Studio. Sans elle, pas de vidéo ni de lecture de reçu |
-| `FREE_AI_API_KEY` | photos. Vide = photos désactivées |
+| `HF_TOKEN` | photos (Hugging Face). Vide = photos désactivées. Facultatifs : `HF_IMAGE_MODEL`, `HF_IMAGE_EDIT_MODEL`, `HF_IMAGE_PROVIDER` |
 | `KAM_FOCUS_ADMIN_EMAILS` | votre e-mail admin |
 | `KAM_FOCUS_MOOV_RECIPIENT` | **votre** numéro Moov |
 | `KAM_FOCUS_AIRTEL_RECIPIENT` | votre numéro Airtel, ou vide pour `66698848` |

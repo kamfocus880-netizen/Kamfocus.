@@ -10,7 +10,7 @@ The previous host was Manus. It supplied the process, the MySQL `DATABASE_URL`, 
 | MySQL via `DATABASE_URL` and `mysql2` | Supabase Postgres, Drizzle `postgres-js` (`prepare: false` for the transaction pooler). Paste `supabase/migrations/20261206120000_init.sql`. |
 | Forge object storage and the `/manus-storage` proxy | Private Supabase Storage bucket `media`, server-only `SUPABASE_SERVICE_ROLE_KEY`, app paths under `/media`. |
 | Forge chat completions (`llm.ts`) | Gemini `generateContent` with `GEMINI_API_KEY` (default model `gemini-2.5-flash`, override `GEMINI_TEXT_MODEL`). |
-| Forge image generation | Gemini image model (`GEMINI_IMAGE_MODEL`, default `gemini-2.5-flash-image`). In-app photo create/edit stays on Free.ai. |
+| Forge image generation | Gemini image model (`GEMINI_IMAGE_MODEL`, default `gemini-2.5-flash-image`). In-app photo create/edit now uses Hugging Face Inference Providers (`HF_TOKEN`). |
 | Forge Whisper transcription | Gemini audio transcription (`GEMINI_TRANSCRIBE_MODEL`). |
 | Forge data API and owner heartbeat | Removed. Owner alerts are logged, and optionally POSTed to `NOTIFICATION_WEBHOOK_URL`. |
 | Manus OAuth, project id, and preview iframe bridge | Removed. Sign-in stays Supabase email auth. The project URL and ref come from `EXPO_PUBLIC_SUPABASE_URL`, not a hard-coded project. |
