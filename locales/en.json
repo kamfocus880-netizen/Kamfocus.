@@ -1002,5 +1002,10 @@
   "CRÉDIT AUTOMATIQUE": "AUTOMATIC CREDIT",
   "Binance Pay ne peut pas être vérifié automatiquement. L’Admin confirme le paiement.": "Binance Pay cannot be verified automatically. An admin confirms the payment.",
   "CONTRÔLE": "REVIEW",
-  "Un TxID TRC20 ou BEP20 confirmé sur la chaîne ajoute les crédits tout de suite. Binance Pay reste manuel. Vous pouvez annuler un crédit automatique.": "A confirmed TRC20 or BEP20 TxID adds credits at once. Binance Pay stays manual. You can cancel an automatic credit."
+  "Un TxID TRC20 ou BEP20 confirmé sur la chaîne ajoute les crédits tout de suite. Binance Pay reste manuel. Vous pouvez annuler un crédit automatique.": "A confirmed TRC20 or BEP20 TxID adds credits at once. Binance Pay stays manual. You can cancel an automatic credit.",
+  "Aucune notification pour le moment.": "No notifications yet.",
+  "Les notifications n’ont pas pu être chargées.": "Notifications could not be loaded.",
+  "Notifications": "Notifications",
+  "Paiements, crédits, créations et nouvelles publications.": "Payments, credits, creations and new posts.",
+  "Tout marquer comme lu": "Mark all as read"
 }

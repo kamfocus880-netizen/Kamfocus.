@@ -1002,5 +1002,10 @@
   "CRÉDIT AUTOMATIQUE": "স্বয়ংক্রিয় ক্রেডিট",
   "Binance Pay ne peut pas être vérifié automatiquement. L’Admin confirme le paiement.": "Binance Pay নিজে থেকে যাচাই করা যায় না। অ্যাডমিন পেমেন্ট নিশ্চিত করেন।",
   "CONTRÔLE": "পর্যালোচনা",
-  "Un TxID TRC20 ou BEP20 confirmé sur la chaîne ajoute les crédits tout de suite. Binance Pay reste manuel. Vous pouvez annuler un crédit automatique.": "নিশ্চিত TRC20 বা BEP20 TxID সঙ্গে সঙ্গে ক্রেডিট যোগ করে। Binance Pay হাতে থাকে। স্বয়ংক্রিয় ক্রেডিট বাতিল করা যায়।"
+  "Un TxID TRC20 ou BEP20 confirmé sur la chaîne ajoute les crédits tout de suite. Binance Pay reste manuel. Vous pouvez annuler un crédit automatique.": "নিশ্চিত TRC20 বা BEP20 TxID সঙ্গে সঙ্গে ক্রেডিট যোগ করে। Binance Pay হাতে থাকে। স্বয়ংক্রিয় ক্রেডিট বাতিল করা যায়।",
+  "Aucune notification pour le moment.": "এখনও কোনো বিজ্ঞপ্তি নেই।",
+  "Les notifications n’ont pas pu être chargées.": "বিজ্ঞপ্তিগুলো লোড করা যায়নি।",
+  "Notifications": "বিজ্ঞপ্তি",
+  "Paiements, crédits, créations et nouvelles publications.": "পেমেন্ট, ক্রেডিট, সৃষ্টি এবং নতুন পোস্ট।",
+  "Tout marquer comme lu": "সব পড়া হয়েছে হিসেবে চিহ্নিত করুন"
 }
