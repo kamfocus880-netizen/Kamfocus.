@@ -72,9 +72,7 @@ function CryptoRequestCard({ item }: { item: CryptoRequest }) {
     </View>
     <Text translate={false} style={ui.body}>{t("Créée le {0} · {1} crédits · réseau {2}.", date(item.createdAt), number(item.quotedCredits), network)}</Text>
     {item.status === "initiated" ? <>
-      <Text style={ui.body}>Collez le TxID après avoir payé sur le réseau indiqué. Kam Focus ne demande jamais de clé privée ni de phrase de récupération.</Text>
       <Field label="TxID ou identifiant de paiement" value={txHash} onChangeText={setTxHash} placeholder={network === "bep20" ? "0x…" : network === "trc20" ? "64 caractères hexadécimaux" : "Identifiant Binance Pay"} autoCapitalize="none" maxLength={128} />
-      <InlineNotice tone="warning">Sur TRC20 et BEP20, un TxID confirmé ajoute les crédits tout de suite. Binance Pay reste confirmé par l’Admin. Un même TxID ne crédite qu’une fois.</InlineNotice>
       <PrimaryButton title={submit.isPending ? "Envoi…" : "Envoyer le TxID"} onPress={() => void sendTx()} disabled={submit.isPending || !txValid} />
     </> : null}
     {item.transactionHash ? <Text selectable translate={false} style={ui.body}>{t("TxID fourni : {0}", item.transactionHash)}</Text> : null}
@@ -151,7 +149,7 @@ function AdminCryptoRow({ item }: { item: CryptoRequest }) {
   </View>;
 }
 
-export function CryptoPaymentPurchase() {
+function useCryptoPurchase() {
   const { t, number } = useLocalization();
   const [networkId, setNetworkId] = useState<CryptoNetworkId | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -159,7 +157,6 @@ export function CryptoPaymentPurchase() {
   const starting = useRef(false);
   const utils = trpc.useUtils();
   const options = trpc.wallet.cryptoOptions.useQuery(undefined, { staleTime: 60_000 });
-  const requests = trpc.wallet.cryptoRequests.useQuery(undefined, { refetchInterval: 15_000 });
   const start = trpc.wallet.startCryptoPayment.useMutation();
   const selected = options.data?.networks.find((item) => item.id === networkId) ?? options.data?.networks[0] ?? null;
 
@@ -180,34 +177,41 @@ export function CryptoPaymentPurchase() {
     finally { starting.current = false; }
   };
 
-  if (options.data && !options.data.enabled && !requests.data?.length) return null;
+  return { options, start, selected, setNetworkId, notice, setNotice, createRequest, t, number };
+}
 
+/** Crypto purchase form (shown inside the buy-credits sheet). */
+export function CryptoPaymentForm() {
+  const { options, start, selected, setNetworkId, notice, setNotice, createRequest, t, number } = useCryptoPurchase();
+  if (options.isLoading) return <ActivityIndicator color={KAM.violet} />;
+  if (!options.data?.enabled || !selected) return <InlineNotice tone="muted">Paiement crypto indisponible pour le moment.</InlineNotice>;
+  return <View style={{ gap: 10 }}>
+    <Text translate={false} style={ui.body}>{t("1 USDT = {0} FCFA = {0} crédits. Choisissez le même réseau que dans Binance ou OKX.", number(options.data.rateFcfaPerUsdt))}</Text>
+    <View style={ui.row}>
+      {options.data.networks.map((item: DepositNetwork) => <PrimaryButton key={item.id} title={t(item.label)} secondary={selected.id !== item.id} onPress={() => setNetworkId(item.id)} />)}
+    </View>
+    <InlineNotice tone="warning">{t(selected.warning)}</InlineNotice>
+    <Text selectable translate={false} style={ui.body}>{t("Adresse ou identifiant : {0}", selected.address)}</Text>
+    <Image source={{ uri: selected.qrDataUrl }} style={{ width: 200, height: 200, alignSelf: "center" }} />
+    <PrimaryButton title="Copier" secondary icon="copy-outline" onPress={() => void copyText(selected.address).then((ok) => setNotice(ok ? t("Copié. Vérifiez le réseau avant d’envoyer.") : t("La copie a échoué. Maintenez le texte pour le sélectionner.")))} />
+    <View style={{ gap: 8 }}>
+      {CREDIT_PACK_PRESETS_XAF.map((credits) => {
+        const micro = usdtMicroForCredits(credits, options.data!.rateFcfaPerUsdt);
+        return <PrimaryButton key={credits} title={t("{0} crédits · {1} USDT", number(credits), formatCryptoAmount(micro))} onPress={() => void createRequest(credits)} disabled={start.isPending} />;
+      })}
+    </View>
+    {notice ? <InlineNotice tone="muted"><Text translate={false}>{notice}</Text></InlineNotice> : null}
+  </View>;
+}
+
+/** The user's crypto requests, with the TxID field once a request is open. */
+export function CryptoRequestsList() {
+  const requests = trpc.wallet.cryptoRequests.useQuery(undefined, { refetchInterval: 15_000 });
+  if (requests.data && requests.data.length === 0) return null;
   return <>
-    {options.data?.enabled && selected ? <GlassCard>
-      <View style={ui.spread}><Text style={ui.cardTitle}>Payer en USDT</Text><Pill tone={options.data.autoApprove && selected.id !== "binance_pay" ? "success" : "warning"}>{options.data.autoApprove && selected.id !== "binance_pay" ? "CRÉDIT AUTOMATIQUE" : "VÉRIFICATION MANUELLE"}</Pill></View>
-      <Text translate={false} style={ui.body}>{t("1 USDT = {0} FCFA = {0} crédits. Choisissez le même réseau que dans Binance ou OKX.", number(options.data.rateFcfaPerUsdt))}</Text>
-      <View style={ui.row}>
-        {options.data.networks.map((item: DepositNetwork) => <PrimaryButton key={item.id} title={t(item.label)} secondary={selected.id !== item.id} onPress={() => setNetworkId(item.id)} />)}
-      </View>
-      <InlineNotice tone="warning">{t(selected.warning)}</InlineNotice>
-      {selected.id === "binance_pay" ? <InlineNotice tone="muted">Binance Pay ne peut pas être vérifié automatiquement. L’Admin confirme le paiement.</InlineNotice> : null}
-      <Text selectable translate={false} style={ui.body}>{t("Adresse ou identifiant : {0}", selected.address)}</Text>
-      <Image source={{ uri: selected.qrDataUrl }} style={{ width: 220, height: 220, alignSelf: "center" }} />
-      <PrimaryButton title="Copier" secondary icon="copy-outline" onPress={() => void copyText(selected.address).then((ok) => setNotice(ok ? t("Copié. Vérifiez le réseau avant d’envoyer.") : t("La copie a échoué. Maintenez le texte pour le sélectionner.")))} />
-      <InlineNotice tone="muted">Kam Focus ne demande ni clé privée, ni phrase de récupération, ni code PIN. Le QR contient seulement l’adresse de réception.</InlineNotice>
-      <View style={{ gap: 8 }}>
-        {CREDIT_PACK_PRESETS_XAF.map((credits) => {
-          const micro = usdtMicroForCredits(credits, options.data!.rateFcfaPerUsdt);
-          return <PrimaryButton key={credits} title={t("{0} crédits · {1} USDT", number(credits), formatCryptoAmount(micro))} onPress={() => void createRequest(credits)} disabled={start.isPending} />;
-        })}
-      </View>
-      {notice ? <InlineNotice tone="muted"><Text translate={false}>{notice}</Text></InlineNotice> : null}
-    </GlassCard> : null}
-    {options.isLoading ? <ActivityIndicator color={KAM.violet} /> : null}
     <View style={ui.spread}><Text style={ui.cardTitle}>Demandes crypto</Text><PrimaryButton title="Actualiser" secondary onPress={() => void requests.refetch()} disabled={requests.isFetching} /></View>
     {requests.isLoading ? <ActivityIndicator color={KAM.violet} /> : null}
     {requests.error ? <InlineNotice tone="warning">Les demandes crypto ne peuvent pas être chargées. Réessayez.</InlineNotice> : null}
-    {requests.data?.length === 0 ? <InlineNotice tone="muted">Aucune demande.</InlineNotice> : null}
     {requests.data?.map((item: CryptoRequest) => <CryptoRequestCard key={item.id} item={item} />)}
   </>;
 }
