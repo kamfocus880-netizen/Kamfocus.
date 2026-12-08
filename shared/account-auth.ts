@@ -1,6 +1,8 @@
 import { EmailSignInError } from "./email-sign-in";
 
-export const EMAIL_OTP_LENGTH = 8;
+/** Supabase "Email OTP length" is 6 by default and can be 6 to 10. The app accepts any of them. */
+export const EMAIL_OTP_LENGTH = 6;
+export const EMAIL_OTP_MAX_LENGTH = 10;
 export const PASSWORD_MIN_LENGTH = 10;
 export const PASSWORD_MAX_LENGTH = 128;
 export const PASSWORD_SETUP_STORAGE_KEY = "kam_focus_password_setup";
@@ -16,7 +18,7 @@ export class AccountAuthError extends Error {
 }
 
 export function isEmailOtp(value: string): boolean {
-  return /^\d{8}$/.test(value);
+  return /^\d{6,10}$/.test(value);
 }
 
 export function validateNewPassword(password: string, confirmation: string): string | null {

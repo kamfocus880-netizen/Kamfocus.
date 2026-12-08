@@ -3,10 +3,11 @@ import { accountAuthErrorMessage, classifyAccountAuthError, isEmailOtp, validate
 import { EmailSignInError } from "../shared/email-sign-in";
 
 describe("account email code and password setup", () => {
-  it("accepts exactly eight decimal digits", () => {
+  it("accepts a 6 to 10 digit code (Supabase default is 6)", () => {
+    expect(isEmailOtp("123456")).toBe(true);
     expect(isEmailOtp("12345678")).toBe(true);
-    expect(isEmailOtp("1234567")).toBe(false);
-    expect(isEmailOtp("123456789")).toBe(false);
+    expect(isEmailOtp("12345")).toBe(false);
+    expect(isEmailOtp("12345678901")).toBe(false);
     expect(isEmailOtp("12a456")).toBe(false);
   });
 

@@ -61,11 +61,11 @@ describe("email client flow without real messages", () => {
   });
   it("verifies an eight-digit code then lets the user set a password before creating the Kam session", async () => {
     const auth = await import("../lib/supabase-auth");
-    await auth.verifyAccountEmailCode("member@example.com", "12345678", "signup");
-    expect(mocks.verifyOtp).toHaveBeenCalledWith({ email: "member@example.com", token: "12345678", type: "email" });
+    await auth.verifyAccountEmailCode("member@example.com", "123456", "signup");
+    expect(mocks.verifyOtp).toHaveBeenCalledWith({ email: "member@example.com", token: "123456", type: "email" });
     expect(JSON.parse(mocks.values.get("kam_focus_password_setup") ?? "null")).toEqual({ email: "member@example.com", purpose: "signup" });
     expect(mocks.accept).not.toHaveBeenCalled();
-    expect([...mocks.values.values()].join(" ")).not.toContain("12345678");
+    expect([...mocks.values.values()].join(" ")).not.toContain("123456");
     await expect(auth.saveConfirmedPassword("long-test-password")).resolves.toEqual(user);
     expect(mocks.updateUser).toHaveBeenCalledWith({ password: "long-test-password" });
     expect(mocks.backend).toHaveBeenCalledOnce(); expect(mocks.accept).toHaveBeenCalledOnce();
@@ -87,7 +87,7 @@ describe("email client flow without real messages", () => {
       removeItem: () => { throw new Error("storage unavailable"); },
     }, sessionStorage: { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() } });
     const auth = await import("../lib/supabase-auth");
-    await auth.verifyAccountEmailCode("member@example.com", "12345678", "signup");
+    await auth.verifyAccountEmailCode("member@example.com", "123456", "signup");
     await expect(auth.saveConfirmedPassword("long-test-password")).resolves.toEqual(user);
     expect(mocks.backend).toHaveBeenCalledOnce();
   });

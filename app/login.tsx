@@ -15,6 +15,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { isEmailAddress } from "@/shared/email-auth";
 import {
   EMAIL_OTP_LENGTH,
+  EMAIL_OTP_MAX_LENGTH,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   accountAuthErrorMessage,
@@ -198,7 +199,7 @@ export default function EmailLoginScreen() {
       setNotice("Saisissez une adresse courriel valide.");
       return;
     }
-    if (code.length !== EMAIL_OTP_LENGTH) {
+    if (code.length < EMAIL_OTP_LENGTH) {
       setNoticeTone("warning");
       setNotice(t("Saisissez les {0} chiffres du code reçu.", number(EMAIL_OTP_LENGTH)));
       return;
@@ -394,16 +395,16 @@ export default function EmailLoginScreen() {
           <Field
             label="Code de vérification" value={code}
             onChangeText={(value) => {
-              setCode(value.replace(/\s/g, "").replace(/\D/g, "").slice(0, EMAIL_OTP_LENGTH));
+              setCode(value.replace(/\s/g, "").replace(/\D/g, "").slice(0, EMAIL_OTP_MAX_LENGTH));
               setNotice(null);
             }}
-            placeholder="12345678" keyboardType="number-pad" autoCapitalize="none" maxLength={32}
+            placeholder="123456" keyboardType="number-pad" autoCapitalize="none" maxLength={32}
           />
           {notice && <InlineNotice tone={noticeTone}>{notice}</InlineNotice>}
           <PrimaryButton
             title={busy ? "Vérification…" : "Vérifier mon code"}
             onPress={() => void verifyCode()}
-            disabled={busy || code.length !== EMAIL_OTP_LENGTH}
+            disabled={busy || code.length < EMAIL_OTP_LENGTH}
           />
           <PrimaryButton
             title={busy ? "Envoi en cours…" : remaining > 0 ? t("Renvoyer dans {0} s", number(remaining)) : "Renvoyer le code"}
