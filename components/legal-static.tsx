@@ -1,4 +1,5 @@
 import { LEGAL_UPDATED_ON, type LegalDocument } from "@/shared/legal-content";
+import Head from "expo-router/head";
 
 export const LEGAL_PAGE_STYLE = `
 .kf-legal{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",Arial,sans-serif;color:#10233b;background:#f6f9fc;margin:0;line-height:1.6}
@@ -24,6 +25,7 @@ export function LegalStaticArticle({
 }) {
   return (
     <div className="kf-legal">
+      <Head><title>{`${document.title} — Kam Focus`}</title></Head>
       <style dangerouslySetInnerHTML={{ __html: LEGAL_PAGE_STYLE }} />
       <main>
         <p className="brand">Kam Focus</p>
