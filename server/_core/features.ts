@@ -14,7 +14,7 @@ export type FeatureReport = {
   supabaseAuth: FeatureState;
   storage: FeatureState;
   gemini: FeatureState;
-  freeAiImages: FeatureState;
+  huggingFaceImages: FeatureState;
   moov: FeatureState;
   airtelAutoApprove: FeatureState;
   moovAutoApprove: FeatureState;
@@ -87,7 +87,7 @@ export function describeFeatures(): FeatureReport {
   const authReason = supabaseAuthConfigError();
   const storageReason = storageConfigError();
   const gemini = ENV.geminiApiKey.trim();
-  const freeAi = ENV.freeAiApiKey.trim();
+  const huggingFace = ENV.huggingFaceToken.trim();
   const webhook = ENV.notificationWebhookUrl.trim();
   return {
     database: databaseReason ? off(databaseReason) : on(),
@@ -97,9 +97,9 @@ export function describeFeatures(): FeatureReport {
     gemini: gemini
       ? on()
       : off("GEMINI_API_KEY manquant : génération vidéo, transcription et assistant texte sont désactivés."),
-    freeAiImages: freeAi
+    huggingFaceImages: huggingFace
       ? on()
-      : off("FREE_AI_API_KEY manquant : génération et retouche de photos sont désactivées."),
+      : off("HF_TOKEN manquant : génération et retouche de photos sont désactivées."),
     moov: (() => {
       const moov = resolveMoovAvailability(ENV.moovEnabled, ENV.moovRecipient);
       return moov.enabled ? on() : off(moov.reason ?? "Moov Money est désactivé.");

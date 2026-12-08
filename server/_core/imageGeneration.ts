@@ -1,6 +1,6 @@
 /**
  * Image generation through the Gemini API (GEMINI_API_KEY).
- * Photo creation and retouch inside Kam Focus still use Free.ai.
+ * Photo creation and retouch inside Kam Focus still use Hugging Face (HF_TOKEN).
  * This helper covers the previous generic image endpoint: generation and edit
  * when original images are supplied. If Gemini cannot return an image, it throws
  * a clear error and does not crash the process.
@@ -79,7 +79,7 @@ export async function generateImage(options: GenerateImageOptions): Promise<Gene
   const inline = result.candidates?.[0]?.content?.parts?.find((part) => part.inlineData?.data)?.inlineData;
   if (!inline?.data) {
     throw new GeminiUnavailableError(
-      `Gemini n’a pas renvoyé d’image (modèle ${model}). Définissez GEMINI_IMAGE_MODEL si votre clé utilise un autre modèle d’image, ou utilisez Free.ai pour les photos de l’application.`,
+      `Gemini n’a pas renvoyé d’image (modèle ${model}). Définissez GEMINI_IMAGE_MODEL si votre clé utilise un autre modèle d’image, ou utilisez Hugging Face pour les photos de l’application.`,
     );
   }
   const buffer = Buffer.from(inline.data, "base64");

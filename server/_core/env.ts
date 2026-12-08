@@ -3,7 +3,12 @@ export const ENV = {
   databaseUrl: process.env.DATABASE_URL ?? "",
   isProduction: process.env.NODE_ENV === "production",
   mediaWorkerEnabled: process.env.KAM_FOCUS_MEDIA_WORKER_ENABLED !== "false",
-  freeAiApiKey: process.env.FREE_AI_API_KEY ?? "",
+  /** Hugging Face Inference Providers token (photos). HUGGINGFACE_API_KEY is accepted as an alias. */
+  huggingFaceToken: process.env.HF_TOKEN || process.env.HUGGINGFACE_API_KEY || "",
+  huggingFaceImageModel: process.env.HF_IMAGE_MODEL ?? "",
+  huggingFaceEditModel: process.env.HF_IMAGE_EDIT_MODEL ?? "",
+  /** Optional: force "hf-inference" or "fal-ai" when a model is served by both. */
+  huggingFaceProvider: process.env.HF_IMAGE_PROVIDER ?? "",
   geminiApiKey: process.env.GEMINI_API_KEY ?? "",
   sessionJwtSecret: process.env.KAM_FOCUS_SESSION_JWT_SECRET ?? "",
   phoneIndexSecret: process.env.KAM_FOCUS_PHONE_INDEX_SECRET ?? "",

@@ -69,7 +69,7 @@ function operatorDetail(value: unknown): string | null {
   if (!message || message.length > 280) return null;
   if (/password|bearer |postgres:\/\//i.test(message)) return null;
   if (/\bsecret\b/i.test(message)) return null;
-  if (!/(EXPO_PUBLIC_|DATABASE_URL|GEMINI_API_KEY|FREE_AI_API_KEY|SUPABASE_|KAM_FOCUS_|JWT_SECRET|NOTIFICATION_)/.test(message)) return null;
+  if (!/(EXPO_PUBLIC_|DATABASE_URL|GEMINI_API_KEY|HF_TOKEN|HUGGINGFACE_API_KEY|SUPABASE_|KAM_FOCUS_|JWT_SECRET|NOTIFICATION_)/.test(message)) return null;
   return message;
 }
 
