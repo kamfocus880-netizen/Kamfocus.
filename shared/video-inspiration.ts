@@ -1,0 +1,63 @@
+import { z } from "zod";
+
+export const VIDEO_MAX_REFERENCES = 6;
+export const VIDEO_REFERENCE_MAX_BYTES = 512 * 1024;
+export const VIDEO_REFERENCE_TOTAL_MAX_BYTES = 3 * 1024 * 1024;
+export const VIDEO_PROJECT_REFERENCE_MAX_BYTES = 4 * 1024 * 1024;
+export const VIDEO_REFERENCE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export const VIDEO_REFERENCE_NOTICE = "Photos = apparence; un clip source guide le mouvement. Visage et timing peuvent varier.";
+export const VIDEO_SUGGESTED_IDS = ["forest-sprites", "rikole", "rikole-gorilla", "rikole-mission"] as const;
+export type VideoSuggestedId = (typeof VIDEO_SUGGESTED_IDS)[number];
+
+export const videoReferenceInputSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("suggested"), id: z.enum(VIDEO_SUGGESTED_IDS) }).strict(),
+  z.object({ kind: z.literal("project"), projectId: z.string().uuid() }).strict(),
+  z.object({ kind: z.literal("upload"), image: z.object({
+    contentType: z.enum(VIDEO_REFERENCE_TYPES),
+    dataBase64: z.string().min(4).max(Math.ceil(VIDEO_REFERENCE_MAX_BYTES / 3) * 4),
+  }).strict() }).strict(),
+]);
+export const videoReferencesSchema = z.array(videoReferenceInputSchema).max(VIDEO_MAX_REFERENCES)
+  .superRefine((references, context) => {
+    const totalUploadBytes = references.reduce((total, reference) => {
+      if (reference.kind !== "upload") return total;
+      const encoded = reference.image.dataBase64;
+      const padding = encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0;
+      return total + Math.floor(encoded.length * 3 / 4) - padding;
+    }, 0);
+    if (totalUploadBytes > VIDEO_REFERENCE_TOTAL_MAX_BYTES) {
+      context.addIssue({ code: "custom", message: "Les photos de référence dépassent la limite totale de 3 Mo." });
+    }
+  });
+export type VideoReferenceInput = z.infer<typeof videoReferenceInputSchema>;
+export type StoredVideoReference =
+  | { kind: "suggested"; id: VideoSuggestedId }
+  | { kind: "project"; projectId: string }
+  | { kind: "upload"; key: string };
+export type VideoImage = { data: Buffer; contentType: typeof VIDEO_REFERENCE_TYPES[number] };
+
+export type VideoSuggestion = {
+  id: string;
+  title: string;
+  prompt: string;
+  imageId?: VideoSuggestedId;
+  referenceId?: VideoSuggestedId;
+  icon?: "hardware-chip-outline" | "paw-outline";
+};
+
+export const VIDEO_SUGGESTIONS: ReadonlyArray<VideoSuggestion> = [
+  { id: "sprites-dance", title: "Petites fées", imageId: "forest-sprites", referenceId: "forest-sprites", prompt: "Les deux petites fées dansent dans une forêt miniature." },
+  { id: "rikole-intro", title: "Rikole", imageId: "rikole", referenceId: "rikole", prompt: "Rikole salue la caméra dans une cour ensoleillée." },
+  { id: "rikole-duo", title: "Rikole & gorille", imageId: "rikole-gorilla", referenceId: "rikole-gorilla", prompt: "Rikole et le gorille discutent autour d’une petite table." },
+  { id: "rikole-mission", title: "Mission Rikole", imageId: "rikole-mission", referenceId: "rikole-mission", prompt: "Rikole et le gorille partent ensemble en mission." },
+  { id: "robot-friend", title: "Robot", icon: "hardware-chip-outline", prompt: "Un petit robot explore un jardin et salue la caméra." },
+  { id: "curious-fox", title: "Renard", icon: "paw-outline", prompt: "Un renard roux explore la forêt au lever du soleil." },
+];
+
+export function videoPromptWithReferences(prompt: string, count: number): string {
+  const identityInstructions = count
+    ? `\n\nReference identity instructions (English): Use the ${count} attached image(s) as the canonical visual references for the subject(s) they depict. When image 1 contains the main character, use it as the primary identity anchor. Keep each character's face shape, eye spacing, nose, mouth, skin tone, hair, age cues, distinctive marks, proportions and clothing as consistent as possible across every frame. Associate each reference only with its matching subject; never merge, swap or invent identities. Do not paste a static face onto a moving body. Still images define appearance, not motion or opening/ending frames.`
+    : "";
+  const motionInstructions = "\n\nTemporal motion instructions (English): Animate actions continuously and coherently from frame to frame. Follow the action order, direction, pose changes, speed and timing described above; keep subject movement consistent with camera movement. Avoid lag, temporal drift, jitter, teleporting, frozen or duplicated limbs, ghosting, motion trails and abrupt speed changes. Keep pacing consistent within the requested duration, with no added pauses unless requested. A fixed image guides appearance only; provide a source video when an existing movement or exact timing must be matched.";
+  return `${prompt}${identityInstructions}${motionInstructions}`;
+}
