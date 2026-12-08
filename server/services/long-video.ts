@@ -16,7 +16,7 @@ import { storagePut } from "../storage";
 import { ProviderError, pollGeminiOmniFlashVideo, startGeminiOmniFlashVideo } from "./media-providers";
 import { loadVideoReferences } from "./video-references";
 import { assembleLongVideo, extractLastFrame } from "./ffmpeg-long-video";
-import { logResolutionFallback, preferredVideoResolution, shouldFallbackTo720p, type VideoResolution } from "./video-resolution";
+import { logResolutionFallback, preferredVideoResolution, resolutionRetryTarget, type VideoResolution } from "./video-resolution";
 import { MAX_GEMINI_OMNI_WAIT_MS, MAX_VIDEO_ATTEMPTS, geminiRetryDelayMs } from "./video-job-policy";
 import { isValidSegmentPlan, planVideoSegments, segmentContinuityPrompt, shouldAttachContinuityFrame } from "../../shared/video-segments";
 import { videoPromptWithReferences, VIDEO_MAX_REFERENCES, type StoredVideoReference } from "../../shared/video-inspiration";
@@ -198,11 +198,14 @@ export async function processLongVideoJob(job: Job, project: Project, request: L
       try {
         started = await startGeminiOmniFlashVideo(prompt, resolution, usedReferences, undefined, segment.seconds, { continuityFrame, rawPrompt: true });
       } catch (error) {
-        if (error instanceof ProviderError && shouldFallbackTo720p(resolution, state.resolutionFallbackUsed === true, error)) {
-          logResolutionFallback("LongVideo", `job ${job.id} ${part} HTTP ${error.status}`);
-          state.videoResolution = "720p";
+        const retryResolution = error instanceof ProviderError
+          ? resolutionRetryTarget(resolution, state.resolutionFallbackUsed === true, error)
+          : null;
+        if (retryResolution) {
+          logResolutionFallback("LongVideo", `job ${job.id} ${part} HTTP ${(error as ProviderError).status}`, retryResolution);
+          state.videoResolution = retryResolution;
           state.resolutionFallbackUsed = true;
-          started = await startGeminiOmniFlashVideo(prompt, "720p", usedReferences, undefined, segment.seconds, { continuityFrame, rawPrompt: true });
+          started = await startGeminiOmniFlashVideo(prompt, retryResolution, usedReferences, undefined, segment.seconds, { continuityFrame, rawPrompt: true });
         } else {
           throw error;
         }
@@ -242,12 +245,13 @@ export async function processLongVideoJob(job: Job, project: Project, request: L
     }
     if ("error" in result) {
       const currentResolution = segment.resolution ?? state.videoResolution ?? preferredVideoResolution();
-      if (shouldFallbackTo720p(currentResolution, state.resolutionFallbackUsed === true, { resolutionRejected: result.resolutionRejected, message: result.error })) {
-        logResolutionFallback("LongVideo", `job ${job.id} ${part} interaction ${segment.interactionId}`);
-        state.videoResolution = "720p";
+      const retryResolution = resolutionRetryTarget(currentResolution, state.resolutionFallbackUsed === true, { resolutionRejected: result.resolutionRejected, message: result.error });
+      if (retryResolution) {
+        logResolutionFallback("LongVideo", `job ${job.id} ${part} interaction ${segment.interactionId}`, retryResolution);
+        state.videoResolution = retryResolution;
         state.resolutionFallbackUsed = true;
-        Object.assign(segment, { status: "pending", interactionId: undefined, startedAt: undefined, videoUri: undefined, resolution: "720p" });
-        await persist({ delayMs: 0, label: `${part} : nouvelle tentative en 720p.` });
+        Object.assign(segment, { status: "pending", interactionId: undefined, startedAt: undefined, videoUri: undefined, resolution: retryResolution });
+        await persist({ delayMs: 0, label: `${part} : nouvelle tentative en ${retryResolution}.` });
         return;
       }
       if (result.retry && segment.attempts + 1 < MAX_VIDEO_ATTEMPTS) {
