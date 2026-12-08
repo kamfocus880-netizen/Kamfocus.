@@ -1,7 +1,9 @@
 import { EmailSignInError } from "./email-sign-in";
 
-/** Supabase "Email OTP length" is 6 by default and can be 6 to 10. The app accepts any of them. */
-export const EMAIL_OTP_LENGTH = 6;
+/** Supabase "Email OTP length" is set to 8 for Kam Focus (Supabase allows 6 to 10). Texts show 8 digits. */
+export const EMAIL_OTP_LENGTH = 8;
+/** Validation stays tolerant: any code from 6 to 10 digits is accepted and checked by Supabase. */
+export const EMAIL_OTP_MIN_LENGTH = 6;
 export const EMAIL_OTP_MAX_LENGTH = 10;
 export const PASSWORD_MIN_LENGTH = 10;
 export const PASSWORD_MAX_LENGTH = 128;
