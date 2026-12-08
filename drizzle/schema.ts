@@ -517,3 +517,29 @@ export const appSettings = pgTable("app_settings", {
   value: text("value").notNull(),
   updatedAt: updatedAt(),
 });
+
+/** In-app notifications (French text). `dedupeKey` makes each event notify a user at most once. */
+export const notifications = pgTable("notifications", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  userId: integer("userId").notNull(),
+  type: varchar("type", { length: 40 }).notNull(),
+  title: varchar("title", { length: 200 }).notNull(),
+  body: text("body").notNull(),
+  data: text("data"),
+  dedupeKey: varchar("dedupeKey", { length: 160 }),
+  readAt: timestamp("readAt", tz),
+  createdAt: createdAt(),
+}, (table) => [
+  index("notifications_user_created_idx").on(table.userId, table.createdAt),
+  index("notifications_user_type_created_idx").on(table.userId, table.type, table.createdAt),
+  uniqueIndex("notifications_user_dedupe_uq").on(table.userId, table.dedupeKey),
+]);
+
+/** Expo push tokens (one row per device). */
+export const pushTokens = pgTable("push_tokens", {
+  token: varchar("token", { length: 255 }).primaryKey(),
+  userId: integer("userId").notNull(),
+  platform: varchar("platform", { length: 16 }).notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (table) => [index("push_tokens_user_idx").on(table.userId)]);

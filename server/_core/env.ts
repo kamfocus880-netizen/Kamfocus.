@@ -47,5 +47,9 @@ export const ENV = {
    */
   videoResolution: process.env.KAM_FOCUS_VIDEO_RESOLUTION ?? "",
   notificationWebhookUrl: process.env.NOTIFICATION_WEBHOOK_URL ?? "",
+  /** Optional Expo access token (only needed if "enhanced push security" is on in Expo). */
+  expoAccessToken: process.env.EXPO_ACCESS_TOKEN ?? "",
+  /** Minimum minutes between two "new post" notifications for the same user. Empty = 180. */
+  feedNotifyIntervalMinutes: process.env.KAM_FOCUS_FEED_NOTIFY_MINUTES ?? "",
   publicOrigin: process.env.KAM_FOCUS_PUBLIC_ORIGIN ?? process.env.EXPO_PUBLIC_APP_URL ?? "",
 };
