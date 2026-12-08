@@ -3,9 +3,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { Appearance, View } from "react-native";
 import { colorScheme as nativewindColorScheme, vars } from "nativewind";
 
-import { getAppThemePalette, setActiveAppTheme, type AppTheme } from "@/lib/app-theme";
+import { DEFAULT_APP_THEME, getAppThemePalette, setActiveAppTheme, type AppTheme } from "@/lib/app-theme";
+import { THEME_CHOICE_KEY, isAppTheme, resolveStoredTheme } from "@/lib/theme-preference";
 
-const THEME_STORAGE_KEY = "kam-focus-appearance";
 
 type ThemeContextValue = {
   theme: AppTheme;
@@ -15,8 +15,7 @@ type ThemeContextValue = {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<AppTheme>("sky");
-  const [storageReady, setStorageReady] = useState(false);
+  const [theme, setThemeState] = useState<AppTheme>(DEFAULT_APP_THEME);
 
   const applyTheme = useCallback((selectedTheme: AppTheme) => {
     const palette = getAppThemePalette(selectedTheme);
@@ -43,31 +42,28 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // Keep the document/NativeWind variables in step with the rendered theme.
+  useEffect(() => { applyTheme(theme); }, [applyTheme, theme]);
+
   const setTheme = useCallback((nextTheme: AppTheme) => {
     setThemeState(nextTheme);
+    void AsyncStorage.setItem(THEME_CHOICE_KEY, nextTheme).catch(() => undefined);
     setActiveAppTheme(nextTheme);
     applyTheme(nextTheme);
   }, [applyTheme]);
 
   useEffect(() => {
     let active = true;
-    void AsyncStorage.getItem(THEME_STORAGE_KEY)
+    void resolveStoredTheme((key) => AsyncStorage.getItem(key))
       .then((saved) => {
-        if (!active || (saved !== "classic" && saved !== "sky")) return;
+        if (!active || !isAppTheme(saved)) return;
         setThemeState(saved);
         setActiveAppTheme(saved);
         applyTheme(saved);
       })
       .catch(() => undefined)
-      .finally(() => { if (active) setStorageReady(true); });
     return () => { active = false; };
   }, [applyTheme]);
-
-  useEffect(() => {
-    setActiveAppTheme(theme);
-    applyTheme(theme);
-    if (storageReady) void AsyncStorage.setItem(THEME_STORAGE_KEY, theme).catch(() => undefined);
-  }, [applyTheme, storageReady, theme]);
 
   const themeVariables = useMemo(() => {
     const palette = getAppThemePalette(theme);

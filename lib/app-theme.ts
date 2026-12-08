@@ -3,6 +3,8 @@ import { SKY_THEME } from "@/lib/sky-theme";
 export type AppTheme = "classic" | "sky";
 export type AppThemePalette = { [Key in keyof typeof SKY_THEME]: string };
 
+/** « Ancien thème »: the historical violet palette, matching the purple logo.
+ *  It is the default again since December 2026; « Ciel bleu » stays selectable. */
 export const CLASSIC_THEME: AppThemePalette = {
   background: "#F6F4FB",
   surface: "#FFFFFF",
@@ -19,7 +21,9 @@ export const CLASSIC_THEME: AppThemePalette = {
   selection: "rgba(118,84,200,0.13)",
 };
 
-let activeTheme: AppTheme = "sky";
+export const DEFAULT_APP_THEME: AppTheme = "classic";
+
+let activeTheme: AppTheme = DEFAULT_APP_THEME;
 
 export function setActiveAppTheme(theme: AppTheme): void {
   activeTheme = theme;
