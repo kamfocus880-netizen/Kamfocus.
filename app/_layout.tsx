@@ -119,6 +119,8 @@ export default function RootLayout() {
               <Stack.Screen name="credits" />
               <Stack.Screen name="settings" />
               <Stack.Screen name="notifications" />
+              <Stack.Screen name="privacy" />
+              <Stack.Screen name="terms" />
             </Stack>
             <StatusBar style="dark" />
           </QueryClientProvider>

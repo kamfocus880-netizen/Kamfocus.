@@ -26,6 +26,7 @@ import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
+import { LegalLinks } from "@/components/legal-links";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { googleSignInErrorMessage, signInWithGoogle } from "@/lib/google-auth";
 import { authenticateWithPasskey, isPasskeyAvailable } from "@/lib/passkey-auth";
@@ -481,6 +482,7 @@ export default function EmailLoginScreen() {
           <TextAction onPress={() => void cancelSetupAndReturn("signin")} disabled={busy}>Retour à la connexion</TextAction>
         </>
       )}
+      <LegalLinks />
     </Screen>
   );
 }

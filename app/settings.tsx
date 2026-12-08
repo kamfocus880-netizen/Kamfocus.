@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { Field, GlassCard, InlineNotice, KAM, Pill, PrimaryButton, Screen, ScreenHeader, SettingsSection, SmallLabel, ui } from "@/components/kam-focus-ui";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
+import { LegalLinks } from "@/components/legal-links";
 import { useThemeContext } from "@/lib/theme-provider";
 import { useAuth } from "@/hooks/use-auth";
 import { changeSignedInPassword } from "@/lib/supabase-auth";
@@ -247,6 +248,7 @@ export default function SettingsScreen() {
       </GlassCard> : null}
 
       <PrimaryButton title={t("Retour au profil")} icon="person-circle-outline" secondary onPress={() => router.back()} />
+      <LegalLinks />
     </Screen>
   );
 }
