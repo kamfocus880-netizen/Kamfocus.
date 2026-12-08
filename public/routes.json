@@ -1,13 +1,48 @@
 {
   "routes": [
-    {"path": "/", "title": "Kam Focus"},
-    {"path": "/login", "title": "Accès"},
-    {"path": "/auth/callback", "title": "Ouverture du compte"},
-    {"path": "/admin", "title": "Administration"},
-    {"path": "/photos", "title": "Photos"},
-    {"path": "/videos", "title": "Vidéos"},
-    {"path": "/projects", "title": "Projets"},
-    {"path": "/profile", "title": "Profil"},
-    {"path": "/credits", "title": "Acheter des crédits"}
+    {
+      "path": "/",
+      "title": "Kam Focus"
+    },
+    {
+      "path": "/login",
+      "title": "Accès"
+    },
+    {
+      "path": "/auth/callback",
+      "title": "Ouverture du compte"
+    },
+    {
+      "path": "/admin",
+      "title": "Administration"
+    },
+    {
+      "path": "/photos",
+      "title": "Photos"
+    },
+    {
+      "path": "/videos",
+      "title": "Vidéos"
+    },
+    {
+      "path": "/projects",
+      "title": "Projets"
+    },
+    {
+      "path": "/profile",
+      "title": "Profil"
+    },
+    {
+      "path": "/credits",
+      "title": "Acheter des crédits"
+    },
+    {
+      "path": "/privacy",
+      "title": "Politique de confidentialité"
+    },
+    {
+      "path": "/terms",
+      "title": "Conditions d’utilisation"
+    }
   ]
 }

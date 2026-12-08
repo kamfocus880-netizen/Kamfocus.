@@ -1037,5 +1037,7 @@
   "La connexion avec Google n’est pas encore activée. Utilisez votre adresse courriel pour le moment.": "Google sign-in isn’t enabled yet. Please use your email address for now.",
   "Impossible de joindre Google pour le moment. Vérifiez votre connexion et réessayez.": "Couldn’t reach Google right now. Check your connection and try again.",
   "La connexion avec Google n’a pas abouti. Réessayez ou utilisez votre adresse courriel.": "Google sign-in didn’t work. Try again or use your email address.",
-  "La connexion n’a pas abouti ou a été annulée. Revenez à l’accès et réessayez.": "Sign-in didn’t complete or was cancelled. Return to sign-in and try again."
+  "La connexion n’a pas abouti ou a été annulée. Revenez à l’accès et réessayez.": "Sign-in didn’t complete or was cancelled. Return to sign-in and try again.",
+  "Politique de confidentialité": "Privacy Policy",
+  "Conditions d’utilisation": "Terms of Service"
 }

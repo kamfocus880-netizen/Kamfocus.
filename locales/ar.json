@@ -1037,5 +1037,7 @@
   "La connexion avec Google n’est pas encore activée. Utilisez votre adresse courriel pour le moment.": "تسجيل الدخول عبر Google غير مفعّل بعد. يُرجى استخدام بريدك الإلكتروني حاليًا.",
   "Impossible de joindre Google pour le moment. Vérifiez votre connexion et réessayez.": "تعذّر الوصول إلى Google الآن. تحقق من اتصالك وحاول مجددًا.",
   "La connexion avec Google n’a pas abouti. Réessayez ou utilisez votre adresse courriel.": "لم ينجح تسجيل الدخول عبر Google. حاول مجددًا أو استخدم بريدك الإلكتروني.",
-  "La connexion n’a pas abouti ou a été annulée. Revenez à l’accès et réessayez.": "لم يكتمل تسجيل الدخول أو تم إلغاؤه. ارجع إلى صفحة الدخول وحاول مجددًا."
+  "La connexion n’a pas abouti ou a été annulée. Revenez à l’accès et réessayez.": "لم يكتمل تسجيل الدخول أو تم إلغاؤه. ارجع إلى صفحة الدخول وحاول مجددًا.",
+  "Politique de confidentialité": "سياسة الخصوصية",
+  "Conditions d’utilisation": "شروط الاستخدام"
 }
