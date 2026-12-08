@@ -543,3 +543,14 @@ export const pushTokens = pgTable("push_tokens", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (table) => [index("push_tokens_user_idx").on(table.userId)]);
+
+/** Profile photo (Supabase Storage key) and per-type notification preferences. The display name stays in `users.name`. */
+export const userProfiles = pgTable("user_profiles", {
+  userId: integer("userId").primaryKey(),
+  avatarKey: varchar("avatarKey", { length: 512 }),
+  notifyPayments: boolean("notifyPayments").default(true).notNull(),
+  notifyGeneration: boolean("notifyGeneration").default(true).notNull(),
+  notifyFeed: boolean("notifyFeed").default(true).notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});

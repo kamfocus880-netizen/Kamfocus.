@@ -108,3 +108,39 @@ export async function storageGetSignedUrl(relKey: string, signal?: AbortSignal):
   }
   return data.signedUrl;
 }
+
+/** Service-role Supabase client for admin operations (account deletion). Never expose it to clients. */
+export function supabaseAdminClient(): SupabaseClient {
+  return storageClient();
+}
+
+/** Deletes objects from the media bucket. Missing objects are not an error. Returns how many keys were submitted. */
+export async function storageRemove(keys: string[]): Promise<number> {
+  const unique = [...new Set(keys.filter(Boolean).map((key) => normalizeStorageKey(key)))];
+  for (let index = 0; index < unique.length; index += 100) {
+    const { error } = await storageClient().storage.from(MEDIA_BUCKET).remove(unique.slice(index, index + 100));
+    if (error) throw new StorageUnavailableError(`Suppression impossible (${safeStorageMessage(error.message)}).`);
+  }
+  return unique.length;
+}
+
+/** Lists every object under a folder prefix (recursively, bounded). */
+export async function storageListRecursive(prefix: string, maxFiles = 2_000): Promise<string[]> {
+  const root = normalizeStorageKey(prefix).replace(/\/+$/, "");
+  const files: string[] = [];
+  const queue: string[] = [root];
+  let visited = 0;
+  while (queue.length && files.length < maxFiles && visited < 500) {
+    const folder = queue.shift()!;
+    visited += 1;
+    const { data, error } = await storageClient().storage.from(MEDIA_BUCKET).list(folder, { limit: 1_000 });
+    if (error) throw new StorageUnavailableError(`Liste impossible (${safeStorageMessage(error.message)}).`);
+    for (const entry of data ?? []) {
+      const path = `${folder}/${entry.name}`;
+      // Folders have no id/metadata in Supabase Storage listings.
+      if (entry.id === null || entry.id === undefined) queue.push(path);
+      else files.push(path);
+    }
+  }
+  return files;
+}
