@@ -1,0 +1,828 @@
+import { createHash, randomUUID } from "node:crypto";
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
+import {
+  createProjectAndJob,
+  findProjectByFingerprint,
+  getProjectForUser,
+  getUserJob,
+  getWalletSummary,
+  listAdminAuditProjects,
+  listUserProjects,
+  writeAuditLog,
+} from "./db";
+import { ENV } from "./_core/env";
+import { systemRouter } from "./_core/systemRouter";
+import { adminProcedure, generationProcedure, publicProcedure, router, verifiedProcedure, viewerProcedure } from "./_core/trpc";
+import { storageGetSignedUrl } from "./storage";
+import { createFingerprint } from "./services/fingerprint";
+import { FLUX_MODEL, GEMINI_OMNI_FLASH_MODEL, LYRIA_MODEL } from "./services/media-providers";
+import { createVideoComposition } from "./services/media-service";
+import { longVideoProgress } from "./services/long-video";
+import type { MediaKind } from "./services/media-service";
+import { MANUAL_CODE_PATTERN } from "../shared/auth";
+import { AuthConfigurationError, hasPhoneIndexSecret, hasSessionSigningSecret } from "./services/auth-security";
+import { InvalidSessionError, revokeSession, rotateRefreshToken } from "./services/session-auth";
+import { issueManualVerificationCode, ManualAuthError, verifyManualCode } from "./services/manual-auth";
+import { exchangeSupabaseAccessToken, getSupabasePublicConfig, SupabaseAuthError } from "./services/supabase-auth";
+import { COMMUNITY_KINDS, COMMUNITY_REACTIONS } from "../shared/community";
+import { CREDIT_PACK_CREDITS, CREDIT_PACK_XAF, MUSIC_PRICE_CREDITS, PRICING_VERSION, VIDEO_PRICE_CREDITS, videoCreditsForDuration } from "../shared/pricing";
+import { DEFAULT_VIDEO_DURATION_SECONDS, isLongVideoDuration, videoRequestDurationSchema, type VideoRequestDurationSeconds } from "../shared/video-duration";
+import { addCommunityComment, CommunityRateLimitError, createCommunityUploadTarget, listCommunityComments, listCommunityFeed, publishCommunityPost, setCommunityCommentHidden, setCommunityPostHidden, toggleCommunityReaction } from "./services/community";
+import {
+  completeAuthentication,
+  completeRegistration,
+  createAuthenticationChallenge,
+  createRegistrationChallenge,
+  hasWebAuthnConfig,
+  listUserPasskeys,
+  WebAuthnError,
+} from "./services/webauthn";
+import {
+  AirtelPaymentError,
+  acceptAirtelQuote,
+  cancelAirtelRequest,
+  listAdminAirtelRequests,
+  listUserAirtelRequests,
+  quoteAirtel,
+  requestAirtelQuote,
+  reviewAirtel,
+  submitAirtelPayment,
+  startAirtelPayment,
+} from "./services/airtel-payments";
+import {
+  MoovPaymentError,
+  getMoovConfig,
+  listAdminMoovRequests,
+  listUserMoovRequests,
+  reviewMoov,
+  startMoovPayment,
+  submitMoovPayment,
+} from "./services/moov-payments";
+import { getMoovProof, submitMoovProof } from "./services/moov-receipts";
+import { reverseAutoCredit } from "./services/payment-auto-approve";
+import { airtelAmountSchema, moovAmountSchema, paymentReferenceSchema, quotedCreditsSchema } from "../shared/payments";
+import { getAirtelProof, submitAirtelProof } from "./services/airtel-receipts";
+import { RECEIPT_CONTENT_TYPES, RECEIPT_MAX_BYTES } from "../shared/airtel-receipt";
+import { videoReferencesSchema, type VideoReferenceInput } from "../shared/video-inspiration";
+import { storeVideoReferences, validateVideoReferences } from "./services/video-references";
+import { AdminCreditBonusError, grantAdminCreditBonus } from "./services/admin-credit-bonus";
+import { minimumVideoDurationForSource, VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE, videoSourceInputSchema, type VideoSourceClip } from "../shared/video-source";
+import { prepareVideoSource, storeVideoSource } from "./services/video-source";
+import { photoEditRequestSchema, type PhotoEditMode, type PhotoEditReference } from "../shared/photo-edit";
+import { storePhotoEditReferences, validatePhotoEditReferences } from "./services/photo-edit";
+import { CryptoPaymentError, cryptoDepositOptions, getCryptoOptions, getCryptoPaymentProof, listAdminCryptoRequests, listUserCryptoRequests, reviewCryptoPayment, startCryptoPayment, submitCryptoPaymentProof, submitCryptoTransaction } from "./services/crypto-payments";
+import { userFacingJobFailure } from "../shared/job-failure";
+import { CRYPTO_NETWORK_IDS, cryptoAmountMicroUnitsSchema, cryptoContentTypeSchema, cryptoQuotedCreditsSchema, cryptoTxHashSchema, CRYPTO_PROOF_MAX_BYTES } from "../shared/crypto-payments";
+
+const LONG_VIDEO_SOURCE_MESSAGE = "Une vidéo source ne peut être modifiée que sur 15 secondes maximum. Retirez le clip ou choisissez 15 s ou moins.";
+
+function projectFailureText(metadata: string | null): string | null {
+  if (!metadata) return null;
+  try {
+    const value = (JSON.parse(metadata) as { failure?: unknown }).failure;
+    return typeof value === "string" ? value : null;
+  } catch { return null; }
+}
+
+const MEDIA_MIME_BY_EXTENSION: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  mp4: "video/mp4",
+  mov: "video/quicktime",
+  webm: "video/webm",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+};
+
+function mediaDownloadDetails(kind: "image" | "video" | "music", mediaKey: string, projectId: string) {
+  const storedExtension = /\.([a-z0-9]+)$/i.exec(mediaKey)?.[1]?.toLowerCase();
+  const fallbackExtension = kind === "image" ? "png" : kind === "video" ? "mp4" : "mp3";
+  const extension = storedExtension && MEDIA_MIME_BY_EXTENSION[storedExtension] ? storedExtension : fallbackExtension;
+  const contentType = MEDIA_MIME_BY_EXTENSION[extension] ?? "application/octet-stream";
+  return { fileName: `kam-focus-${kind}-${projectId}.${extension}`, contentType };
+}
+
+const phoneSchema = z.string().trim().regex(/^\+[1-9]\d{7,14}$/, "Saisissez un numéro international valide, par exemple +XXX12345678.");
+const promptSchema = z.string().trim().min(3).max(3_000);
+const responseIdSchema = z.string().min(1).max(512);
+const registrationResponseSchema = z.object({
+  id: responseIdSchema,
+  rawId: responseIdSchema,
+  type: z.literal("public-key"),
+  response: z.object({
+    clientDataJSON: z.string().min(1).max(16_000),
+    attestationObject: z.string().min(1).max(32_000),
+    transports: z.array(z.string().max(32)).max(8).optional(),
+    authenticatorData: z.string().max(16_000).optional(),
+    publicKey: z.string().max(16_000).optional(),
+    publicKeyAlgorithm: z.number().int().optional(),
+  }).passthrough(),
+  authenticatorAttachment: z.string().max(32).optional(),
+  clientExtensionResults: z.record(z.string(), z.unknown()).default({}),
+}).passthrough();
+const authenticationResponseSchema = z.object({
+  id: responseIdSchema,
+  rawId: responseIdSchema,
+  type: z.literal("public-key"),
+  response: z.object({
+    clientDataJSON: z.string().min(1).max(16_000),
+    authenticatorData: z.string().min(1).max(16_000),
+    signature: z.string().min(1).max(16_000),
+    userHandle: z.string().max(512).optional(),
+  }).passthrough(),
+  authenticatorAttachment: z.string().max(32).optional(),
+  clientExtensionResults: z.record(z.string(), z.unknown()).default({}),
+}).passthrough();
+
+function providerConfigured(kind: MediaKind): boolean {
+  if (kind === "image") return Boolean(ENV.freeAiApiKey);
+  return Boolean(ENV.geminiApiKey);
+}
+
+function requireMediaWorker(): void {
+  if (!ENV.mediaWorkerEnabled) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Les créations sont en pause dans cet aperçu. Utilisez la version publiée quand elle est disponible." });
+  }
+}
+
+function throwAuthError(error: unknown): never {
+  if (error instanceof TRPCError) throw error;
+  if (error instanceof ManualAuthError) {
+    const code = error.kind === "rate_limited" ? "TOO_MANY_REQUESTS"
+      : error.kind === "conflict" ? "CONFLICT"
+        : error.kind === "configuration" ? "PRECONDITION_FAILED"
+          : "UNAUTHORIZED";
+    throw new TRPCError({ code, message: error.message, cause: error });
+  }
+  if (error instanceof SupabaseAuthError) {
+    const code = error.kind === "invalid_token" ? "UNAUTHORIZED"
+      : error.kind === "configuration" ? "PRECONDITION_FAILED"
+        : error.kind === "identity_conflict" ? "CONFLICT"
+          : "SERVICE_UNAVAILABLE";
+    throw new TRPCError({ code, message: error.message });
+  }
+  if (error instanceof WebAuthnError) {
+    const code = error.kind === "configuration" ? "PRECONDITION_FAILED"
+      : error.kind === "not_found" || error.kind === "no_credentials" ? "NOT_FOUND"
+        : "UNAUTHORIZED";
+    throw new TRPCError({ code, message: error.message, cause: error });
+  }
+  if (error instanceof AuthConfigurationError) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: error.message, cause: error });
+  }
+  if (error instanceof InvalidSessionError) {
+    throw new TRPCError({ code: "UNAUTHORIZED", message: "La session a expiré. Connectez-vous à nouveau.", cause: error });
+  }
+  throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Le service d’authentification est temporairement indisponible.", cause: error });
+}
+
+function throwAirtelPaymentError(error: unknown): never {
+  if (error instanceof TRPCError) throw error;
+  if (error instanceof AirtelPaymentError) {
+    const code = error.kind === "not_found" ? "NOT_FOUND"
+      : error.kind === "conflict" ? "CONFLICT"
+        : error.kind === "rate_limit" ? "TOO_MANY_REQUESTS"
+          : error.kind === "configuration" ? "PRECONDITION_FAILED"
+            : "BAD_REQUEST";
+    const message = error.kind === "not_found" ? "Demande Airtel introuvable."
+      : error.kind === "conflict" ? "Cette demande ne peut pas être traitée dans son état actuel."
+        : error.kind === "rate_limit" ? "Limite de demandes atteinte. Réessayez plus tard."
+          : error.kind === "configuration" ? "Le service de paiement Airtel n’est pas disponible."
+            : "Les informations de paiement ne correspondent pas.";
+    throw new TRPCError({ code, message });
+  }
+  throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "La demande de paiement n’a pas pu être traitée." });
+}
+
+async function withAirtelPaymentErrors<T>(operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    throwAirtelPaymentError(error);
+  }
+}
+
+function throwMoovPaymentError(error: unknown): never {
+  if (error instanceof TRPCError) throw error;
+  if (error instanceof MoovPaymentError) {
+    const code = error.kind === "not_found" ? "NOT_FOUND"
+      : error.kind === "conflict" ? "CONFLICT"
+        : error.kind === "rate_limit" ? "TOO_MANY_REQUESTS"
+          : error.kind === "configuration" ? "PRECONDITION_FAILED"
+            : "BAD_REQUEST";
+    const message = error.kind === "not_found" ? "Demande Moov introuvable."
+      : error.kind === "conflict" ? "Cette demande Moov ne peut pas être traitée dans son état actuel."
+        : error.kind === "rate_limit" ? "Limite de demandes Moov atteinte. Réessayez plus tard."
+          : error.kind === "configuration" ? "Le service de paiement Moov n’est pas disponible."
+            : "Vérifiez le montant ou la référence du paiement Moov.";
+    throw new TRPCError({ code, message, cause: error });
+  }
+  throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "La demande Moov n’a pas pu être traitée." });
+}
+
+async function withMoovPaymentErrors<T>(operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    throwMoovPaymentError(error);
+  }
+}
+
+function throwCryptoPaymentError(error: unknown): never {
+  if (error instanceof TRPCError) throw error;
+  if (error instanceof CryptoPaymentError) {
+    const code = error.kind === "not_found" ? "NOT_FOUND"
+      : error.kind === "conflict" ? "CONFLICT"
+        : error.kind === "rate_limit" ? "TOO_MANY_REQUESTS"
+          : error.kind === "configuration" ? "PRECONDITION_FAILED" : "BAD_REQUEST";
+    const message = error.kind === "not_found" ? "Demande crypto introuvable."
+      : error.kind === "conflict" ? "Cette demande crypto ne peut pas être traitée dans son état actuel."
+        : error.kind === "rate_limit" ? "Limite de demandes crypto atteinte. Réessayez plus tard."
+          : error.kind === "configuration" ? "Le service de paiement crypto n’est pas disponible."
+            : "Vérifiez le montant, le TXID ou la preuve crypto.";
+    throw new TRPCError({ code, message, cause: error });
+  }
+  throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "La demande crypto n’a pas pu être traitée." });
+}
+
+async function withCryptoPaymentErrors<T>(operation: () => Promise<T>): Promise<T> {
+  try { return await operation(); } catch (error) { throwCryptoPaymentError(error); }
+}
+
+async function createJob(input: {
+  userId: number;
+  kind: MediaKind;
+  prompt: string;
+  aspectRatio?: "1:1" | "16:9" | "9:16" | "4:3" | "3:4";
+  creditCost?: number;
+  durationSeconds?: VideoRequestDurationSeconds;
+  videoReferences?: VideoReferenceInput[];
+  sourceVideo?: VideoSourceClip;
+  photoEdit?: { mode: PhotoEditMode; prompt: string; references: PhotoEditReference[]; consent: true };
+  model?: string;
+  idempotencyKey?: string;
+}) {
+  const stableId = (scope: "project" | "job") => {
+    if (!input.idempotencyKey) return randomUUID();
+    const digest = createHash("sha256").update(`kam-focus:${scope}:${input.userId}:${input.idempotencyKey}`).digest();
+    digest[6] = (digest[6] & 0x0f) | 0x50;
+    digest[8] = (digest[8] & 0x3f) | 0x80;
+    const hex = digest.subarray(0, 16).toString("hex");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  };
+  const projectId = stableId("project");
+  const jobId = stableId("job");
+  const fingerprint = createFingerprint();
+  const provider = input.kind === "image" ? "free.ai" : "google-gemini";
+  const model = input.model ?? (input.kind === "image" ? FLUX_MODEL : input.kind === "video" ? GEMINI_OMNI_FLASH_MODEL : LYRIA_MODEL);
+  if (input.idempotencyKey) {
+    const existing = await getUserJob(input.userId, jobId);
+    if (existing) return { jobId: existing.id, projectId: existing.projectId };
+  }
+  try { await createProjectAndJob({
+    projectId,
+    jobId,
+    userId: input.userId,
+    kind: input.kind,
+    prompt: input.prompt,
+    provider,
+    model,
+    fingerprint,
+    requestPayload: JSON.stringify({ prompt: input.prompt, aspectRatio: input.aspectRatio, durationSeconds: input.durationSeconds, reservedCredits: input.creditCost ?? 0 }),
+    prepareRequestPayload: input.videoReferences?.length || input.sourceVideo || input.photoEdit ? async () => JSON.stringify({
+      prompt: input.prompt,
+      reservedCredits: input.creditCost ?? 0,
+      durationSeconds: input.durationSeconds,
+      videoReferences: await storeVideoReferences(input.userId, jobId, input.videoReferences ?? []),
+      ...(input.sourceVideo ? { sourceVideo: await storeVideoSource(input.userId, jobId, input.sourceVideo), sourceConsent: true, sourceConsentedAt: new Date().toISOString() } : {}),
+      ...(input.photoEdit ? { photoEdit: {
+        mode: input.photoEdit.mode,
+        prompt: input.photoEdit.prompt,
+        references: await storePhotoEditReferences(input.userId, jobId, input.photoEdit.references),
+        consent: input.photoEdit.consent,
+        consentedAt: new Date().toISOString(),
+      } } : {}),
+    }) : undefined,
+    creditCost: input.creditCost ?? 0,
+  }); } catch (error) {
+    if (input.idempotencyKey) {
+      const existing = await getUserJob(input.userId, jobId);
+      if (existing) return { jobId: existing.id, projectId: existing.projectId };
+    }
+    throw error;
+  }
+  return { jobId, projectId };
+}
+
+export const appRouter = router({
+  system: systemRouter,
+  community: router({
+    feed: viewerProcedure.query(({ ctx }) => listCommunityFeed(
+      ctx.user ? ctx.user.id : null,
+      Boolean(ctx.user && ctx.isVerified && ctx.user.role === "admin"),
+    )),
+    comments: viewerProcedure.input(z.object({ postId: z.string().uuid() })).query(({ ctx, input }) => listCommunityComments(
+      input.postId,
+      ctx.user ? ctx.user.id : null,
+      Boolean(ctx.user && ctx.isVerified && ctx.user.role === "admin"),
+    )),
+    uploadTarget: adminProcedure.input(z.object({
+      kind: z.enum(["photo", "video"]),
+      contentType: z.string().min(1).max(64),
+      sizeBytes: z.number().int().positive().max(25 * 1024 * 1024),
+    })).mutation(({ ctx, input }) => createCommunityUploadTarget({ userId: ctx.user.id, ...input })),
+    publish: adminProcedure.input(z.object({
+      kind: z.enum(COMMUNITY_KINDS),
+      content: z.string().trim().max(4_000).default(""),
+      mediaKey: z.string().max(512).optional(),
+      linkUrl: z.string().trim().max(2_048).optional(),
+    })).mutation(({ ctx, input }) => publishCommunityPost({ authorUserId: ctx.user.id, ...input })),
+    addComment: viewerProcedure.input(z.object({ postId: z.string().uuid(), content: z.string().trim().min(1).max(1_000) })).mutation(async ({ ctx, input }) => {
+      try {
+        return await addCommunityComment(input.postId, ctx.user.id, input.content);
+      } catch (error) {
+        if (error instanceof CommunityRateLimitError) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
+        if (error instanceof Error && error.message === "Cette publication n’est plus disponible.") throw new TRPCError({ code: "NOT_FOUND", message: error.message });
+        throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Le commentaire n’a pas pu être envoyé." });
+      }
+    }),
+    react: viewerProcedure.input(z.object({ postId: z.string().uuid(), emoji: z.enum(COMMUNITY_REACTIONS) })).mutation(async ({ ctx, input }) => {
+      try {
+        return await toggleCommunityReaction(input.postId, ctx.user.id, input.emoji);
+      } catch {
+        throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "La réaction n’a pas pu être enregistrée." });
+      }
+    }),
+    hidePost: adminProcedure.input(z.object({ postId: z.string().uuid(), hidden: z.boolean() })).mutation(({ ctx, input }) => setCommunityPostHidden(input.postId, input.hidden, ctx.user.id)),
+    hideComment: adminProcedure.input(z.object({ commentId: z.string().uuid(), hidden: z.boolean() })).mutation(({ ctx, input }) => setCommunityCommentHidden(input.commentId, input.hidden, ctx.user.id)),
+  }),
+  auth: router({
+    me: publicProcedure.query(({ ctx }) => ctx.user && ctx.isVerified && ctx.email ? {
+      id: ctx.user.id,
+      role: ctx.user.role,
+      isVerified: true as const,
+      email: ctx.email,
+      phoneVerified: ctx.phoneVerified,
+    } : null),
+    publicConfig: publicProcedure.query(() => {
+      const config = getSupabasePublicConfig();
+      return config ? { configured: true as const, ...config } : { configured: false as const, url: null, publishableKey: null };
+    }),
+    exchangeSupabase: publicProcedure.input(z.object({ accessToken: z.string().min(20).max(8_192) })).mutation(async ({ input }) => {
+      try {
+        return await exchangeSupabaseAccessToken(input.accessToken);
+      } catch (error) {
+        throwAuthError(error);
+      }
+    }),
+    providers: publicProcedure.query(() => ({
+      sessions: hasSessionSigningSecret(),
+      manualAuth: false,
+      manualCodes: hasSessionSigningSecret() && hasPhoneIndexSecret(),
+      adminBootstrap: false,
+      passkeys: hasWebAuthnConfig() && hasSessionSigningSecret() && hasPhoneIndexSecret(),
+      emailAuth: Boolean(getSupabasePublicConfig()),
+    })),
+    verifyManualCode: verifiedProcedure.input(z.object({
+      phone: phoneSchema,
+      code: z.string().trim().regex(MANUAL_CODE_PATTERN),
+    })).mutation(async ({ ctx, input }) => {
+      try {
+        return await verifyManualCode(input.phone, input.code, ctx.user.id);
+      } catch (error) {
+        throwAuthError(error);
+      }
+    }),
+    refresh: publicProcedure.input(z.object({ refreshToken: z.string().min(40).max(128) })).mutation(async ({ input }) => {
+      try {
+        const result = await rotateRefreshToken(input.refreshToken);
+        return {
+          ...result.tokens,
+          user: result.user,
+        };
+      } catch (error) {
+        throwAuthError(error);
+      }
+    }),
+    logout: verifiedProcedure.mutation(async ({ ctx }) => {
+      await revokeSession(ctx.authSessionId);
+      return { success: true } as const;
+    }),
+    passkeyRegistrationOptions: verifiedProcedure.mutation(async ({ ctx }) => {
+      try {
+        return await createRegistrationChallenge(ctx.user.id);
+      } catch (error) {
+        throwAuthError(error);
+      }
+    }),
+    verifyPasskeyRegistration: verifiedProcedure.input(z.object({
+      challengeId: z.string().uuid(),
+      response: registrationResponseSchema,
+    })).mutation(async ({ ctx, input }) => {
+      try {
+        await completeRegistration({
+          userId: ctx.user.id,
+          challengeId: input.challengeId,
+          response: input.response as RegistrationResponseJSON,
+        });
+        return { success: true } as const;
+      } catch (error) {
+        throwAuthError(error);
+      }
+    }),
+    passkeyAuthenticationOptions: publicProcedure.mutation(async () => {
+      try {
+        return await createAuthenticationChallenge();
+      } catch (error) {
+        throwAuthError(error);
+      }
+    }),
+    verifyPasskeyAuthentication: publicProcedure.input(z.object({
+      challengeId: z.string().uuid(),
+      response: authenticationResponseSchema,
+    })).mutation(async ({ input }) => {
+      try {
+        const result = await completeAuthentication({
+          challengeId: input.challengeId,
+          response: input.response as AuthenticationResponseJSON,
+        });
+        return { ...result.tokens, user: result.user };
+      } catch (error) {
+        throwAuthError(error);
+      }
+    }),
+    passkeys: verifiedProcedure.query(({ ctx }) => listUserPasskeys(ctx.user.id)),
+  }),
+  providers: router({
+  availability: publicProcedure.query(() => ({
+      manualAuth: false,
+      adminBootstrap: false,
+      manualCodes: hasSessionSigningSecret() && hasPhoneIndexSecret(),
+      emailAuth: Boolean(getSupabasePublicConfig()),
+      passkeys: hasWebAuthnConfig() && hasSessionSigningSecret() && hasPhoneIndexSecret(),
+      image: Boolean(ENV.freeAiApiKey),
+      video: providerConfigured("video"),
+      music: providerConfigured("music"),
+      videoPriceCredits: VIDEO_PRICE_CREDITS,
+      musicPriceCredits: MUSIC_PRICE_CREDITS,
+      pricingVersion: PRICING_VERSION,
+      creditPackCredits: CREDIT_PACK_CREDITS,
+      creditPackXaf: CREDIT_PACK_XAF,
+      mediaWorker: ENV.mediaWorkerEnabled,
+      airtelMoney: true,
+      moovMoney: getMoovConfig().enabled,
+      moovRecipient: getMoovConfig().enabled ? getMoovConfig().recipient : null,
+      crypto: getCryptoOptions().enabled,
+      usdtFcfaRate: getCryptoOptions().rateFcfaPerUsdt,
+      cryptoNetworks: getCryptoOptions().networks.map(({ id, label, address, warning }) => ({ id, label, address, warning })),
+      bankCard: false,
+    })),
+  }),
+  wallet: router({
+    summary: verifiedProcedure.query(({ ctx }) => getWalletSummary(ctx.user.id)),
+    airtelRequests: verifiedProcedure.query(({ ctx }) => withAirtelPaymentErrors(() => listUserAirtelRequests(ctx.user.id))),
+    moovRequests: verifiedProcedure.query(({ ctx }) => withMoovPaymentErrors(() => listUserMoovRequests(ctx.user.id))),
+    cryptoRequests: verifiedProcedure.query(({ ctx }) => withCryptoPaymentErrors(() => listUserCryptoRequests(ctx.user.id))),
+    cryptoOptions: verifiedProcedure.query(() => withCryptoPaymentErrors(() => cryptoDepositOptions())),
+    startCryptoPayment: verifiedProcedure.input(z.object({
+      amountMicroUnits: cryptoAmountMicroUnitsSchema,
+      expectedCredits: cryptoQuotedCreditsSchema,
+      requestKey: z.string().uuid(),
+      network: z.enum(CRYPTO_NETWORK_IDS).optional(),
+    })).mutation(({ ctx, input }) => withCryptoPaymentErrors(() => startCryptoPayment({ userId: ctx.user.id, ...input }))),
+    submitCryptoTransaction: verifiedProcedure.input(z.object({
+      requestId: z.string().uuid(),
+      transactionHash: z.string().trim().min(6).max(128),
+    })).mutation(({ ctx, input }) => withCryptoPaymentErrors(() => submitCryptoTransaction({ userId: ctx.user.id, ...input }))),
+    submitCryptoPaymentProof: verifiedProcedure.input(z.object({
+      requestId: z.string().uuid(),
+      transactionHash: cryptoTxHashSchema,
+      contentType: cryptoContentTypeSchema,
+      dataBase64: z.string().min(4).max(Math.ceil(CRYPTO_PROOF_MAX_BYTES / 3) * 4),
+    })).mutation(({ ctx, input }) => withCryptoPaymentErrors(() => submitCryptoPaymentProof({ userId: ctx.user.id, ...input }))),
+    cryptoProof: verifiedProcedure.input(z.object({ requestId: z.string().uuid() }))
+      .query(({ ctx, input }) => withCryptoPaymentErrors(() => getCryptoPaymentProof({ userId: ctx.user.id, ...input }))),
+    startMoovPayment: verifiedProcedure.input(z.object({
+      amountXaf: moovAmountSchema,
+      expectedCredits: quotedCreditsSchema,
+      requestKey: z.string().uuid(),
+    })).mutation(({ ctx, input }) => withMoovPaymentErrors(() => startMoovPayment({ userId: ctx.user.id, ...input }))),
+    submitMoovPayment: verifiedProcedure.input(z.object({
+      requestId: z.string().uuid(),
+      transactionReference: paymentReferenceSchema,
+    })).mutation(({ ctx, input }) => withMoovPaymentErrors(() => submitMoovPayment({ userId: ctx.user.id, ...input }))),
+    submitMoovProof: verifiedProcedure.input(z.object({
+      requestId: z.string().uuid(),
+      contentType: z.enum(RECEIPT_CONTENT_TYPES),
+      dataBase64: z.string().min(4).max(Math.ceil(RECEIPT_MAX_BYTES / 3) * 4),
+    })).mutation(({ ctx, input }) => withMoovPaymentErrors(() => submitMoovProof({ userId: ctx.user.id, ...input }))),
+    moovProof: verifiedProcedure.input(z.object({ requestId: z.string().uuid() }))
+      .query(({ ctx, input }) => withMoovPaymentErrors(() => getMoovProof({ userId: ctx.user.id, ...input }))),
+    startAirtelPayment: verifiedProcedure.input(z.object({
+      amountXaf: airtelAmountSchema, expectedCredits: quotedCreditsSchema, requestKey: z.string().uuid(),
+    })).mutation(({ ctx, input }) => withAirtelPaymentErrors(() => startAirtelPayment({ userId: ctx.user.id, ...input }))),
+    submitAirtelProof: verifiedProcedure.input(z.object({ requestId: z.string().uuid(), contentType: z.enum(RECEIPT_CONTENT_TYPES), dataBase64: z.string().min(4).max(Math.ceil(RECEIPT_MAX_BYTES / 3) * 4) }))
+      .mutation(({ ctx, input }) => withAirtelPaymentErrors(() => submitAirtelProof({ userId: ctx.user.id, ...input }))),
+    airtelProof: verifiedProcedure.input(z.object({ requestId: z.string().uuid() }))
+      .query(({ ctx, input }) => withAirtelPaymentErrors(() => getAirtelProof({ userId: ctx.user.id, ...input }))),
+    requestAirtelQuote: verifiedProcedure.input(z.object({
+      amountXaf: airtelAmountSchema,
+      requestKey: z.string().uuid(),
+    })).mutation(({ ctx, input }) => withAirtelPaymentErrors(() => requestAirtelQuote({ userId: ctx.user.id, ...input }))),
+    acceptAirtelQuote: verifiedProcedure.input(z.object({ requestId: z.string().uuid(), expectedCredits: quotedCreditsSchema }))
+      .mutation(({ ctx, input }) => withAirtelPaymentErrors(() => acceptAirtelQuote({ userId: ctx.user.id, ...input }))),
+    submitAirtelPayment: verifiedProcedure.input(z.object({
+      requestId: z.string().uuid(),
+      transactionReference: paymentReferenceSchema,
+      acceptedQuotedCredits: quotedCreditsSchema,
+    })).mutation(({ ctx, input }) => withAirtelPaymentErrors(() => submitAirtelPayment({ userId: ctx.user.id, ...input }))),
+    cancelAirtelRequest: verifiedProcedure.input(z.object({
+      requestId: z.string().uuid(),
+    })).mutation(({ ctx, input }) => withAirtelPaymentErrors(() => cancelAirtelRequest({ userId: ctx.user.id, ...input }))),
+  }),
+  projects: router({
+    list: viewerProcedure.query(async ({ ctx }) => {
+      const rows = await listUserProjects(ctx.user.id);
+      return rows.map(({ project, progressPercent, progressLabel }) => ({
+        id: project.id,
+        title: project.title,
+        kind: project.kind,
+        prompt: project.prompt,
+        model: project.model,
+        status: project.status,
+        progressPercent: progressPercent ?? 0,
+        progressLabel: progressLabel ?? "Votre demande attend son tour",
+        createdAt: project.createdAt,
+        hasMedia: Boolean(project.mediaKey),
+        creditsSpent: project.creditsSpent,
+        failureMessage: project.status === "failed" ? userFacingJobFailure(projectFailureText(project.metadata)) : null,
+      }));
+    }),
+    job: viewerProcedure.input(z.object({ jobId: z.string().uuid() })).query(async ({ ctx, input }) => {
+      const job = await getUserJob(ctx.user.id, input.jobId);
+      if (!job) throw new TRPCError({ code: "NOT_FOUND", message: "Travail introuvable." });
+      const project = await getProjectForUser(ctx.user.id, job.projectId);
+      return {
+        id: job.id,
+        status: job.status,
+        progressPercent: job.progressPercent,
+        progressLabel: job.progressLabel,
+        createdAt: job.createdAt,
+        lastError: job.status === "failed" ? "La création n’a pas abouti. Vérifiez vos projets ou réessayez plus tard." : null,
+        failureMessage: job.status === "failed" ? userFacingJobFailure(job.lastError) : null,
+        longVideo: longVideoProgress(job.requestPayload),
+        nextAttemptAt: job.nextAttemptAt,
+        hasResult: Boolean(project?.mediaKey),
+      };
+    }),
+    downloadUrl: viewerProcedure.input(z.object({ projectId: z.string().uuid() })).mutation(async ({ ctx, input }) => {
+      const project = await getProjectForUser(ctx.user.id, input.projectId);
+      if (!project || project.status !== "completed" || !project.mediaKey) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Le média terminé est introuvable dans votre compte." });
+      }
+      try {
+        return {
+          url: await storageGetSignedUrl(project.mediaKey),
+          expiresInSeconds: 3600,
+          ...mediaDownloadDetails(project.kind, project.mediaKey, project.id),
+        };
+      } catch {
+        throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Le téléchargement du média est temporairement indisponible." });
+      }
+    }),
+  }),
+  media: router({
+    createImage: generationProcedure.input(z.object({
+      prompt: promptSchema,
+      aspectRatio: z.enum(["1:1", "16:9", "9:16", "4:3", "3:4"]).default("1:1"),
+    })).mutation(async ({ ctx, input }) => {
+      requireMediaWorker();
+      if (!providerConfigured("image")) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La clé Free.ai n’est pas disponible côté serveur." });
+      return createJob({
+        userId: ctx.user.id,
+        kind: "image",
+        prompt: input.prompt,
+        aspectRatio: input.aspectRatio,
+      });
+    }),
+    editPhoto: verifiedProcedure.input(photoEditRequestSchema).mutation(async ({ ctx, input }) => {
+      requireMediaWorker();
+      if (!providerConfigured("image")) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La retouche photo n’est pas disponible pour le moment." });
+      try { await validatePhotoEditReferences(ctx.user.id, input.mode, input.references); }
+      catch { throw new TRPCError({ code: "BAD_REQUEST", message: "Une ou plusieurs photos ne sont pas valides. Choisissez des images qui vous appartiennent et respectez les limites indiquées." }); }
+      const prompt = input.prompt || (input.mode === "enhance" ? "Amélioration légère de la qualité de cette photo." : "Créer une seule scène naturelle à partir des personnes et sujets des photos de référence.");
+      return createJob({
+        userId: ctx.user.id,
+        kind: "image",
+        prompt,
+        aspectRatio: input.aspectRatio,
+        model: input.mode === "enhance" ? "free-ai-image-enhance" : "free-ai-image-edit",
+        idempotencyKey: input.requestKey,
+        photoEdit: { mode: input.mode, prompt: input.prompt, references: input.references, consent: input.consent },
+      });
+    }),
+    createVideo: verifiedProcedure.input(z.object({
+      prompt: promptSchema,
+      durationSeconds: videoRequestDurationSchema.optional(),
+      references: videoReferencesSchema.optional(),
+      sourceVideo: videoSourceInputSchema.optional(),
+      sourceConsent: z.boolean().optional(),
+    }).strict().superRefine((input, context) => {
+      // A source clip is edited in a single Gemini call (15 s max): never accept it for a long video.
+      if (input.sourceVideo && input.durationSeconds !== undefined && isLongVideoDuration(input.durationSeconds)) {
+        context.addIssue({ code: "custom", message: LONG_VIDEO_SOURCE_MESSAGE });
+      }
+      if (input.sourceVideo && (!input.references?.length || input.sourceConsent !== true)) {
+        context.addIssue({ code: "custom", message: "Ajoutez une photo de personnage et confirmez votre autorisation pour ces contenus." });
+      }
+    })).mutation(async ({ ctx, input }) => {
+      requireMediaWorker();
+      if (!providerConfigured("video")) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La génération vidéo n’est pas disponible pour le moment." });
+      try { await validateVideoReferences(ctx.user.id, input.references ?? []); }
+      catch { throw new TRPCError({ code: "BAD_REQUEST", message: "Une référence n’est pas valide ou ne vous appartient pas. Choisissez une autre photo." }); }
+      const durationSeconds = input.durationSeconds ?? DEFAULT_VIDEO_DURATION_SECONDS;
+      const creditCost = videoCreditsForDuration(durationSeconds);
+      // No minimum balance: the only requirement is that the balance covers this duration's own price.
+      // Checked before any preparation or reservation (the reservation itself is atomic and re-checks).
+      const wallet = await getWalletSummary(ctx.user.id);
+      if (wallet.balanceCredits < creditCost) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Cette génération coûte ${creditCost} crédits. Votre solde est insuffisant.` });
+      }
+      let sourceVideo: VideoSourceClip | undefined;
+      if (input.sourceVideo) {
+        try { sourceVideo = await prepareVideoSource(input.sourceVideo, ctx.user.id); }
+        catch { throw new TRPCError({ code: "BAD_REQUEST", message: "La vidéo n’a pas pu être préparée. Choisissez un clip MP4, MOV ou WebM de 15 secondes et 8 Mo maximum, puis réessayez." }); }
+        // Checked before any credit is reserved: the output must cover the whole source clip.
+        const minimumDuration = minimumVideoDurationForSource(sourceVideo.durationSeconds);
+        if (minimumDuration === null || durationSeconds < minimumDuration) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE });
+        }
+      }
+      try {
+        return await createJob({ userId: ctx.user.id, kind: "video", prompt: input.prompt, durationSeconds, creditCost, videoReferences: input.references, sourceVideo });
+      } catch (error) {
+        if (error instanceof Error && error.name === "InsufficientCreditsError") throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Cette génération coûte ${creditCost} crédits. Votre solde est insuffisant.` });
+        throw error;
+      }
+    }),
+    createMusic: verifiedProcedure.input(z.object({ prompt: promptSchema })).mutation(async ({ ctx, input }) => {
+      requireMediaWorker();
+      if (!providerConfigured("music")) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La génération musicale n’est pas disponible pour le moment." });
+      try {
+        return await createJob({ userId: ctx.user.id, kind: "music", prompt: input.prompt, creditCost: MUSIC_PRICE_CREDITS });
+      } catch (error) {
+        if (error instanceof Error && error.name === "InsufficientCreditsError") {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Cette piste coûte ${MUSIC_PRICE_CREDITS} crédits. Votre solde est insuffisant.` });
+        }
+        throw error;
+      }
+    }),
+    composeVideo: verifiedProcedure.input(z.object({ videoProjectId: z.string().uuid(), musicProjectId: z.string().uuid() })).mutation(async ({ ctx, input }) => {
+      requireMediaWorker();
+      try {
+        return await createVideoComposition(ctx.user.id, input.videoProjectId, input.musicProjectId);
+      } catch (error) {
+        if (error instanceof Error && error.message.startsWith("Choisissez")) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+        }
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Impossible d’enregistrer cet assemblage vidéo." });
+      }
+    }),
+  }),
+  admin: router({
+    cryptoProof: adminProcedure.input(z.object({ requestId: z.string().uuid() }))
+      .query(({ input }) => withCryptoPaymentErrors(() => getCryptoPaymentProof({ userId: null, ...input }))),
+    cryptoRequests: adminProcedure.input(z.object({
+      filter: z.enum(["pending", "history", "all"]).default("pending"),
+      cursor: z.object({ createdAt: z.date(), id: z.string().uuid() }).optional(),
+    }).optional()).query(({ input }) => withCryptoPaymentErrors(() => listAdminCryptoRequests(input))),
+    reverseCryptoAuto: adminProcedure.input(z.object({ requestId: z.string().uuid() }))
+      .mutation(({ ctx, input }) => withCryptoPaymentErrors(async () => {
+        const result = await reverseAutoCredit({ operator: "crypto", requestId: input.requestId, adminUserId: ctx.user.id });
+        if (!result.reversed) throw new CryptoPaymentError("conflict");
+        return result;
+      })),
+    reviewCrypto: adminProcedure.input(z.object({
+      requestId: z.string().uuid(),
+      decision: z.enum(["approved", "rejected"]),
+      verifiedTransactionHash: cryptoTxHashSchema.optional(),
+      verifiedAmountMicroUnits: cryptoAmountMicroUnitsSchema.optional(),
+      verifiedOnChain: z.boolean().optional(),
+    })).mutation(({ ctx, input }) => withCryptoPaymentErrors(() => reviewCryptoPayment({ adminUserId: ctx.user.id, ...input }))),
+    airtelProof: adminProcedure.input(z.object({ requestId: z.string().uuid() }))
+      .query(({ input }) => withAirtelPaymentErrors(() => getAirtelProof({ userId: null, ...input }))),
+    airtelRequests: adminProcedure.input(z.object({
+      filter: z.enum(["pending", "history", "all"]).default("pending"),
+      cursor: z.object({ createdAt: z.date(), id: z.string().uuid() }).optional(),
+    }).optional()).query(({ input }) => withAirtelPaymentErrors(() => listAdminAirtelRequests(input))),
+    moovRequests: adminProcedure.input(z.object({
+      filter: z.enum(["pending", "history", "all"]).default("pending"),
+      cursor: z.object({ createdAt: z.date(), id: z.string().uuid() }).optional(),
+    }).optional()).query(({ input }) => withMoovPaymentErrors(() => listAdminMoovRequests(input))),
+    reverseMoovAuto: adminProcedure.input(z.object({ requestId: z.string().uuid() }))
+      .mutation(({ ctx, input }) => withMoovPaymentErrors(async () => {
+        const result = await reverseAutoCredit({ operator: "moov", requestId: input.requestId, adminUserId: ctx.user.id });
+        if (!result.reversed) throw new MoovPaymentError("conflict");
+        return result;
+      })),
+    reverseAirtelAuto: adminProcedure.input(z.object({ requestId: z.string().uuid() }))
+      .mutation(({ ctx, input }) => withAirtelPaymentErrors(async () => {
+        const result = await reverseAutoCredit({ operator: "airtel", requestId: input.requestId, adminUserId: ctx.user.id });
+        if (!result.reversed) throw new AirtelPaymentError("conflict");
+        return result;
+      })),
+    reviewMoov: adminProcedure.input(z.object({
+      requestId: z.string().uuid(),
+      decision: z.enum(["approved", "rejected"]),
+      confirmedAmountXaf: moovAmountSchema.optional(),
+      expectedCredits: quotedCreditsSchema.optional(),
+      expectedReference: paymentReferenceSchema.optional(),
+      verifiedInMoov: z.boolean().optional(),
+    })).mutation(({ ctx, input }) => withMoovPaymentErrors(() => reviewMoov({ adminUserId: ctx.user.id, ...input }))),
+    quoteAirtel: adminProcedure.input(z.object({
+      requestId: z.string().uuid(),
+      credits: quotedCreditsSchema,
+      expectedAmountXaf: airtelAmountSchema,
+    })).mutation(({ ctx, input }) => withAirtelPaymentErrors(() => quoteAirtel({ adminUserId: ctx.user.id, ...input }))),
+    reviewAirtel: adminProcedure.input(z.object({
+      requestId: z.string().uuid(),
+      decision: z.enum(["approved", "rejected"]),
+      confirmedAmountXaf: airtelAmountSchema.optional(),
+      expectedCredits: quotedCreditsSchema.optional(),
+      expectedReference: paymentReferenceSchema.optional(),
+      proofHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+      receivedInAirtel: z.boolean().optional(),
+      adminManualOverride: z.boolean().optional(),
+    })).mutation(({ ctx, input }) => withAirtelPaymentErrors(() => reviewAirtel({ adminUserId: ctx.user.id, ...input }))),
+    grantCreditBonus: adminProcedure.input(z.object({
+      targetUserId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+      credits: z.number().int().min(1).max(100_000),
+      reason: z.string().trim().min(1).max(120),
+      requestKey: z.string().uuid(),
+    })).mutation(async ({ ctx, input }) => {
+      try {
+        return await grantAdminCreditBonus({ adminUserId: ctx.user.id, ...input });
+      } catch (error) {
+        if (error instanceof AdminCreditBonusError) {
+          const code = error.kind === "not_found" ? "NOT_FOUND"
+            : error.kind === "conflict" ? "CONFLICT"
+              : error.kind === "invalid" ? "BAD_REQUEST" : "SERVICE_UNAVAILABLE";
+          throw new TRPCError({ code, message: error.kind === "not_found" ? "Ce compte n’existe pas." : error.kind === "conflict" ? "Cette opération a déjà été utilisée avec d’autres valeurs." : error.kind === "invalid" ? "Vérifiez le nombre de crédits et le motif." : "Le portefeuille est temporairement indisponible." });
+        }
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Le bonus n’a pas pu être ajouté." });
+      }
+    }),
+    issueManualCode: adminProcedure.input(z.object({ phone: phoneSchema, userId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      try {
+        const result = await issueManualVerificationCode(input.phone, input.userId, ctx.user.id);
+        return result;
+      } catch (error) {
+        throwAuthError(error);
+      }
+    }),
+    auditProjects: adminProcedure.input(z.object({ limit: z.number().int().min(1).max(100).default(50) })).query(async ({ input }) => {
+      const projects = await listAdminAuditProjects(input.limit);
+      return projects.map((project) => {
+        let metadata: Record<string, unknown> = {};
+        try { metadata = project.metadata ? JSON.parse(project.metadata) as Record<string, unknown> : {}; } catch { metadata = {}; }
+        return {
+          id: project.id,
+          userId: project.userId,
+          kind: project.kind,
+          title: project.title,
+          status: project.status,
+          provider: project.provider,
+          model: project.model,
+          createdAt: project.createdAt,
+          auditFingerprint: typeof metadata.auditFingerprint === "string" ? metadata.auditFingerprint : null,
+          auditAppVersion: typeof metadata.auditAppVersion === "string" ? metadata.auditAppVersion : null,
+          auditTimestamp: typeof metadata.auditTimestamp === "string" ? metadata.auditTimestamp : null,
+        };
+      });
+    }),
+    searchFingerprint: adminProcedure.input(z.object({ fingerprint: z.string().trim().regex(/^[a-f0-9]{32}$/i) })).mutation(async ({ ctx, input }) => {
+      const result = await findProjectByFingerprint(input.fingerprint);
+      await writeAuditLog({
+        actorUserId: ctx.user.id,
+        action: "fingerprint.search",
+        targetType: "project",
+        targetId: result?.project.id ?? null,
+        metadata: JSON.stringify({ fingerprint: input.fingerprint, found: Boolean(result) }),
+      });
+      if (!result) return null;
+      return {
+        creatorId: result.creatorId,
+        timestamp: result.project.createdAt,
+        prompt: result.project.prompt,
+        model: result.project.model,
+        status: result.project.status,
+      };
+    }),
+  }),
+});
+
+export type AppRouter = typeof appRouter;

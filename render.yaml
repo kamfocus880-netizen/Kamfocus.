@@ -1,0 +1,75 @@
+# Kam Focus on Render (free web service, Docker).
+# After the first deploy, fill the secret env vars in the Render dashboard.
+# The process listens on $PORT and reports feature status at /api/health.
+services:
+  - type: web
+    name: kam-focus
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: EXPO_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: EXPO_PUBLIC_SUPABASE_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: KAM_FOCUS_SESSION_JWT_SECRET
+        sync: false
+      - key: KAM_FOCUS_PHONE_INDEX_SECRET
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: FREE_AI_API_KEY
+        sync: false
+      - key: EXPO_PUBLIC_APP_URL
+        sync: false
+      - key: KAM_FOCUS_PUBLIC_ORIGIN
+        sync: false
+      - key: EXPO_PUBLIC_API_BASE_URL
+        sync: false
+      - key: KAM_FOCUS_ADMIN_EMAILS
+        sync: false
+      - key: KAM_FOCUS_ADMIN_PHONES
+        sync: false
+      - key: KAM_FOCUS_MOOV_RECIPIENT
+        sync: false
+      - key: KAM_FOCUS_MOOV_ENABLED
+        sync: false
+      - key: KAM_FOCUS_AIRTEL_RECIPIENT
+        sync: false
+      - key: KAM_FOCUS_AIRTEL_AUTO_APPROVE
+        sync: false
+      - key: KAM_FOCUS_MOOV_AUTO_APPROVE
+        sync: false
+      - key: KAM_FOCUS_AUTO_APPROVE_DAILY_CAP
+        sync: false
+      - key: KAM_FOCUS_MEDIA_WORKER_ENABLED
+        value: "true"
+      - key: KAM_FOCUS_USDT_FCFA_RATE
+        sync: false
+      - key: KAM_FOCUS_USDT_TRC20_ADDRESS
+        sync: false
+      - key: KAM_FOCUS_USDT_BEP20_ADDRESS
+        sync: false
+      - key: KAM_FOCUS_BINANCE_PAY_ID
+        sync: false
+      - key: KAM_FOCUS_CRYPTO_AUTO_APPROVE
+        sync: false
+      - key: KAM_FOCUS_CRYPTO_AUTO_VERIFY
+        sync: false
+      - key: KAM_FOCUS_VIDEO_RESOLUTION
+        sync: false
+      - key: NOTIFICATION_WEBHOOK_URL
+        sync: false
+      - key: KAM_FOCUS_WEBAUTHN_RP_ID
+        sync: false
+      - key: KAM_FOCUS_WEBAUTHN_ORIGINS
+        sync: false

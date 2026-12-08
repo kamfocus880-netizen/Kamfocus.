@@ -1,0 +1,46 @@
+export const ENV = {
+  cookieSecret: process.env.JWT_SECRET ?? "",
+  databaseUrl: process.env.DATABASE_URL ?? "",
+  isProduction: process.env.NODE_ENV === "production",
+  mediaWorkerEnabled: process.env.KAM_FOCUS_MEDIA_WORKER_ENABLED !== "false",
+  freeAiApiKey: process.env.FREE_AI_API_KEY ?? "",
+  geminiApiKey: process.env.GEMINI_API_KEY ?? "",
+  sessionJwtSecret: process.env.KAM_FOCUS_SESSION_JWT_SECRET ?? "",
+  phoneIndexSecret: process.env.KAM_FOCUS_PHONE_INDEX_SECRET ?? "",
+  adminEmails: process.env.KAM_FOCUS_ADMIN_EMAILS ?? "",
+  supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL ?? "",
+  supabasePublishableKey: process.env.EXPO_PUBLIC_SUPABASE_KEY ?? "",
+  supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
+  adminPhones: process.env.KAM_FOCUS_ADMIN_PHONES ?? "",
+  webauthnRpId: process.env.KAM_FOCUS_WEBAUTHN_RP_ID ?? "",
+  webauthnOrigins: (process.env.KAM_FOCUS_WEBAUTHN_ORIGINS ?? process.env.KAM_FOCUS_WEBAUTHN_ORIGIN ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+  /** Moov Money manual flow: on unless KAM_FOCUS_MOOV_ENABLED=false. */
+  moovEnabled: process.env.KAM_FOCUS_MOOV_ENABLED !== "false",
+  /** Merchant Moov number. Empty hides Moov; there is no built-in recipient. */
+  moovRecipient: process.env.KAM_FOCUS_MOOV_RECIPIENT ?? "",
+  /** Empty uses the built-in Airtel number. Not a private key. */
+  airtelRecipient: process.env.KAM_FOCUS_AIRTEL_RECIPIENT ?? "",
+  airtelAutoApprove: process.env.KAM_FOCUS_AIRTEL_AUTO_APPROVE ?? "",
+  moovAutoApprove: process.env.KAM_FOCUS_MOOV_AUTO_APPROVE ?? "",
+  autoApproveDailyCap: process.env.KAM_FOCUS_AUTO_APPROVE_DAILY_CAP ?? "",
+  /** FCFA (and therefore credits) granted per 1 USDT. Empty uses 606. */
+  usdtFcfaRate: process.env.KAM_FOCUS_USDT_FCFA_RATE ?? "",
+  usdtTrc20Address: process.env.KAM_FOCUS_USDT_TRC20_ADDRESS ?? "",
+  usdtBep20Address: process.env.KAM_FOCUS_USDT_BEP20_ADDRESS ?? "",
+  binancePayId: process.env.KAM_FOCUS_BINANCE_PAY_ID ?? "",
+  /** Public explorer check. Off unless set to true, so a missing explorer never blocks manual review. */
+  cryptoAutoVerify: process.env.KAM_FOCUS_CRYPTO_AUTO_VERIFY === "true",
+  /** Empty means on when a TRC20 or BEP20 address exists. "false" forces the admin queue. */
+  cryptoAutoApprove: process.env.KAM_FOCUS_CRYPTO_AUTO_APPROVE ?? "",
+  appVersion: process.env.KAM_FOCUS_APP_VERSION ?? "1.0.8",
+  /**
+   * Preferred Gemini Omni Flash output resolution: "360p" (default) or "720p" to force 720p.
+   * Read through preferredVideoResolution(); missing or unknown values mean 360p.
+   */
+  videoResolution: process.env.KAM_FOCUS_VIDEO_RESOLUTION ?? "",
+  notificationWebhookUrl: process.env.NOTIFICATION_WEBHOOK_URL ?? "",
+  publicOrigin: process.env.KAM_FOCUS_PUBLIC_ORIGIN ?? process.env.EXPO_PUBLIC_APP_URL ?? "",
+};
