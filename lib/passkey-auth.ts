@@ -1,0 +1,61 @@
+import { Platform } from "react-native";
+import * as Passkeys from "react-native-passkeys";
+import { getTRPCProxyClient } from "@/lib/trpc";
+import { acceptServerSession } from "@/lib/server-auth";
+import { isPasskeyReady, PASSKEY_NATIVE_ASSOCIATIONS_VERIFIED } from "@/lib/passkey-readiness";
+
+export function isNativePasskeyAssociationVerified(): boolean {
+  return PASSKEY_NATIVE_ASSOCIATIONS_VERIFIED;
+}
+
+export function isPasskeySupported(): boolean {
+  try {
+    return Passkeys.isSupported();
+  } catch {
+    return false;
+  }
+}
+
+export function isPasskeyAvailable(): boolean {
+  return isPasskeyReady(Platform.OS, isNativePasskeyAssociationVerified(), isPasskeySupported());
+}
+
+function assertPasskeyReady(): void {
+  if (!isNativePasskeyAssociationVerified()) {
+    throw new Error("L’association native des Passkeys n’est pas vérifiée pour cette application.");
+  }
+  if (!isPasskeySupported()) {
+    throw new Error("Les Passkeys ne sont pas prises en charge par cette version installée de l’application.");
+  }
+}
+
+export async function registerPasskey(): Promise<void> {
+  assertPasskeyReady();
+  const client = getTRPCProxyClient();
+  const challenge = await client.auth.passkeyRegistrationOptions.mutate();
+  const credential = await Passkeys.create(challenge.options);
+  if (!credential) throw new Error("L’enregistrement de la Passkey a été annulé.");
+
+  const response = JSON.parse(JSON.stringify(credential)) as Record<string, unknown>;
+  const responseBody = response.response as Record<string, unknown> | undefined;
+  const publicKey = credential.response.getPublicKey();
+  if (responseBody && publicKey) responseBody.publicKey = publicKey;
+
+  await client.auth.verifyPasskeyRegistration.mutate({
+    challengeId: challenge.challengeId,
+    response: response as never,
+  });
+}
+
+export async function authenticateWithPasskey(): Promise<void> {
+  assertPasskeyReady();
+  const client = getTRPCProxyClient();
+  const challenge = await client.auth.passkeyAuthenticationOptions.mutate();
+  const credential = await Passkeys.get(challenge.options);
+  if (!credential) throw new Error("La connexion Passkey a été annulée.");
+  const result = await client.auth.verifyPasskeyAuthentication.mutate({
+    challengeId: challenge.challengeId,
+    response: credential as never,
+  });
+  await acceptServerSession(result);
+}

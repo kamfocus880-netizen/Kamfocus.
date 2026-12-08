@@ -1,0 +1,6 @@
+{
+  "NSPhotoLibraryUsageDescription": "يصل Kam Focus فقط إلى الصور ومقاطع الفيديو التي تختارها لإبداعاتك ومنشوراتك.",
+  "NSPhotoLibraryAddUsageDescription": "يمكن لتطبيق Kam Focus حفظ إبداعاتك في مكتبة الصور بعد موافقتك.",
+  "NSCameraUsageDescription": "يستخدم Kam Focus الكاميرا فقط لتصوير المحتوى الذي تختاره.",
+  "NSMicrophoneUsageDescription": "يستخدم Kam Focus الميكروفون فقط إذا اخترت تسجيل الصوت."
+}

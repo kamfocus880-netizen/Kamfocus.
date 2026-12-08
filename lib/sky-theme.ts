@@ -1,0 +1,15 @@
+export const SKY_THEME = {
+  background: "#E6F6FF",
+  surface: "#FFFFFF",
+  surfaceStrong: "#F4FAFF",
+  border: "rgba(31,100,151,0.2)",
+  text: "#12334B",
+  muted: "#4C6D82",
+  violet: "#176EB5",
+  violetDark: "#12558A",
+  cyan: "#1C718E",
+  success: "#27734A",
+  warning: "#805400",
+  danger: "#B34553",
+  selection: "rgba(23,110,181,0.12)",
+} as const;
