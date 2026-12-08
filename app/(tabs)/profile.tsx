@@ -1,43 +1,197 @@
-import { useLayoutEffect, useState } from "react";
-import { Linking, View } from "react-native";
-import { LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { Linking, Platform, View } from "react-native";
+import Constants from "expo-constants";
+import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import { router, useNavigation } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Field, GlassCard, InlineNotice, Pill, PrimaryButton, Screen, ScreenHeader, SettingsSection, ui } from "@/components/kam-focus-ui";
+import { Field, GlassCard, InlineNotice, KAM, Pill, PrimaryButton, Screen, ScreenHeader, SettingsSection, ui } from "@/components/kam-focus-ui";
+import { BuyCreditsSheet } from "@/components/buy-credits-sheet";
+import { LegalLinks } from "@/components/legal-links";
+import { Avatar, DeleteAccountSheet, LinkRow, ToggleRow, WalletHistory, initialsOf } from "@/components/profile-parts";
 import { useAuth } from "@/hooks/use-auth";
+import { pickAvatar } from "@/lib/avatar-upload";
+import { getApiBaseUrl } from "@/constants/app";
+import { registerForPushNotifications } from "@/lib/push-notifications";
+import { readSignInIdentity, type SignInIdentity } from "@/lib/supabase-identity";
 import { getTRPCProxyClient, trpc } from "@/lib/trpc";
 import { isManualCode, MANUAL_CODE_DIGITS } from "@/shared/auth";
 import { useThemeContext } from "@/lib/theme-provider";
+import type { AppLocale } from "@/lib/localization/core";
 
 const ADMIN_WHATSAPP = "https://wa.me/23566698848";
+const SUPPORT_EMAIL = "kamfocus880@gmail.com";
+const NAME_MAX = 60;
+
+const themeChoices = [
+  { value: "classic", label: "Ancien thème" },
+  { value: "sky", label: "Ciel bleu" },
+] as const;
+const languageChoices = [
+  { value: "auto", label: "Automatique" },
+  { value: "fr", label: "Français" },
+  { value: "en", label: "English" },
+  { value: "ar", label: "العربية" },
+  { value: "bn", label: "বাংলা" },
+] as const;
 
 function validPhone(value: string) {
   return /^\+?[0-9 ()-]{8,24}$/.test(value.trim());
 }
 
+function Chip({ label, selected, translate = true, onPress }: { label: string; selected: boolean; translate?: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => ({ minHeight: 42, justifyContent: "center", borderRadius: 13, borderWidth: 1, borderColor: selected ? KAM.violet : KAM.border, backgroundColor: selected ? KAM.selection : KAM.surface, paddingHorizontal: 12, opacity: pressed ? 0.75 : 1 })}
+    >
+      <Text translate={translate}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export default function ProfileScreen() {
-  const { t } = useLocalization();
-  useThemeContext();
+  const { t, number, languagePreference, setLanguagePreference, error: localizeError } = useLocalization();
+  const { theme, setTheme } = useThemeContext();
   const navigation = useNavigation();
-  const { error, serverUser, serverAuthenticated, serverAuthLoading, refresh } = useAuth();
+  const { error, serverUser, serverAuthenticated, serverAuthLoading, refresh, logout } = useAuth();
   const queryClient = useQueryClient();
   const api = getTRPCProxyClient();
   const providers = trpc.auth.providers.useQuery();
   const [busy, setBusy] = useState(false);
   const [verificationCode, setVerificationCode] = useState("");
-  const [name, setName] = useState("");
+  const [contactName, setContactName] = useState("");
   const [phone, setPhone] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const phoneIsValid = validPhone(phone);
-  const canRequestPhoneVerification = serverAuthenticated && name.trim().length > 0 && phoneIsValid && !serverUser?.phoneVerified;
+  const canRequestPhoneVerification = serverAuthenticated && contactName.trim().length > 0 && phoneIsValid && !serverUser?.phoneVerified;
 
   useLayoutEffect(() => {
     navigation.setOptions({ title: t("Profil") });
   }, [navigation, t]);
 
+  const profile = trpc.profile.get.useQuery(undefined, { enabled: serverAuthenticated });
+  const wallet = trpc.wallet.summary.useQuery(undefined, { enabled: serverAuthenticated });
+  const saveName = trpc.profile.updateName.useMutation();
+  const uploadAvatar = trpc.profile.uploadAvatar.useMutation();
+  const removeAvatar = trpc.profile.removeAvatar.useMutation();
+  const savePrefs = trpc.profile.setNotificationPrefs.useMutation();
+  const [identity, setIdentity] = useState<SignInIdentity>({ method: "email", picture: null });
+  const [draftName, setDraftName] = useState<string | null>(null);
+  const [localPrefs, setLocalPrefs] = useState<{ payments: boolean; generation: boolean; feed: boolean } | null>(null);
+  const [buyOpen, setBuyOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
+  const savedName = profile.data?.displayName ?? "";
+  const displayName = draftName ?? savedName;
+  const prefs = localPrefs ?? profile.data?.notifications ?? { payments: true, generation: true, feed: true };
+  const setDisplayName = (value: string) => setDraftName(value);
+  const isAdmin = serverUser?.role === "admin";
+  const avatarUri = profile.data?.avatarUrl ? `${getApiBaseUrl()}${profile.data.avatarUrl}` : identity.picture;
+
+  useEffect(() => { if (serverAuthenticated) void readSignInIdentity().then(setIdentity); }, [serverAuthenticated]);
+
+  const submitName = async () => {
+    setNotice(null);
+    try {
+      await saveName.mutateAsync({ displayName });
+      await profile.refetch();
+      setDraftName(null);
+      setNotice(t("Nom enregistré."));
+    } catch {
+      setNotice(t("Le nom n’a pas pu être enregistré."));
+    }
+  };
+
+  const changePhoto = async () => {
+    setNotice(null);
+    try {
+      const picked = await pickAvatar();
+      if (!picked) return;
+      await uploadAvatar.mutateAsync(picked);
+      await profile.refetch();
+    } catch {
+      setNotice(t("La photo n’a pas pu être enregistrée. Choisissez une image de moins de 2 Mo."));
+    }
+  };
+
+  const deletePhoto = async () => {
+    setNotice(null);
+    try {
+      await removeAvatar.mutateAsync();
+      await profile.refetch();
+    } catch {
+      setNotice(t("La photo n’a pas pu être retirée."));
+    }
+  };
+
+  const togglePref = async (key: "payments" | "generation" | "feed", value: boolean) => {
+    setLocalPrefs({ ...prefs, [key]: value });
+    try {
+      setLocalPrefs(await savePrefs.mutateAsync({ [key]: value }));
+    } catch {
+      setLocalPrefs(null);
+      setNotice(t("Le réglage n’a pas pu être enregistré."));
+    }
+  };
+
+  const enablePush = async () => {
+    if (!serverUser) return;
+    const result = await registerForPushNotifications(serverUser.id);
+    setNotice(result === "registered" ? t("Notifications activées sur cet appareil.")
+      : result === "denied" ? t("Autorisez les notifications dans les réglages de l’appareil.")
+        : t("Les notifications ne sont pas disponibles sur cet appareil."));
+  };
+
+  const chooseLanguage = async (value: AppLocale | "auto") => {
+    try { await setLanguagePreference(value); } catch { setNotice(t("Le choix de langue n’a pas pu être enregistré.")); }
+  };
+
+  const openSupport = async () => {
+    const message = t("Bonjour, j’ai besoin d’aide avec Kam Focus. Mon compte : {0}", serverUser?.email ?? "");
+    try { await Linking.openURL(`${ADMIN_WHATSAPP}?text=${encodeURIComponent(message)}`); } catch { setNotice(t("WhatsApp n’a pas pu être ouvert.")); }
+  };
+
+  const openEmail = async () => {
+    try { await Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Kam Focus")}`); } catch { setNotice(`${SUPPORT_EMAIL}`); }
+  };
+
+  const leave = async () => {
+    try { await logout(); } catch { /* the session may already be gone */ }
+    queryClient.clear();
+    router.replace("/login" as never);
+  };
+
+  const signOut = async () => {
+    setSigningOut(true);
+    setNotice(null);
+    try {
+      await leave();
+    } catch {
+      setNotice(t("La déconnexion n’a pas pu être terminée. Réessayez."));
+      setSigningOut(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await api.account.delete.mutate({ confirmation: "SUPPRIMER" });
+      setDeleteOpen(false);
+      await leave();
+    } catch (cause) {
+      setDeleteError(localizeError(cause));
+      setDeleting(false);
+    }
+  };
+
   const sendVerificationRequest = async () => {
     if (!canRequestPhoneVerification) return;
-    const message = t("Bonjour, je souhaite activer mon compte Kam Focus. Mon nom est {0} et mon numéro est {1}.", name.trim(), phone.trim());
+    const message = t("Bonjour, je souhaite activer mon compte Kam Focus. Mon nom est {0} et mon numéro est {1}.", contactName.trim(), phone.trim());
     setNotice(null);
     try {
       await Linking.openURL(`${ADMIN_WHATSAPP}?text=${encodeURIComponent(message)}`);
@@ -55,7 +209,7 @@ export default function ProfileScreen() {
       const result = await api.auth.verifyManualCode.mutate({ phone: phone.trim(), code: verificationCode.trim() });
       if (!result.phoneVerified) throw new Error("verification_failed");
       setVerificationCode("");
-      setName("");
+      setContactName("");
       setPhone("");
       await refresh();
       await queryClient.invalidateQueries();
@@ -67,6 +221,9 @@ export default function ProfileScreen() {
     }
   };
 
+  const creations = profile.data?.creations ?? { image: 0, video: 0, music: 0 };
+  const version = Constants.expoConfig?.version ?? "";
+
   return (
     <Screen>
       <ScreenHeader eyebrow="VOTRE ESPACE" title="Profil" subtitle="Votre compte Kam Focus." />
@@ -76,18 +233,81 @@ export default function ProfileScreen() {
 
       {serverAuthenticated && serverUser ? <>
         <GlassCard>
-          <View style={ui.spread}>
-            <Text style={ui.cardTitle}>{serverUser.email}</Text>
-            <Pill tone={serverUser.role === "admin" ? "success" : "violet"}>{serverUser.role === "admin" ? t("Administrateur") : t("Membre")}</Pill>
+          <View style={{ alignItems: "center", gap: 10 }}>
+            <Avatar uri={avatarUri} initials={initialsOf(profile.data?.displayName, serverUser.email)} />
+            <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8 }}>
+              <PrimaryButton title={uploadAvatar.isPending ? t("Envoi…") : t("Changer la photo")} icon="camera-outline" secondary onPress={() => void changePhoto()} disabled={uploadAvatar.isPending} />
+              {profile.data?.avatarUrl ? <PrimaryButton title={t("Retirer")} icon="trash-outline" secondary onPress={() => void deletePhoto()} disabled={removeAvatar.isPending} /> : null}
+            </View>
+            <Text translate={false} selectable style={ui.body}>{serverUser.email}</Text>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Pill tone="cyan">{identity.method === "google" ? "Google" : t("E-mail")}</Pill>
+              <Pill tone={isAdmin ? "success" : "violet"}>{isAdmin ? t("Administrateur") : t("Membre")}</Pill>
+            </View>
           </View>
-          <PrimaryButton title={t("Paramètres du profil")} icon="settings-outline" onPress={() => router.push("/settings" as never)} />
+          <Field label={t("Nom affiché")} value={displayName} onChangeText={setDisplayName} placeholder={t("Votre nom")} autoCapitalize="words" maxLength={NAME_MAX} />
+          <PrimaryButton title={saveName.isPending ? t("Enregistrement…") : t("Enregistrer")} icon="checkmark-outline" onPress={() => void submitName()} disabled={saveName.isPending || !displayName.trim() || displayName.trim() === savedName} />
         </GlassCard>
+
+        <GlassCard>
+          <View style={ui.spread}>
+            <Text style={ui.cardTitle}>{t("Mes crédits")}</Text>
+            <Text translate={false} style={ui.number}>{number(wallet.data?.balanceCredits ?? 0)}</Text>
+          </View>
+          <PrimaryButton title={t("Acheter des crédits")} icon="wallet-outline" onPress={() => setBuyOpen(true)} />
+          <SettingsSection title="Historique" icon="receipt-outline">
+            <WalletHistory />
+          </SettingsSection>
+        </GlassCard>
+
+        <GlassCard>
+          <Text style={ui.cardTitle}>{t("Mes créations")}</Text>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {([["Vidéos", creations.video], ["Photos", creations.image], ["Musique", creations.music]] as const).map(([label, count]) => (
+              <View key={label} style={{ flex: 1, alignItems: "center", gap: 2, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderColor: KAM.border, backgroundColor: KAM.surface }}>
+                <Text translate={false} style={ui.number}>{number(count)}</Text>
+                <Text style={{ color: KAM.muted, fontSize: 12 }}>{t(label)}</Text>
+              </View>
+            ))}
+          </View>
+          <PrimaryButton title={t("Voir mes créations")} icon="albums-outline" secondary onPress={() => router.push("/(tabs)/projects" as never)} />
+        </GlassCard>
+
+        <SettingsSection title="Notifications" icon="notifications-outline">
+          <GlassCard>
+            <ToggleRow label={t("Paiements et crédits")} value={prefs.payments} onChange={(value) => void togglePref("payments", value)} />
+            <ToggleRow label={t("Création terminée")} value={prefs.generation} onChange={(value) => void togglePref("generation", value)} />
+            <ToggleRow label={t("Nouveaux posts du fil")} value={prefs.feed} onChange={(value) => void togglePref("feed", value)} />
+            {Platform.OS !== "web" ? <PrimaryButton title={t("Activer sur cet appareil")} icon="phone-portrait-outline" secondary onPress={() => void enablePush()} /> : null}
+            <PrimaryButton title={t("Voir mes notifications")} icon="notifications-outline" secondary onPress={() => router.push("/notifications" as never)} />
+          </GlassCard>
+        </SettingsSection>
+
+        <SettingsSection title="Apparence et langue" icon="color-palette-outline">
+          <GlassCard>
+            <Text style={ui.cardTitle}>{t("Thème")}</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {themeChoices.map((choice) => <Chip key={choice.value} label={choice.label} selected={theme === choice.value} onPress={() => setTheme(choice.value)} />)}
+            </View>
+            <Text style={ui.cardTitle}>{t("Langue")}</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {languageChoices.map((choice) => <Chip key={choice.value} label={choice.label} translate={choice.value === "auto"} selected={languagePreference === choice.value} onPress={() => void chooseLanguage(choice.value)} />)}
+            </View>
+          </GlassCard>
+        </SettingsSection>
+
+        <SettingsSection title="Aide" icon="help-circle-outline">
+          <GlassCard>
+            <PrimaryButton title={t("Contacter le support")} icon="logo-whatsapp" onPress={() => void openSupport()} />
+            <PrimaryButton title={SUPPORT_EMAIL} icon="mail-outline" secondary onPress={() => void openEmail()} />
+          </GlassCard>
+        </SettingsSection>
 
         <SettingsSection title="Vérification du numéro" summary={t("Facultatif")} icon="call-outline">
           <GlassCard>
             {serverUser.phoneVerified ? <InlineNotice tone="success">{t("Un numéro est déjà vérifié.")}</InlineNotice> : <>
               <InlineNotice>{t("Facultatif. Cela ne change pas vos accès ni vos achats.")}</InlineNotice>
-              <Field label={t("Nom pour le message")} value={name} onChangeText={setName} placeholder={t("Votre nom")} autoCapitalize="words" maxLength={100} />
+              <Field label={t("Nom pour le message")} value={contactName} onChangeText={setContactName} placeholder={t("Votre nom")} autoCapitalize="words" maxLength={100} />
               <Field label={t("Numéro de téléphone")} value={phone} onChangeText={setPhone} placeholder="+235 XX XX XX XX" keyboardType="phone-pad" maxLength={24} />
               <PrimaryButton title={t("Ouvrir WhatsApp")} icon="logo-whatsapp" onPress={() => void sendVerificationRequest()} disabled={!canRequestPhoneVerification} />
               {providers.data?.manualCodes === true ? <>
@@ -99,17 +319,25 @@ export default function ProfileScreen() {
           </GlassCard>
         </SettingsSection>
 
-        {serverUser.role === "admin" ? <GlassCard>
+        {isAdmin ? <GlassCard>
           <Text style={ui.cardTitle}>{t("Administration")}</Text>
           <PrimaryButton title={t("Ouvrir le Dashboard Admin")} icon="analytics-outline" onPress={() => router.push("/admin" as never)} />
         </GlassCard> : null}
 
-        <SettingsSection title="Mes crédits" summary={t("Solde et achats")} icon="wallet-outline">
+        <SettingsSection title="Sécurité" icon="shield-checkmark-outline">
           <GlassCard>
-            <Text style={ui.body}>{t("Consultez votre solde et vos demandes de paiement.")}</Text>
-            <PrimaryButton title={t("Acheter des crédits")} icon="wallet-outline" onPress={() => router.push("/credits" as never)} />
+            <LinkRow title={t("Mot de passe et Passkey")} onPress={() => router.push("/settings" as never)} />
+            <PrimaryButton title={signingOut ? t("Déconnexion…") : t("Se déconnecter")} icon="log-out-outline" secondary onPress={() => void signOut()} disabled={signingOut} />
+            {isAdmin ? <InlineNotice tone="muted">{t("Un compte administrateur ne peut pas être supprimé.")}</InlineNotice>
+              : <LinkRow danger title={t("Supprimer mon compte")} onPress={() => { setDeleteError(null); setDeleteOpen(true); }} />}
           </GlassCard>
         </SettingsSection>
+
+        <LegalLinks />
+        {version ? <Text translate={false} style={{ color: KAM.muted, fontSize: 12, textAlign: "center" }}>{`Kam Focus v${version}`}</Text> : null}
+
+        <BuyCreditsSheet visible={buyOpen} onClose={() => { setBuyOpen(false); void wallet.refetch(); void profile.refetch(); }} />
+        <DeleteAccountSheet visible={deleteOpen} balance={wallet.data?.balanceCredits ?? 0} busy={deleting} error={deleteError} onCancel={() => setDeleteOpen(false)} onConfirm={() => void confirmDelete()} />
       </> : !serverAuthLoading ? <GlassCard>
         <Text style={ui.cardTitle}>{t("Connectez-vous pour ouvrir votre profil")}</Text>
         <PrimaryButton title={t("Se connecter")} icon="mail-outline" onPress={() => router.push("/login" as never)} />
