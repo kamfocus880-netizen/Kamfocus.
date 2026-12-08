@@ -787,7 +787,7 @@
   "Télécharger": "تنزيل",
   "Partager": "مشاركة",
   "Le partage ouvre les applications installées compatibles; la publication directe n’est pas automatique.": "تفتح المشاركة التطبيقات المتوافقة المثبتة؛ ولا يتم النشر المباشر تلقائيًا.",
-  "Une vidéo de 8 secondes coûte {0} crédits; les autres durées coûtent 25 crédits par seconde. Une musique coûte {1} crédits.": "تكلفة الفيديو لمدة 8 ثوانٍ هي {0} رصيدًا؛ وتكلفة المدد الأخرى 25 رصيدًا لكل ثانية. وتكلفة الموسيقى {1} رصيدًا.",
+  "Une vidéo de 8 secondes coûte {0} crédits; les autres durées sont au prorata, arrondi au crédit supérieur. Une musique coûte {1} crédits.": "تكلفة الفيديو لمدة 8 ثوانٍ هي {0} رصيدًا؛ وتُحسب المدد الأخرى بالتناسب مع التقريب إلى الرصيد الأعلى. وتكلفة الموسيقى {1} رصيدًا.",
   "Fermer le lecteur": "إغلاق المشغل",
   "Lire la vidéo": "تشغيل الفيديو",
   "Téléchargement…": "جارٍ التنزيل…",

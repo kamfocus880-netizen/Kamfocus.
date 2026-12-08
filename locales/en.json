@@ -787,7 +787,7 @@
   "Télécharger": "Download",
   "Partager": "Share",
   "Le partage ouvre les applications installées compatibles; la publication directe n’est pas automatique.": "Sharing opens compatible installed apps; direct posting is not automatic.",
-  "Une vidéo de 8 secondes coûte {0} crédits; les autres durées coûtent 25 crédits par seconde. Une musique coûte {1} crédits.": "An 8-second video costs {0} credits; other durations cost 25 credits per second. Music costs {1} credits.",
+  "Une vidéo de 8 secondes coûte {0} crédits; les autres durées sont au prorata, arrondi au crédit supérieur. Une musique coûte {1} crédits.": "An 8-second video costs {0} credits; other durations are priced proportionally, rounded up to the next credit. Music costs {1} credits.",
   "Fermer le lecteur": "Close player",
   "Lire la vidéo": "Play video",
   "Téléchargement…": "Downloading…",

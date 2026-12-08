@@ -787,7 +787,7 @@
   "Télécharger": "ডাউনলোড",
   "Partager": "শেয়ার",
   "Le partage ouvre les applications installées compatibles; la publication directe n’est pas automatique.": "শেয়ার করলে ইনস্টল করা সামঞ্জস্যপূর্ণ অ্যাপগুলো খুলবে; সরাসরি পোস্ট স্বয়ংক্রিয়ভাবে হয় না।",
-  "Une vidéo de 8 secondes coûte {0} crédits; les autres durées coûtent 25 crédits par seconde. Une musique coûte {1} crédits.": "৮ সেকেন্ডের ভিডিওর খরচ {0} ক্রেডিট; অন্য সময়ের জন্য প্রতি সেকেন্ডে ২৫ ক্রেডিট লাগে। মিউজিকের খরচ {1} ক্রেডিট।",
+  "Une vidéo de 8 secondes coûte {0} crédits; les autres durées sont au prorata, arrondi au crédit supérieur. Une musique coûte {1} crédits.": "৮ সেকেন্ডের ভিডিওর খরচ {0} ক্রেডিট; অন্য সময়ের খরচ আনুপাতিক হারে, পরবর্তী পূর্ণ ক্রেডিটে রাউন্ড করে। মিউজিকের খরচ {1} ক্রেডিট।",
   "Fermer le lecteur": "প্লেয়ার বন্ধ করুন",
   "Lire la vidéo": "ভিডিও চালান",
   "Téléchargement…": "ডাউনলোড হচ্ছে…",
