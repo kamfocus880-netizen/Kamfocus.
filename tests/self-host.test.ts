@@ -70,6 +70,11 @@ describe("self-host feature report", () => {
     expect(report.gemini.reason).toContain("GEMINI_API_KEY");
     expect(report.huggingFaceImages.reason).toContain("HF_TOKEN");
     expect(report.notifications.reason).toContain("NOTIFICATION_WEBHOOK_URL");
+    ENV.databaseUrl = "postgresql://u:p@example.com:6543/db";
+    ENV.adminEmails = "admin@example.com";
+    expect(describeFeatures().notifications).toEqual({ enabled: true, reason: null });
+    ENV.databaseUrl = "";
+    ENV.adminEmails = "";
     expect(report.moov.enabled).toBe(true);
     expect(report.crypto.enabled).toBe(false);
     expect(report.crypto.reason).toContain("KAM_FOCUS_USDT_TRC20_ADDRESS");

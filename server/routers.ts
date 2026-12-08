@@ -68,6 +68,7 @@ import { RECEIPT_CONTENT_TYPES, RECEIPT_MAX_BYTES } from "../shared/airtel-recei
 import { videoReferencesSchema, type VideoReferenceInput } from "../shared/video-inspiration";
 import { storeVideoReferences, validateVideoReferences } from "./services/video-references";
 import { AdminCreditBonusError, grantAdminCreditBonus } from "./services/admin-credit-bonus";
+import { countUnreadNotifications, listUserNotifications, markNotificationsRead, notifyCreditReceived, notifyFeedPost, notifyGenerationStarted, notifyPaymentReviewed, notifyPaymentStarted, notifyProofWaitingForAdmin, registerPushToken, removePushToken } from "./services/notifications";
 import { minimumVideoDurationForSource, VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE, videoSourceInputSchema, type VideoSourceClip } from "../shared/video-source";
 import { prepareVideoSource, storeVideoSource } from "./services/video-source";
 import { photoEditRequestSchema, type PhotoEditMode, type PhotoEditReference } from "../shared/photo-edit";
@@ -315,6 +316,7 @@ async function createJob(input: {
     }
     throw error;
   }
+  notifyGenerationStarted({ userId: input.userId, jobId, projectId, kind: input.kind, creditCost: input.creditCost ?? 0 });
   return { jobId, projectId };
 }
 
@@ -340,7 +342,11 @@ export const appRouter = router({
       content: z.string().trim().max(4_000).default(""),
       mediaKey: z.string().max(512).optional(),
       linkUrl: z.string().trim().max(2_048).optional(),
-    })).mutation(({ ctx, input }) => publishCommunityPost({ authorUserId: ctx.user.id, ...input })),
+    })).mutation(async ({ ctx, input }) => {
+      const post = await publishCommunityPost({ authorUserId: ctx.user.id, ...input });
+      notifyFeedPost({ postId: post.id, authorUserId: ctx.user.id, preview: input.content || (input.kind === "photo" ? "Nouvelle photo publiée." : input.kind === "video" ? "Nouvelle vidéo publiée." : "") });
+      return post;
+    }),
     addComment: viewerProcedure.input(z.object({ postId: z.string().uuid(), content: z.string().trim().min(1).max(1_000) })).mutation(async ({ ctx, input }) => {
       try {
         return await addCommunityComment(input.postId, ctx.user.id, input.content);
@@ -493,40 +499,72 @@ export const appRouter = router({
       expectedCredits: cryptoQuotedCreditsSchema,
       requestKey: z.string().uuid(),
       network: z.enum(CRYPTO_NETWORK_IDS).optional(),
-    })).mutation(({ ctx, input }) => withCryptoPaymentErrors(() => startCryptoPayment({ userId: ctx.user.id, ...input }))),
+    })).mutation(({ ctx, input }) => withCryptoPaymentErrors(async () => {
+      const result = await startCryptoPayment({ userId: ctx.user.id, ...input });
+      notifyPaymentStarted({ userId: ctx.user.id, operator: "crypto", requestId: result.id, credits: result.quotedCredits, amountLabel: `${(Number(result.amountMicroUnits) / 1_000_000).toLocaleString("fr-FR", { maximumFractionDigits: 6 })} USDT` });
+      return result;
+    })),
     submitCryptoTransaction: verifiedProcedure.input(z.object({
       requestId: z.string().uuid(),
       transactionHash: z.string().trim().min(6).max(128),
-    })).mutation(({ ctx, input }) => withCryptoPaymentErrors(() => submitCryptoTransaction({ userId: ctx.user.id, ...input }))),
+    })).mutation(({ ctx, input }) => withCryptoPaymentErrors(async () => {
+      const result = await submitCryptoTransaction({ userId: ctx.user.id, ...input });
+      notifyProofWaitingForAdmin({ operator: "crypto", requestId: input.requestId });
+      return result;
+    })),
     submitCryptoPaymentProof: verifiedProcedure.input(z.object({
       requestId: z.string().uuid(),
       transactionHash: cryptoTxHashSchema,
       contentType: cryptoContentTypeSchema,
       dataBase64: z.string().min(4).max(Math.ceil(CRYPTO_PROOF_MAX_BYTES / 3) * 4),
-    })).mutation(({ ctx, input }) => withCryptoPaymentErrors(() => submitCryptoPaymentProof({ userId: ctx.user.id, ...input }))),
+    })).mutation(({ ctx, input }) => withCryptoPaymentErrors(async () => {
+      const result = await submitCryptoPaymentProof({ userId: ctx.user.id, ...input });
+      notifyProofWaitingForAdmin({ operator: "crypto", requestId: input.requestId });
+      return result;
+    })),
     cryptoProof: verifiedProcedure.input(z.object({ requestId: z.string().uuid() }))
       .query(({ ctx, input }) => withCryptoPaymentErrors(() => getCryptoPaymentProof({ userId: ctx.user.id, ...input }))),
     startMoovPayment: verifiedProcedure.input(z.object({
       amountXaf: moovAmountSchema,
       expectedCredits: quotedCreditsSchema,
       requestKey: z.string().uuid(),
-    })).mutation(({ ctx, input }) => withMoovPaymentErrors(() => startMoovPayment({ userId: ctx.user.id, ...input }))),
+    })).mutation(({ ctx, input }) => withMoovPaymentErrors(async () => {
+      const result = await startMoovPayment({ userId: ctx.user.id, ...input });
+      notifyPaymentStarted({ userId: ctx.user.id, operator: "moov", requestId: result.id, credits: result.quotedCredits, amountLabel: `${result.amountXaf.toLocaleString("fr-FR")} FCFA` });
+      return result;
+    })),
     submitMoovPayment: verifiedProcedure.input(z.object({
       requestId: z.string().uuid(),
       transactionReference: paymentReferenceSchema,
-    })).mutation(({ ctx, input }) => withMoovPaymentErrors(() => submitMoovPayment({ userId: ctx.user.id, ...input }))),
+    })).mutation(({ ctx, input }) => withMoovPaymentErrors(async () => {
+      const result = await submitMoovPayment({ userId: ctx.user.id, ...input });
+      notifyProofWaitingForAdmin({ operator: "moov", requestId: input.requestId });
+      return result;
+    })),
     submitMoovProof: verifiedProcedure.input(z.object({
       requestId: z.string().uuid(),
       contentType: z.enum(RECEIPT_CONTENT_TYPES),
       dataBase64: z.string().min(4).max(Math.ceil(RECEIPT_MAX_BYTES / 3) * 4),
-    })).mutation(({ ctx, input }) => withMoovPaymentErrors(() => submitMoovProof({ userId: ctx.user.id, ...input }))),
+    })).mutation(({ ctx, input }) => withMoovPaymentErrors(async () => {
+      const result = await submitMoovProof({ userId: ctx.user.id, ...input });
+      notifyProofWaitingForAdmin({ operator: "moov", requestId: input.requestId });
+      return result;
+    })),
     moovProof: verifiedProcedure.input(z.object({ requestId: z.string().uuid() }))
       .query(({ ctx, input }) => withMoovPaymentErrors(() => getMoovProof({ userId: ctx.user.id, ...input }))),
     startAirtelPayment: verifiedProcedure.input(z.object({
       amountXaf: airtelAmountSchema, expectedCredits: quotedCreditsSchema, requestKey: z.string().uuid(),
-    })).mutation(({ ctx, input }) => withAirtelPaymentErrors(() => startAirtelPayment({ userId: ctx.user.id, ...input }))),
+    })).mutation(({ ctx, input }) => withAirtelPaymentErrors(async () => {
+      const result = await startAirtelPayment({ userId: ctx.user.id, ...input });
+      notifyPaymentStarted({ userId: ctx.user.id, operator: "airtel", requestId: result.id, credits: result.quotedCredits, amountLabel: `${result.amountXaf.toLocaleString("fr-FR")} FCFA` });
+      return result;
+    })),
     submitAirtelProof: verifiedProcedure.input(z.object({ requestId: z.string().uuid(), contentType: z.enum(RECEIPT_CONTENT_TYPES), dataBase64: z.string().min(4).max(Math.ceil(RECEIPT_MAX_BYTES / 3) * 4) }))
-      .mutation(({ ctx, input }) => withAirtelPaymentErrors(() => submitAirtelProof({ userId: ctx.user.id, ...input }))),
+      .mutation(({ ctx, input }) => withAirtelPaymentErrors(async () => {
+        const result = await submitAirtelProof({ userId: ctx.user.id, ...input });
+        notifyProofWaitingForAdmin({ operator: "airtel", requestId: input.requestId });
+        return result;
+      })),
     airtelProof: verifiedProcedure.input(z.object({ requestId: z.string().uuid() }))
       .query(({ ctx, input }) => withAirtelPaymentErrors(() => getAirtelProof({ userId: ctx.user.id, ...input }))),
     requestAirtelQuote: verifiedProcedure.input(z.object({
@@ -539,7 +577,11 @@ export const appRouter = router({
       requestId: z.string().uuid(),
       transactionReference: paymentReferenceSchema,
       acceptedQuotedCredits: quotedCreditsSchema,
-    })).mutation(({ ctx, input }) => withAirtelPaymentErrors(() => submitAirtelPayment({ userId: ctx.user.id, ...input }))),
+    })).mutation(({ ctx, input }) => withAirtelPaymentErrors(async () => {
+      const result = await submitAirtelPayment({ userId: ctx.user.id, ...input });
+      notifyProofWaitingForAdmin({ operator: "airtel", requestId: input.requestId });
+      return result;
+    })),
     cancelAirtelRequest: verifiedProcedure.input(z.object({
       requestId: z.string().uuid(),
     })).mutation(({ ctx, input }) => withAirtelPaymentErrors(() => cancelAirtelRequest({ userId: ctx.user.id, ...input }))),
@@ -693,6 +735,23 @@ export const appRouter = router({
       }
     }),
   }),
+  notifications: router({
+    list: verifiedProcedure.input(z.object({ limit: z.number().int().min(1).max(100).default(50) }).optional())
+      .query(({ ctx, input }) => listUserNotifications(ctx.user.id, input?.limit ?? 50)),
+    unreadCount: verifiedProcedure.query(({ ctx }) => countUnreadNotifications(ctx.user.id)),
+    markRead: verifiedProcedure.input(z.object({ ids: z.array(z.number().int().positive()).max(200).optional() }).optional())
+      .mutation(({ ctx, input }) => markNotificationsRead(ctx.user.id, input?.ids)),
+    registerPushToken: verifiedProcedure.input(z.object({ token: z.string().min(10).max(255), platform: z.enum(["android", "ios"]) }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await registerPushToken(ctx.user.id, input.token, input.platform);
+        } catch {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Le jeton de notification n’a pas pu être enregistré." });
+        }
+      }),
+    removePushToken: verifiedProcedure.input(z.object({ token: z.string().min(10).max(255) }))
+      .mutation(({ ctx, input }) => removePushToken(ctx.user.id, input.token)),
+  }),
   admin: router({
     cryptoProof: adminProcedure.input(z.object({ requestId: z.string().uuid() }))
       .query(({ input }) => withCryptoPaymentErrors(() => getCryptoPaymentProof({ userId: null, ...input }))),
@@ -712,7 +771,11 @@ export const appRouter = router({
       verifiedTransactionHash: cryptoTxHashSchema.optional(),
       verifiedAmountMicroUnits: cryptoAmountMicroUnitsSchema.optional(),
       verifiedOnChain: z.boolean().optional(),
-    })).mutation(({ ctx, input }) => withCryptoPaymentErrors(() => reviewCryptoPayment({ adminUserId: ctx.user.id, ...input }))),
+    })).mutation(({ ctx, input }) => withCryptoPaymentErrors(async () => {
+      const result = await reviewCryptoPayment({ adminUserId: ctx.user.id, ...input });
+      notifyPaymentReviewed({ operator: "crypto", requestId: input.requestId, decision: input.decision, credited: Number((result as { credited?: number }).credited ?? 0) });
+      return result;
+    })),
     airtelProof: adminProcedure.input(z.object({ requestId: z.string().uuid() }))
       .query(({ input }) => withAirtelPaymentErrors(() => getAirtelProof({ userId: null, ...input }))),
     airtelRequests: adminProcedure.input(z.object({
@@ -742,7 +805,11 @@ export const appRouter = router({
       expectedCredits: quotedCreditsSchema.optional(),
       expectedReference: paymentReferenceSchema.optional(),
       verifiedInMoov: z.boolean().optional(),
-    })).mutation(({ ctx, input }) => withMoovPaymentErrors(() => reviewMoov({ adminUserId: ctx.user.id, ...input }))),
+    })).mutation(({ ctx, input }) => withMoovPaymentErrors(async () => {
+      const result = await reviewMoov({ adminUserId: ctx.user.id, ...input });
+      notifyPaymentReviewed({ operator: "moov", requestId: input.requestId, decision: input.decision, credited: result.credited });
+      return result;
+    })),
     quoteAirtel: adminProcedure.input(z.object({
       requestId: z.string().uuid(),
       credits: quotedCreditsSchema,
@@ -757,7 +824,11 @@ export const appRouter = router({
       proofHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
       receivedInAirtel: z.boolean().optional(),
       adminManualOverride: z.boolean().optional(),
-    })).mutation(({ ctx, input }) => withAirtelPaymentErrors(() => reviewAirtel({ adminUserId: ctx.user.id, ...input }))),
+    })).mutation(({ ctx, input }) => withAirtelPaymentErrors(async () => {
+      const result = await reviewAirtel({ adminUserId: ctx.user.id, ...input });
+      notifyPaymentReviewed({ operator: "airtel", requestId: input.requestId, decision: input.decision, credited: result.credited });
+      return result;
+    })),
     grantCreditBonus: adminProcedure.input(z.object({
       targetUserId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
       credits: z.number().int().min(1).max(100_000),
@@ -765,7 +836,9 @@ export const appRouter = router({
       requestKey: z.string().uuid(),
     })).mutation(async ({ ctx, input }) => {
       try {
-        return await grantAdminCreditBonus({ adminUserId: ctx.user.id, ...input });
+        const result = await grantAdminCreditBonus({ adminUserId: ctx.user.id, ...input });
+        if (!result.replayed) notifyCreditReceived({ userId: input.targetUserId, credits: result.credited, requestId: input.requestKey, source: "bonus" });
+        return result;
       } catch (error) {
         if (error instanceof AdminCreditBonusError) {
           const code = error.kind === "not_found" ? "NOT_FOUND"
