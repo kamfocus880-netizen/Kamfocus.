@@ -86,6 +86,27 @@ export function parseEmailCallbackUrl(rawUrl: string): EmailCallbackPayload | nu
   }
 }
 
+/**
+ * True when the callback URL carries a provider failure that is not an expired email link,
+ * for example a cancelled or refused Google sign-in. Reads query and hash; never returns details.
+ */
+export function callbackErrorIsOAuthFailure(rawUrl: string): boolean {
+  try {
+    const url = new URL(rawUrl);
+    const hash = url.hash;
+    url.hash = "";
+    if (!isTrustedCallbackUrl(url)) return false;
+    const params = new URLSearchParams(url.search);
+    if (hash.length > 1) {
+      for (const [key, value] of new URLSearchParams(hash.slice(1))) if (!params.has(key)) params.set(key, value);
+    }
+    if (!params.has("error") && !params.has("error_description")) return false;
+    return params.get("error_code") !== "otp_expired";
+  } catch {
+    return false;
+  }
+}
+
 /** Returns a fixed local route only for the approved callback, never a user-supplied redirect. */
 export function cleanEmailCallbackUrl(rawUrl: string): string | null {
   try {

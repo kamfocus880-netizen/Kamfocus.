@@ -29,7 +29,7 @@ import {
   type PasswordSetup,
 } from "@/shared/account-auth";
 
-type RuntimePublicConfig = { url: string; publishableKey: string };
+export type RuntimePublicConfig = { url: string; publishableKey: string };
 type KamSessionResult = {
   accessToken: string;
   refreshToken: string;
@@ -79,7 +79,7 @@ function readRuntimeConfig(value: unknown): RuntimePublicConfig {
   return { url: url.toString().replace(/\/$/, ""), publishableKey: config.publishableKey };
 }
 
-async function loadPublicConfig(): Promise<RuntimePublicConfig> {
+export async function loadPublicConfig(): Promise<RuntimePublicConfig> {
   const client = getTRPCProxyClient() as unknown as AuthApi;
   const response = await client.auth.publicConfig.query();
   return readRuntimeConfig(response);
