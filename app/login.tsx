@@ -1,0 +1,444 @@
+import { useThemeContext } from "@/lib/theme-provider";
+import {
+  FocusMark, InlineNotice, KAM, PrimaryButton, Screen, ScreenHeader, Field, ui,
+} from "@/components/kam-focus-ui";
+import {
+  getEmailResendSeconds,
+  requestAccountEmailCode,
+  saveConfirmedPassword,
+  signInWithEmailPassword,
+  verifyAccountEmailCode,
+  restorePasswordSetup,
+  cancelPasswordSetup,
+} from "@/lib/supabase-auth";
+import { useAuth } from "@/hooks/use-auth";
+import { isEmailAddress } from "@/shared/email-auth";
+import {
+  EMAIL_OTP_LENGTH,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  accountAuthErrorMessage,
+  validateNewPassword,
+} from "@/shared/account-auth";
+import { useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Platform, View } from "react-native";
+import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
+import { authenticateWithPasskey, isPasskeyAvailable } from "@/lib/passkey-auth";
+import { trpc } from "@/lib/trpc";
+
+type AuthMode = "signin" | "signup" | "recovery";
+type FlowStep = "form" | "code" | "password";
+type NoticeTone = "muted" | "warning" | "success";
+type PasswordSetup = { email: string; purpose: "signup" | "recovery" };
+
+function TextAction({
+  children,
+  onPress,
+  disabled = false,
+}: {
+  children: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({ opacity: disabled ? 0.45 : pressed ? 0.7 : 1, paddingVertical: 7 })}
+    >
+      <Text style={{ color: KAM.cyan, fontSize: 13, fontWeight: "700", textAlign: "center" }}>{children}</Text>
+    </Pressable>
+  );
+}
+
+export default function EmailLoginScreen() {
+  useThemeContext();
+  const router = useRouter();
+  const { t, number } = useLocalization();
+  const { serverAuthenticated, serverAuthLoading } = useAuth();
+  const providers = trpc.auth.providers.useQuery();
+  const [mode, setMode] = useState<AuthMode>("signin");
+  const [step, setStep] = useState<FlowStep>("form");
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [noticeTone, setNoticeTone] = useState<NoticeTone>("muted");
+  const [busy, setBusy] = useState(false);
+  const [remaining, setRemaining] = useState(0);
+  const [setupRestored, setSetupRestored] = useState(false);
+  const [setupRestoreFailed, setSetupRestoreFailed] = useState(false);
+  const [setupRestoreAttempt, setSetupRestoreAttempt] = useState(0);
+  const operationInFlight = useRef(false);
+
+  useEffect(() => {
+    if (!serverAuthLoading && serverAuthenticated) router.replace("/(tabs)" as never);
+  }, [router, serverAuthenticated, serverAuthLoading]);
+
+  useEffect(() => {
+    let active = true;
+    void restorePasswordSetup()
+      .then((pending: PasswordSetup | null) => {
+        if (!active) return;
+        setSetupRestoreFailed(false);
+        if (!pending) return;
+        setMode(pending.purpose);
+        setEmail(pending.email);
+        setStep("password");
+        setNotice("Votre code a déjà été vérifié. Choisissez un mot de passe pour terminer la configuration.");
+        setNoticeTone("muted");
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setSetupRestoreFailed(true);
+        setNotice(accountAuthErrorMessage(error));
+        setNoticeTone("warning");
+      })
+      .finally(() => {
+        if (active) setSetupRestored(true);
+      });
+    return () => { active = false; };
+  }, [setupRestoreAttempt]);
+
+  useEffect(() => {
+    let active = true;
+    const update = async () => {
+      const seconds = await getEmailResendSeconds();
+      if (active) setRemaining(seconds);
+    };
+    void update();
+    const timer = setInterval(() => void update(), 1000);
+    return () => { active = false; clearInterval(timer); };
+  }, []);
+
+  const resetEphemeralInputs = () => {
+    setCode("");
+    setPassword("");
+    setConfirmation("");
+    setNotice(null);
+    setNoticeTone("muted");
+    setSetupRestoreFailed(false);
+  };
+
+  const cancelSetupAndReturn = async (destination: "signin" | "form") => {
+    if (operationInFlight.current) return;
+    operationInFlight.current = true;
+    setBusy(true);
+    try {
+      await cancelPasswordSetup();
+      resetEphemeralInputs();
+      setStep("form");
+      if (destination === "form") setEmail("");
+      else setMode("signin");
+    } catch (error) {
+      setNotice(accountAuthErrorMessage(error));
+      setNoticeTone("warning");
+    } finally {
+      operationInFlight.current = false;
+      setBusy(false);
+    }
+  };
+
+  const chooseMode = async (nextMode: AuthMode) => {
+    if (operationInFlight.current) return;
+    operationInFlight.current = true;
+    setBusy(true);
+    try {
+      // This only discards an unfinished password setup; it never deletes an account or its data.
+      await cancelPasswordSetup();
+      resetEphemeralInputs();
+      setMode(nextMode);
+      setStep("form");
+    } catch (error) {
+      setNotice(accountAuthErrorMessage(error));
+      setNoticeTone("warning");
+    } finally {
+      operationInFlight.current = false;
+      setBusy(false);
+    }
+  };
+
+  const requestCode = async (resend = false) => {
+    if (operationInFlight.current || remaining > 0) return;
+    const address = email.trim();
+    setNotice(null);
+    if (!isEmailAddress(address)) {
+      setNoticeTone("warning");
+      setNotice("Saisissez une adresse courriel valide.");
+      return;
+    }
+    operationInFlight.current = true;
+    setBusy(true);
+    try {
+      await requestAccountEmailCode(address, mode === "signup" ? "signup" : "recovery");
+      setEmail(address);
+      setStep("code");
+      setNotice("La demande de code a été acceptée; cela ne garantit pas sa livraison. Vérifiez votre boîte de réception et les courriers indésirables.");
+      setNoticeTone("muted");
+    } catch (error) {
+      setNotice(accountAuthErrorMessage(error));
+      setNoticeTone("warning");
+    } finally {
+      setRemaining(await getEmailResendSeconds());
+      operationInFlight.current = false;
+      setBusy(false);
+    }
+    if (resend) setCode("");
+  };
+
+  const verifyCode = async () => {
+    if (operationInFlight.current) return;
+    const address = email.trim();
+    if (!isEmailAddress(address)) {
+      setNoticeTone("warning");
+      setNotice("Saisissez une adresse courriel valide.");
+      return;
+    }
+    if (code.length !== EMAIL_OTP_LENGTH) {
+      setNoticeTone("warning");
+      setNotice(t("Saisissez les {0} chiffres du code reçu.", number(EMAIL_OTP_LENGTH)));
+      return;
+    }
+    operationInFlight.current = true;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await verifyAccountEmailCode(address, code, mode === "signup" ? "signup" : "recovery");
+      setPassword("");
+      setConfirmation("");
+      setStep("password");
+      setNotice("Adresse confirmée. Choisissez un mot de passe pour ouvrir votre compte.");
+      setNoticeTone("success");
+    } catch (error) {
+      setNotice(accountAuthErrorMessage(error));
+      setNoticeTone("warning");
+    } finally {
+      operationInFlight.current = false;
+      setBusy(false);
+    }
+  };
+
+  const submitPassword = async () => {
+    if (operationInFlight.current) return;
+    const validationError = validateNewPassword(password, confirmation);
+    if (validationError) {
+      setNoticeTone("warning");
+      const minimumLengthMessage = `Choisissez un mot de passe d’au moins ${PASSWORD_MIN_LENGTH} caractères.`;
+      const maximumLengthMessage = `Le mot de passe ne doit pas dépasser ${PASSWORD_MAX_LENGTH} caractères.`;
+      setNotice(validationError === minimumLengthMessage
+        ? t("Choisissez un mot de passe d’au moins {0} caractères.", number(PASSWORD_MIN_LENGTH))
+        : validationError === maximumLengthMessage
+          ? t("Le mot de passe ne doit pas dépasser {0} caractères.", number(PASSWORD_MAX_LENGTH))
+          : validationError);
+      return;
+    }
+    operationInFlight.current = true;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await saveConfirmedPassword(password);
+      // The shared auth hook observes the server-authenticated session and performs navigation.
+      setNotice("Votre compte est ouvert. Redirection en cours…");
+      setNoticeTone("success");
+    } catch (error) {
+      setNotice(accountAuthErrorMessage(error));
+      setNoticeTone("warning");
+    } finally {
+      operationInFlight.current = false;
+      setBusy(false);
+    }
+  };
+
+  const signIn = async () => {
+    if (operationInFlight.current) return;
+    const address = email.trim();
+    if (!isEmailAddress(address)) {
+      setNoticeTone("warning");
+      setNotice("Saisissez une adresse courriel valide.");
+      return;
+    }
+    if (!password) {
+      setNoticeTone("warning");
+      setNotice("Saisissez votre mot de passe.");
+      return;
+    }
+    operationInFlight.current = true;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await signInWithEmailPassword(address, password);
+      setNotice("Connexion réussie. Redirection en cours…");
+      setNoticeTone("success");
+    } catch (error) {
+      setNotice(accountAuthErrorMessage(error));
+      setNoticeTone("warning");
+    } finally {
+      operationInFlight.current = false;
+      setBusy(false);
+    }
+  };
+
+  const signInWithPasskey = async () => {
+    if (operationInFlight.current || Platform.OS === "web" || !providers.data?.passkeys || !isPasskeyAvailable()) return;
+    operationInFlight.current = true;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await authenticateWithPasskey();
+      setNotice(t("Connexion Passkey réussie. Redirection en cours…"));
+      setNoticeTone("success");
+    } catch {
+      setNotice(t("La connexion Passkey n’a pas abouti. Utilisez votre adresse courriel puis réessayez."));
+      setNoticeTone("warning");
+    } finally {
+      operationInFlight.current = false;
+      setBusy(false);
+    }
+  };
+
+  if (serverAuthLoading || !setupRestored) {
+    return (
+      <Screen>
+        <View className="items-center gap-3 py-12">
+          <ActivityIndicator color={KAM.violet} />
+          <Text style={ui.body}>Vérification de votre connexion…</Text>
+        </View>
+      </Screen>
+    );
+  }
+
+  const screenTitle = step === "password"
+    ? "Choisir un mot de passe"
+    : step === "code"
+      ? "Vérifier votre adresse"
+      : mode === "signin"
+        ? "Se connecter"
+        : mode === "signup"
+          ? "Créer votre compte"
+          : "Mot de passe oublié";
+  const screenSubtitle = step === "password"
+    ? "Après confirmation, votre session sera conservée sur cet appareil."
+    : step === "code"
+      ? t("Saisissez le code à {0} chiffres envoyé à {1}.", number(EMAIL_OTP_LENGTH), email)
+      : mode === "signin"
+        ? "Retrouvez votre compte et vos données avec votre adresse courriel et votre mot de passe."
+        : mode === "signup"
+          ? "Confirmez votre adresse par code, puis choisissez un mot de passe. Aucun numéro de téléphone n’est requis."
+          : "Un code courriel vous permettra de définir un nouveau mot de passe pour votre compte existant.";
+
+  return (
+    <Screen>
+      <View style={{ alignItems: "center", gap: 12, paddingTop: 18, paddingBottom: 4 }}>
+        <FocusMark size={70} />
+        <Text style={{ color: KAM.text, fontSize: 22, fontWeight: "800" }}>Kam Focus</Text>
+      </View>
+      <ScreenHeader eyebrow="ACCÈS SÉCURISÉ" title={screenTitle} subtitle={screenSubtitle} />
+
+      {step === "form" && mode === "signin" && (
+        <>
+          <Field
+            label="Adresse courriel" value={email}
+            onChangeText={(value) => { setEmail(value); setNotice(null); }}
+            placeholder="vous@exemple.com" keyboardType="email-address" autoCapitalize="none" maxLength={254}
+          />
+          <Field
+            label="Mot de passe" value={password}
+            onChangeText={(value) => { setPassword(value); setNotice(null); }}
+            placeholder="Votre mot de passe" autoCapitalize="none" maxLength={PASSWORD_MAX_LENGTH} secureTextEntry
+          />
+          {notice && <InlineNotice tone={noticeTone}>{notice}</InlineNotice>}
+          {setupRestoreFailed && <TextAction onPress={() => {
+            setNotice(null);
+            setSetupRestored(false);
+            setSetupRestoreAttempt((attempt) => attempt + 1);
+          }} disabled={busy}>Réessayer la vérification</TextAction>}
+          <PrimaryButton title={busy ? "Connexion en cours…" : "Se connecter"} onPress={() => void signIn()} disabled={busy || !email.trim() || !password} />
+          {Platform.OS !== "web" && providers.data?.passkeys === true && isPasskeyAvailable() ? <PrimaryButton
+            title={busy ? t("Vérification…") : t("Se connecter avec une Passkey")}
+            icon="finger-print-outline"
+            secondary
+            onPress={() => void signInWithPasskey()}
+            disabled={busy}
+          /> : null}
+          <TextAction onPress={() => void chooseMode("signup")} disabled={busy}>Créer un compte</TextAction>
+          <TextAction onPress={() => void chooseMode("recovery")} disabled={busy}>Mot de passe oublié ?</TextAction>
+          <InlineNotice tone="muted">Votre compte et vos projets restent liés; aucune session invitée ou locale n’est créée.</InlineNotice>
+        </>
+      )}
+
+      {step === "form" && (mode === "signup" || mode === "recovery") && (
+        <>
+          <Field
+            label="Adresse courriel" value={email}
+            onChangeText={(value) => { setEmail(value); setNotice(null); }}
+            placeholder="vous@exemple.com" keyboardType="email-address" autoCapitalize="none" maxLength={254}
+          />
+          {notice && <InlineNotice tone={noticeTone}>{notice}</InlineNotice>}
+          <PrimaryButton
+            title={busy ? "Envoi en cours…" : remaining > 0 ? t("Réessayez dans {0} s", number(remaining)) : mode === "signup" ? "Recevoir mon code" : "Recevoir un code de réinitialisation"}
+            onPress={() => void requestCode()}
+            disabled={busy || remaining > 0 || !email.trim()}
+          />
+          <TextAction onPress={() => void chooseMode("signin")} disabled={busy}>Retour à la connexion</TextAction>
+          {mode === "signup" && <InlineNotice tone="muted">Un téléphone est facultatif; il n’est pas nécessaire pour créer le compte.</InlineNotice>}
+          <InlineNotice tone="muted">Pour protéger les comptes, la réponse ne confirme pas si une adresse est déjà inscrite.</InlineNotice>
+        </>
+      )}
+
+      {step === "code" && (
+        <>
+          <Field
+            label="Code de vérification" value={code}
+            onChangeText={(value) => {
+              setCode(value.replace(/\s/g, "").replace(/\D/g, "").slice(0, EMAIL_OTP_LENGTH));
+              setNotice(null);
+            }}
+            placeholder="12345678" keyboardType="number-pad" autoCapitalize="none" maxLength={32}
+          />
+          {notice && <InlineNotice tone={noticeTone}>{notice}</InlineNotice>}
+          <PrimaryButton
+            title={busy ? "Vérification…" : "Vérifier mon code"}
+            onPress={() => void verifyCode()}
+            disabled={busy || code.length !== EMAIL_OTP_LENGTH}
+          />
+          <PrimaryButton
+            title={busy ? "Envoi en cours…" : remaining > 0 ? t("Renvoyer dans {0} s", number(remaining)) : "Renvoyer le code"}
+            onPress={() => void requestCode(true)}
+            disabled={busy || remaining > 0}
+            secondary
+          />
+          <TextAction onPress={() => void cancelSetupAndReturn("form")} disabled={busy}>Changer l’adresse courriel</TextAction>
+          <TextAction onPress={() => void cancelSetupAndReturn("signin")} disabled={busy}>Retour à la connexion</TextAction>
+        </>
+      )}
+
+      {step === "password" && (
+        <>
+          <InlineNotice tone="muted">Compte : {email}. Vous pourrez vous connecter avec cette adresse et ce mot de passe.</InlineNotice>
+          <Field
+            label={t("Nouveau mot de passe ({0} à {1} caractères)", number(PASSWORD_MIN_LENGTH), number(PASSWORD_MAX_LENGTH))} value={password}
+            onChangeText={(value) => { setPassword(value); setNotice(null); }}
+            placeholder="Créer un mot de passe" autoCapitalize="none" maxLength={PASSWORD_MAX_LENGTH} secureTextEntry
+          />
+          <Field
+            label="Confirmer le mot de passe" value={confirmation}
+            onChangeText={(value) => { setConfirmation(value); setNotice(null); }}
+            placeholder="Saisir à nouveau le mot de passe" autoCapitalize="none" maxLength={PASSWORD_MAX_LENGTH} secureTextEntry
+          />
+          {notice && <InlineNotice tone={noticeTone}>{notice}</InlineNotice>}
+          <PrimaryButton
+            title={busy ? "Ouverture du compte…" : "Valider et ouvrir mon compte"}
+            onPress={() => void submitPassword()}
+            disabled={busy || !password || !confirmation}
+          />
+          <TextAction onPress={() => void cancelSetupAndReturn("form")} disabled={busy}>Changer l’adresse courriel</TextAction>
+          <TextAction onPress={() => void cancelSetupAndReturn("signin")} disabled={busy}>Retour à la connexion</TextAction>
+        </>
+      )}
+    </Screen>
+  );
+}
