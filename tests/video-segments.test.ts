@@ -27,12 +27,12 @@ describe("découpage des vidéos longues", () => {
     expect(isValidSegmentPlan([15], 16)).toBe(false);
   });
 
-  it("propose jusqu’à 2 minutes et facture 70 crédits par seconde", () => {
+  it("propose jusqu’à 2 minutes et facture 300 crédits pour 8 s (proportionnel)", () => {
     expect(VIDEO_REQUEST_DURATION_OPTIONS).toEqual([8, 10, 12, 15, 30, 45, 60, 90, 120]);
     expect(LONG_VIDEO_DURATION_OPTIONS.every(isLongVideoDuration)).toBe(true);
     expect(isLongVideoDuration(15)).toBe(false);
-    expect(videoCreditsForDuration(120)).toBe(8_400);
-    expect(videoCreditsForDuration(30)).toBe(2_100);
+    expect(videoCreditsForDuration(120)).toBe(4_500);
+    expect(videoCreditsForDuration(30)).toBe(1_125);
     expect(videoRequestDurationSchema.safeParse(120).success).toBe(true);
     expect(videoRequestDurationSchema.safeParse(100).success).toBe(false);
   });

@@ -15,11 +15,11 @@ import { CRYPTO_CREDITS_PER_TOKEN } from "../shared/crypto-payments";
 
 describe("shared pricing", () => {
   it("exports the approved, versioned prices", () => {
-    expect(VIDEO_CREDITS_PER_SECOND).toBe(70);
-    expect(VIDEO_PRICE_CREDITS).toBe(560);
-    expect(MUSIC_PRICE_CREDITS).toBe(300);
+    expect(VIDEO_CREDITS_PER_SECOND).toBe(37.5);
+    expect(VIDEO_PRICE_CREDITS).toBe(300);
+    expect(MUSIC_PRICE_CREDITS).toBe(150);
     expect(CREDITS_PER_XAF).toBe(1);
-    expect(PRICING_VERSION).toBe("2026-12-04-v3");
+    expect(PRICING_VERSION).toBe("2026-12-08-v4");
   });
 
   it("génère en 360p, la plus basse résolution de Gemini Omni 1.2 Flash", () => {
@@ -27,8 +27,8 @@ describe("shared pricing", () => {
     expect(GEMINI_VIDEO_USD_PER_SECOND).toBe(0.023);
   });
 
-  it.each([[8, 560], [10, 700], [12, 840], [15, 1_050], [30, 2_100], [45, 3_150], [60, 4_200], [90, 6_300], [120, 8_400]] as const)(
-    "calcule %i secondes à %i crédits (70 crédits par seconde, linéaire)",
+  it.each([[8, 300], [10, 375], [12, 450], [15, 563], [30, 1_125], [45, 1_688], [60, 2_250], [90, 3_375], [120, 4_500]] as const)(
+    "calcule %i secondes à %i crédits (300 crédits pour 8 s, proportionnel, arrondi au crédit supérieur)",
     (durationSeconds, expectedCredits) => {
       expect(videoCreditsForDuration(durationSeconds)).toBe(expectedCredits);
     },
@@ -36,11 +36,11 @@ describe("shared pricing", () => {
 
   it("n’impose aucun seuil : chaque durée est payable dès que le solde couvre son prix", () => {
     expect(affordableVideoDurations(0)).toEqual([]);
-    expect(affordableVideoDurations(559)).toEqual([]);
-    expect(affordableVideoDurations(560)).toEqual([8]);
-    expect(affordableVideoDurations(1_050)).toEqual([8, 10, 12, 15]);
-    expect(affordableVideoDurations(3_499)).toEqual([8, 10, 12, 15, 30, 45]);
-    expect(affordableVideoDurations(8_400)).toEqual([...VIDEO_REQUEST_DURATION_OPTIONS]);
+    expect(affordableVideoDurations(299)).toEqual([]);
+    expect(affordableVideoDurations(300)).toEqual([8]);
+    expect(affordableVideoDurations(563)).toEqual([8, 10, 12, 15]);
+    expect(affordableVideoDurations(1_687)).toEqual([8, 10, 12, 15, 30]);
+    expect(affordableVideoDurations(4_500)).toEqual([...VIDEO_REQUEST_DURATION_OPTIONS]);
   });
 
   it.each([
@@ -53,8 +53,8 @@ describe("shared pricing", () => {
     expect(creditsForXaf(amountXaf)).toBe(expectedCredits);
   });
 
-  it("propose des montants dont le dernier achète exactement une vidéo de 2 minutes", () => {
-    expect(CREDIT_PACK_PRESETS_XAF.at(-1)).toBe(videoCreditsForDuration(120));
+  it("garde les montants d’achat suggérés inchangés (packs non modifiés par la v4)", () => {
+    expect([...CREDIT_PACK_PRESETS_XAF]).toEqual([1_000, 2_000, 5_000, 8_400]);
     for (const amount of CREDIT_PACK_PRESETS_XAF) expect(creditsForXaf(amount)).toBe(amount);
   });
 

@@ -116,12 +116,12 @@ describe("approved media prices (mocked tRPC and database)", () => {
     await caller.media.createMusic({ prompt: "Une courte mélodie de test." });
 
     expect(mocks.createProjectAndJob).toHaveBeenCalledTimes(2);
-    expect(mocks.createProjectAndJob.mock.calls[0]?.[0]).toMatchObject({ kind: "video", creditCost: 560 });
+    expect(mocks.createProjectAndJob.mock.calls[0]?.[0]).toMatchObject({ kind: "video", creditCost: 300 });
     expect(JSON.parse(mocks.createProjectAndJob.mock.calls[0]?.[0].requestPayload)).toMatchObject({ durationSeconds: 8 });
-    expect(mocks.createProjectAndJob.mock.calls[1]?.[0]).toMatchObject({ kind: "music", creditCost: 300 });
+    expect(mocks.createProjectAndJob.mock.calls[1]?.[0]).toMatchObject({ kind: "music", creditCost: 150 });
   });
 
-  it.each([[8, 560], [10, 700], [12, 840], [15, 1050], [30, 2100], [60, 4200], [120, 8400]] as const)(
+  it.each([[8, 300], [10, 375], [12, 450], [15, 563], [30, 1125], [60, 2250], [120, 4500]] as const)(
     "réserve côté serveur %i secondes pour %i crédits",
     async (durationSeconds, expectedCredits) => {
       mocks.env.mediaWorkerEnabled = true;
@@ -132,27 +132,27 @@ describe("approved media prices (mocked tRPC and database)", () => {
     },
   );
 
-  it("aucun solde minimum : 560 crédits suffisent pour 8 s, 559 sont refusés avant toute réservation", async () => {
+  it("aucun solde minimum : 300 crédits suffisent pour 8 s, 299 sont refusés avant toute réservation", async () => {
     mocks.env.mediaWorkerEnabled = true;
-    mocks.wallet.mockResolvedValue({ balanceCredits: 560 });
+    mocks.wallet.mockResolvedValue({ balanceCredits: 300 });
     await appRouter.createCaller(makeContext()).media.createVideo({ prompt: "Une scène courte.", durationSeconds: 8 });
     expect(mocks.createProjectAndJob).toHaveBeenCalledTimes(1);
     mocks.createProjectAndJob.mockClear();
-    mocks.wallet.mockResolvedValue({ balanceCredits: 559 });
+    mocks.wallet.mockResolvedValue({ balanceCredits: 299 });
     await expect(appRouter.createCaller(makeContext()).media.createVideo({ prompt: "Une scène courte.", durationSeconds: 8 }))
       .rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
     expect(mocks.createProjectAndJob).not.toHaveBeenCalled();
   });
 
-  it("une durée longue exige son propre prix (8 400 crédits pour 2 min), sans seuil de 3 500", async () => {
+  it("une durée longue exige son propre prix (4 500 crédits pour 2 min), sans seuil de 3 500", async () => {
     mocks.env.mediaWorkerEnabled = true;
-    mocks.wallet.mockResolvedValue({ balanceCredits: 8_399 });
+    mocks.wallet.mockResolvedValue({ balanceCredits: 4_499 });
     await expect(appRouter.createCaller(makeContext()).media.createVideo({ prompt: "Une longue scène.", durationSeconds: 120 }))
-      .rejects.toMatchObject({ code: "PRECONDITION_FAILED", message: expect.stringContaining("8400") });
+      .rejects.toMatchObject({ code: "PRECONDITION_FAILED", message: expect.stringContaining("4500") });
     expect(mocks.createProjectAndJob).not.toHaveBeenCalled();
-    mocks.wallet.mockResolvedValue({ balanceCredits: 4_200 });
+    mocks.wallet.mockResolvedValue({ balanceCredits: 2_250 });
     await appRouter.createCaller(makeContext()).media.createVideo({ prompt: "Une scène d’une minute.", durationSeconds: 60 });
-    expect(mocks.createProjectAndJob.mock.calls[0]?.[0]).toMatchObject({ creditCost: 4_200 });
+    expect(mocks.createProjectAndJob.mock.calls[0]?.[0]).toMatchObject({ creditCost: 2_250 });
   });
 
   it("conserve la durée choisie et réserve le prix proportionnel", async () => {
@@ -164,7 +164,7 @@ describe("approved media prices (mocked tRPC and database)", () => {
     });
 
     const input = mocks.createProjectAndJob.mock.calls[0][0];
-    expect(input.creditCost).toBe(840);
+    expect(input.creditCost).toBe(450);
     expect(JSON.parse(await input.prepareRequestPayload())).toMatchObject({ durationSeconds: 12 });
     await expect(appRouter.createCaller(makeContext()).media.createVideo({ prompt: "Durée invalide.", durationSeconds: 7 } as never))
       .rejects.toMatchObject({ code: "BAD_REQUEST" });
@@ -174,8 +174,8 @@ describe("approved media prices (mocked tRPC and database)", () => {
     mocks.env.mediaWorkerEnabled = true;
     await appRouter.createCaller(makeContext()).media.createVideo({ prompt: "Rikole salue la caméra.", references: [{ kind: "suggested", id: "rikole" }] });
     const input = mocks.createProjectAndJob.mock.calls[0][0];
-    expect(input.creditCost).toBe(560);
-    expect(JSON.parse(await input.prepareRequestPayload())).toMatchObject({ videoReferences: [{ kind: "suggested", id: "rikole" }], reservedCredits: 560 });
+    expect(input.creditCost).toBe(300);
+    expect(JSON.parse(await input.prepareRequestPayload())).toMatchObject({ videoReferences: [{ kind: "suggested", id: "rikole" }], reservedCredits: 300 });
     expect(mocks.put).not.toHaveBeenCalled();
   });
 
@@ -205,18 +205,18 @@ describe("approved media prices (mocked tRPC and database)", () => {
     expect(mocks.prepareSource).toHaveBeenCalledWith(sourceVideo, 37);
     expect(mocks.storeSource).not.toHaveBeenCalled();
     const input = mocks.createProjectAndJob.mock.calls[0][0];
-    expect(input.creditCost).toBe(840);
+    expect(input.creditCost).toBe(450);
     const payload = JSON.parse(await input.prepareRequestPayload());
     expect(payload.videoReferences).toEqual([{ kind: "suggested", id: "rikole" }]);
     expect(payload.sourceVideo.key).toBe(`kam-focus/video-source/37/${input.jobId}/test.mp4`);
     expect(payload.durationSeconds).toBe(12);
-    expect(payload.reservedCredits).toBe(840);
+    expect(payload.reservedCredits).toBe(450);
     expect(JSON.stringify(payload)).not.toMatch(/dataBase64|AAAA|test-video|https:\/\//);
   });
 
   it("ne traite et ne stocke aucun clip avec un solde insuffisant", async () => {
     mocks.env.mediaWorkerEnabled = true;
-    mocks.wallet.mockResolvedValue({ balanceCredits: 839 });
+    mocks.wallet.mockResolvedValue({ balanceCredits: 449 });
     await expect(appRouter.createCaller(makeContext()).media.createVideo({ prompt: "Intégrer Rikole", durationSeconds: 12, sourceVideo: { contentType: "video/mp4", dataBase64: "AAAA" }, sourceConsent: true, references: [{ kind: "suggested", id: "rikole" }] })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
     expect(mocks.prepareSource).not.toHaveBeenCalled();
     expect(mocks.storeSource).not.toHaveBeenCalled();

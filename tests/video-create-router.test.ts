@@ -53,12 +53,12 @@ describe("media.createVideo avec clip source", () => {
     expect(createProjectAndJob).not.toHaveBeenCalled();
   });
 
-  it("accepte 12 s et réserve alors 840 crédits (70 par seconde)", async () => {
+  it("accepte 12 s et réserve alors 450 crédits (300 pour 8 s, proportionnel)", async () => {
     vi.mocked(createProjectAndJob).mockResolvedValue(undefined);
     const caller = appRouter.createCaller(context());
     await expect(caller.media.createVideo(input(12))).resolves.toMatchObject({ jobId: expect.any(String), projectId: expect.any(String) });
     expect(createProjectAndJob).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(createProjectAndJob).mock.calls[0][0]).toMatchObject({ kind: "video", provider: "google-gemini", model: "gemini-omni-1.2-flash", creditCost: 840 });
+    expect(vi.mocked(createProjectAndJob).mock.calls[0][0]).toMatchObject({ kind: "video", provider: "google-gemini", model: "gemini-omni-1.2-flash", creditCost: 450 });
   });
 
   it("vérifie le solde avant de préparer le clip", async () => {
@@ -71,14 +71,14 @@ describe("media.createVideo avec clip source", () => {
 });
 
 describe("media.createVideo — vidéos longues (jusqu’à 2 minutes)", () => {
-  it("accepte 120 s sans clip source et réserve 8 400 crédits en une seule fois", async () => {
+  it("accepte 120 s sans clip source et réserve 4 500 crédits en une seule fois", async () => {
     vi.mocked(createProjectAndJob).mockResolvedValue(undefined);
     const caller = appRouter.createCaller(context());
     await expect(caller.media.createVideo({ prompt: "Un lever de soleil sur les dunes.", durationSeconds: 120 })).resolves.toMatchObject({ jobId: expect.any(String) });
     expect(createProjectAndJob).toHaveBeenCalledTimes(1);
     const args = vi.mocked(createProjectAndJob).mock.calls[0][0];
-    expect(args).toMatchObject({ kind: "video", creditCost: 8_400 });
-    expect(JSON.parse(args.requestPayload)).toMatchObject({ durationSeconds: 120, reservedCredits: 8_400 });
+    expect(args).toMatchObject({ kind: "video", creditCost: 4_500 });
+    expect(JSON.parse(args.requestPayload)).toMatchObject({ durationSeconds: 120, reservedCredits: 4_500 });
   });
 
   it("refuse une vidéo longue avec un clip source avant toute préparation ou réservation", async () => {
