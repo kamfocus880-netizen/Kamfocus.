@@ -46,6 +46,11 @@ export const ENV = {
    * Read through preferredVideoResolution(); missing or unknown values mean 360p.
    */
   videoResolution: process.env.KAM_FOCUS_VIDEO_RESOLUTION ?? "",
+  /**
+   * "true" allows the single 360p → 720p retry when Google rejects 360p. Default (off): the clip is
+   * retried once at 360p instead, so a video is never rendered at the ~3× more expensive 720p.
+   */
+  allow720pFallback: process.env.KAM_FOCUS_ALLOW_720P_FALLBACK ?? "",
   notificationWebhookUrl: process.env.NOTIFICATION_WEBHOOK_URL ?? "",
   /** Optional Expo access token (only needed if "enhanced push security" is on in Expo). */
   expoAccessToken: process.env.EXPO_ACCESS_TOKEN ?? "",

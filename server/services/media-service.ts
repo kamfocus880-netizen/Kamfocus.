@@ -40,7 +40,7 @@ import {
   refundPendingMessage,
 } from "./video-job-policy";
 import { DEFAULT_VIDEO_DURATION_SECONDS, type VideoResolution } from "../../shared/video-duration";
-import { logResolutionFallback, preferredVideoResolution, shouldFallbackTo720p } from "./video-resolution";
+import { logResolutionFallback, preferredVideoResolution, resolutionRetryTarget } from "./video-resolution";
 
 const MAX_ATTEMPTS = MAX_VIDEO_ATTEMPTS;
 const VIDEO_POLL_MS = 10_000;
@@ -109,7 +109,7 @@ export type MediaRequest = {
   photoEdit?: { mode: PhotoEditMode; prompt: string; references: StoredPhotoEditReference[]; consent?: boolean; consentedAt?: string };
   /** Resolution actually requested for this attempt (defaults to preferredVideoResolution()). */
   videoResolution?: VideoResolution;
-  /** Set once a 360p → 720p fallback has been used; never fallback a second time. */
+  /** Set once the single retry after a 360p resolution rejection has been used (360p again by default, 720p if allowed). */
   resolutionFallbackUsed?: boolean;
 };
 
@@ -314,11 +314,14 @@ export async function processClaimedJob(job: typeof generationJobs.$inferSelect)
             try {
               return await startGeminiOmniFlashVideo(request.prompt, resolution, references, sourceVideo, request.durationSeconds ?? DEFAULT_VIDEO_DURATION_SECONDS);
             } catch (error) {
-              if (error instanceof ProviderError && shouldFallbackTo720p(resolution, request.resolutionFallbackUsed === true, error)) {
-                logResolutionFallback("Video", `job ${job.id} HTTP ${error.status}`);
-                request.videoResolution = "720p";
+              const retryResolution = error instanceof ProviderError
+                ? resolutionRetryTarget(resolution, request.resolutionFallbackUsed === true, error)
+                : null;
+              if (retryResolution) {
+                logResolutionFallback("Video", `job ${job.id} HTTP ${(error as ProviderError).status}`, retryResolution);
+                request.videoResolution = retryResolution;
                 request.resolutionFallbackUsed = true;
-                return await startGeminiOmniFlashVideo(request.prompt, "720p", references, sourceVideo, request.durationSeconds ?? DEFAULT_VIDEO_DURATION_SECONDS);
+                return await startGeminiOmniFlashVideo(request.prompt, retryResolution, references, sourceVideo, request.durationSeconds ?? DEFAULT_VIDEO_DURATION_SECONDS);
               }
               throw error;
             }
@@ -364,17 +367,18 @@ export async function processClaimedJob(job: typeof generationJobs.$inferSelect)
       }
       if ("error" in result) {
         const currentResolution = request.videoResolution ?? preferredVideoResolution();
-        if (shouldFallbackTo720p(currentResolution, request.resolutionFallbackUsed === true, { resolutionRejected: result.resolutionRejected, message: result.error })) {
-          logResolutionFallback("Video", `job ${job.id} interaction ${job.providerJobId}`);
+        const retryResolution = resolutionRetryTarget(currentResolution, request.resolutionFallbackUsed === true, { resolutionRejected: result.resolutionRejected, message: result.error });
+        if (retryResolution) {
+          logResolutionFallback("Video", `job ${job.id} interaction ${job.providerJobId}`, retryResolution);
           const { providerStartedAt: _startedAt, providerVideoUri: _videoUri, ...cleanRequest } = request;
           await db.update(generationJobs).set({
             providerJobId: null,
-            requestPayload: JSON.stringify({ ...cleanRequest, videoResolution: "720p", resolutionFallbackUsed: true }),
+            requestPayload: JSON.stringify({ ...cleanRequest, videoResolution: retryResolution, resolutionFallbackUsed: true }),
             status: "retry_wait",
-            progressLabel: "Nouvelle tentative en 720p.",
+            progressLabel: `Nouvelle tentative en ${retryResolution}.`,
             nextAttemptAt: new Date(),
             lockedUntil: null,
-            lastError: "360p non pris en charge ; nouvelle tentative en 720p.",
+            lastError: `360p rejeté ; nouvelle tentative en ${retryResolution}.`,
           }).where(eq(generationJobs.id, job.id));
           return;
         }

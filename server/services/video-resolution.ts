@@ -1,6 +1,8 @@
 /**
- * Preferred video resolution and the narrow 360p → 720p fallback.
- * User credits never change: a fallback is the same reserved generation, retried once at 720p.
+ * Preferred video resolution and the single retry after a 360p resolution rejection.
+ * Pricing v4 (300 credits / 8 s) is below the 720p provider cost, so by default the retry stays at 360p.
+ * The 720p retry only happens when KAM_FOCUS_ALLOW_720P_FALLBACK=true.
+ * User credits never change: a retry is the same reserved generation. A final failure refunds them.
  */
 import { ENV } from "../_core/env";
 import { DEFAULT_VIDEO_RESOLUTION, parseVideoResolution, type VideoResolution } from "../../shared/video-duration";
@@ -34,17 +36,35 @@ export function isResolutionFailure(input: {
   return clientError;
 }
 
+/** True only when the operator explicitly allows the more expensive 720p retry. */
+export function allow720pFallback(): boolean {
+  return String((ENV as { allow720pFallback?: string }).allow720pFallback ?? "").trim().toLowerCase() === "true";
+}
+
+/**
+ * Resolution to use for the single retry after a 360p resolution rejection, or null when no retry applies
+ * (already retried, not at 360p, or not a resolution failure). 360p by default; 720p only if allowed.
+ */
+export function resolutionRetryTarget(
+  current: VideoResolution,
+  alreadyUsed: boolean,
+  failure: { resolutionRejected?: boolean; status?: number; message?: string; body?: string; codes?: string[] },
+): VideoResolution | null {
+  if (alreadyUsed || current !== "360p") return null;
+  if (!(failure.resolutionRejected === true || isResolutionFailure(failure))) return null;
+  return allow720pFallback() ? "720p" : "360p";
+}
+
 export function shouldFallbackTo720p(
   current: VideoResolution,
   alreadyUsed: boolean,
   failure: { resolutionRejected?: boolean; status?: number; message?: string; body?: string; codes?: string[] },
 ): boolean {
-  if (alreadyUsed || current !== "360p") return false;
-  return failure.resolutionRejected === true || isResolutionFailure(failure);
+  return resolutionRetryTarget(current, alreadyUsed, failure) === "720p";
 }
 
-export function logResolutionFallback(scope: string, detail: string): void {
-  console.warn(`[${scope}] 360p rejeté par Google (${detail}); nouvelle tentative unique en 720p. Crédits inchangés.`);
+export function logResolutionFallback(scope: string, detail: string, target: VideoResolution = "720p"): void {
+  console.warn(`[${scope}] 360p rejeté par Google (${detail}); nouvelle tentative unique en ${target}. Crédits inchangés.`);
 }
 
 export { DEFAULT_VIDEO_RESOLUTION, parseVideoResolution };
