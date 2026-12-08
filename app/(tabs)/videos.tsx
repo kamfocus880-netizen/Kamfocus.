@@ -4,6 +4,7 @@ import { ActivityIndicator, View } from "react-native";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import type * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
+import { BuyCreditsSheet } from "@/components/buy-credits-sheet";
 import { GenerationProgress } from "@/components/generation-progress";
 import { GeneratedMediaActions } from "@/components/generated-media-actions";
 import { VideoImageProjectOption, VideoInspiration, VideoReferenceChoice } from "@/components/video-inspiration";
@@ -13,8 +14,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { prepareVideoReferenceUpload, VideoReferenceUploadError } from "@/lib/video-reference-upload";
 import { prepareVideoSourceUpload } from "@/lib/video-source-upload";
 import { trpc } from "@/lib/trpc";
-import { MUSIC_PRICE_CREDITS, VIDEO_CREDITS_PER_SECOND, affordableVideoDurations, videoCreditsForDuration } from "@/shared/pricing";
-import { VIDEO_DIALOGUE_NOTICE } from "@/shared/video-dialogue";
+import { MUSIC_PRICE_CREDITS, affordableVideoDurations, videoCreditsForDuration } from "@/shared/pricing";
 import { minimumVideoDurationForSource, VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE, VIDEO_SOURCE_NOTICE } from "@/shared/video-source";
 import { VIDEO_MAX_REFERENCES, VIDEO_REFERENCE_NOTICE, type VideoReferenceInput, type VideoSuggestedId } from "@/shared/video-inspiration";
 import { DEFAULT_VIDEO_DURATION_SECONDS, MAX_SINGLE_CLIP_SECONDS, VIDEO_REQUEST_DURATION_OPTIONS, isLongVideoDuration, type VideoRequestDurationSeconds } from "@/shared/video-duration";
@@ -94,6 +94,7 @@ export default function VideosScreen() {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [resultKind, setResultKind] = useState<"video" | "music" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [buyOpen, setBuyOpen] = useState(false);
   const availability = trpc.providers.availability.useQuery();
   const wallet = trpc.wallet.summary.useQuery(undefined, { enabled: serverAuthenticated, refetchInterval: serverAuthenticated ? 15_000 : false });
   const projects = trpc.projects.list.useQuery(undefined, { enabled: serverAuthenticated, refetchInterval: serverAuthenticated && jobId ? 10_000 : false });
@@ -212,6 +213,7 @@ export default function VideosScreen() {
       router.push("/login" as never);
       return;
     }
+    if (insufficientBalance) { setBuyOpen(true); return; }
     if (mode === "video" && selectedReferencesRef.current.length > VIDEO_MAX_REFERENCES) return;
     if (mode === "video" && sourceVideo && (!selectedReferencesRef.current.length || !sourceConsent)) {
       setNotice(t("Ajoutez une photo de personnage et confirmez votre autorisation pour ces contenus."));
@@ -280,7 +282,6 @@ export default function VideosScreen() {
       ? t("Intégrer le personnage · {0} crédits", number(currentCost))
       : t("Créer la vidéo · {0} crédits", number(currentCost))
     : t("Créer la musique · {0} crédits", number(currentCost));
-  const displayedBalance = balance === undefined ? t("…") : number(balance);
 
   return (
     <Screen>
@@ -305,12 +306,13 @@ export default function VideosScreen() {
         onRemoveReference={removeReference}
         onPreviewProject={previewProject}
         onAddProjectReference={addProjectReference}
-      /> : null}
-      {mode === "video" ? <VideoSourcePicker
-        disabled={pending || composeVideo.isPending}
-        asset={sourceVideo}
-        onChange={(asset) => { if (submitLock.current) return; setSourceVideo(asset); setSourceConsent(false); setNotice(null); }}
-        onError={setNotice}
+        sourceAction={<VideoSourcePicker
+          compact
+          disabled={pending || composeVideo.isPending}
+          asset={sourceVideo}
+          onChange={(asset) => { if (submitLock.current) return; setSourceVideo(asset); setSourceConsent(false); setNotice(null); }}
+          onError={setNotice}
+        />}
       /> : null}
       <GlassCard>
         <View style={ui.spread}>
@@ -351,9 +353,6 @@ export default function VideosScreen() {
               </Pressable>;
             })}
           </View>
-          {affordableDurations !== null && affordableDurations.length < VIDEO_REQUEST_DURATION_OPTIONS.length ? <InlineNotice tone="warning">{longestAffordableDuration === null
-            ? t("Votre solde ne couvre aucune durée : une vidéo coûte {0} crédits par seconde (au moins {1} crédits). Achetez des crédits : 1 FCFA = 1 crédit.", number(VIDEO_CREDITS_PER_SECOND), number(videoCreditsForDuration(VIDEO_REQUEST_DURATION_OPTIONS[0])))
-            : t("Votre solde de {0} crédits couvre jusqu’à {1} secondes. Les durées plus longues sont grisées : achetez des crédits (1 FCFA = 1 crédit).", number(balance ?? 0), number(longestAffordableDuration))}</InlineNotice> : null}
           {longVideoParts > 0 ? <InlineNotice>{t("Vidéo longue : {0} parties de 15 secondes maximum, créées l’une après l’autre puis assemblées. Comptez environ {1} minutes.", number(longVideoParts), number(longVideoParts * 2))}</InlineNotice> : null}
           {durationLoweredForClip ? <InlineNotice>{t("Avec un clip source, la durée est limitée à 15 secondes.")}</InlineNotice> : null}
           {durationRaisedForClip && sourceMinimumDuration !== null ? <InlineNotice>{t("La durée a été ajustée à {0} secondes pour couvrir votre clip.", number(sourceMinimumDuration))}</InlineNotice> : null}
@@ -366,12 +365,8 @@ export default function VideosScreen() {
           </Pressable>
         </> : null}
         {mode === "video" && !sourceVideo && selectedReferences.length > 0 ? <InlineNotice>{VIDEO_REFERENCE_NOTICE}</InlineNotice> : null}
-        {mode === "video" ? <InlineNotice>{VIDEO_DIALOGUE_NOTICE}</InlineNotice> : null}
-        <Text style={ui.body}>{t("{0} : {1} crédits par création.", t(mode === "video" ? "Vidéo" : "Musique"), number(currentCost))}</Text>
-        {serverAuthenticated ? <Text style={ui.body}>{t("Solde : {0} crédits. Les crédits sont réservés quand la création commence.", displayedBalance)}</Text> : null}
-        {insufficientBalance && serverAuthenticated ? <InlineNotice tone="warning">Votre solde ne suffit pas. Achetez des crédits avant de créer ce média.</InlineNotice> : null}
-        {serverAuthenticated ? <PrimaryButton title="Acheter des crédits" icon="wallet-outline" secondary onPress={() => router.push("/credits" as never)} /> : null}
-        <PrimaryButton title={preparing ? "Préparation…" : costLabel} icon={mode === "video" ? "play-outline" : "musical-note-outline"} onPress={() => void submit()} disabled={!serverAuthenticated || currentPrompt.trim().length < 3 || pending || composeVideo.isPending || activeJob || Boolean(unavailable) || availability.data?.mediaWorker !== true || balance === undefined || insufficientBalance || Boolean(mode === "video" && sourceVideo && (!selectedReferences.length || !sourceConsent))} />
+        {serverAuthenticated ? <PrimaryButton title="Acheter des crédits" icon="wallet-outline" secondary onPress={() => setBuyOpen(true)} /> : null}
+        <PrimaryButton title={preparing ? "Préparation…" : costLabel} icon={mode === "video" ? "play-outline" : "musical-note-outline"} onPress={() => void submit()} disabled={!serverAuthenticated || currentPrompt.trim().length < 3 || pending || composeVideo.isPending || activeJob || Boolean(unavailable) || availability.data?.mediaWorker !== true || balance === undefined || Boolean(mode === "video" && sourceVideo && (!selectedReferences.length || !sourceConsent))} />
         {unavailable ? <InlineNotice tone="warning">Cette création est momentanément indisponible. Réessayez plus tard.</InlineNotice> : null}
         {availability.data?.mediaWorker === false ? <InlineNotice tone="warning">Les créations sont momentanément en pause. Réessayez plus tard.</InlineNotice> : null}
         {notice ? <InlineNotice tone="muted">{notice}</InlineNotice> : null}
@@ -383,10 +378,6 @@ export default function VideosScreen() {
           : null}
         {projectId && resultKind && job.data?.status === "completed" ? <GeneratedMediaActions projectId={projectId} kind={resultKind} /> : null}
         {job.error ? <InlineNotice tone="warning">Le résultat n’a pas pu être actualisé. Consultez vos projets.</InlineNotice> : null}
-      </GlassCard>
-      <GlassCard>
-        <Text style={ui.cardTitle}>Vos créations</Text>
-        <Text style={ui.body}>Vos demandes et leurs résultats sont conservés dans votre compte. L’avancement reste visible pendant la création.</Text>
       </GlassCard>
       <GlassCard>
         <Text style={ui.cardTitle}>Assembler une vidéo et une musique</Text>
@@ -411,6 +402,7 @@ export default function VideosScreen() {
         <Text style={ui.body}>La musique est mélangée au son d’origine de la vidéo.</Text>
         <PrimaryButton title={composeVideo.isPending ? "Préparation…" : "Assembler mes créations"} icon="film-outline" secondary onPress={() => void compose()} disabled={!serverAuthenticated || !composeVideoProject || !composeMusicProject || composeVideo.isPending || pending || activeJob || availability.data?.mediaWorker !== true} />
       </GlassCard>
-    </Screen>
+      <BuyCreditsSheet visible={buyOpen} onClose={() => setBuyOpen(false)} />
+</Screen>
   );
 }

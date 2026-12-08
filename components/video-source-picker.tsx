@@ -52,7 +52,10 @@ export function VideoSourcePicker({
   asset,
   onChange,
   onError,
+  compact = false,
 }: {
+  /** Render only the small action buttons (no card), to sit next to the reference buttons. */
+  compact?: boolean;
   disabled?: boolean;
   asset: ImagePicker.ImagePickerAsset | null;
   onChange: (asset: ImagePicker.ImagePickerAsset | null) => void;
@@ -128,41 +131,15 @@ export function VideoSourcePicker({
     : t("{0} s", number(duration / 1_000 < 10 ? Math.round(duration / 100) / 10 : Math.round(duration / 1_000), { maximumFractionDigits: 1 }));
   const filename = asset ? filenameFor(asset) : null;
 
-  return (
-    <GlassCard style={styles.card}>
-      <View style={ui.spread}>
-        <Text style={ui.cardTitle}>Votre vidéo</Text>
-        <Text style={styles.formats}>MP4 · MOV · WebM</Text>
-      </View>
-      <Text style={ui.body}>
-        8 Mo max · 15 s max. Le clip reste intact, sans coupe automatique.
-      </Text>
-      {asset ? (
-        <View style={styles.selected}>
-          <View style={styles.filmIcon}>
-            <Ionicons name="film-outline" size={20} color={KAM.cyan} />
-          </View>
-          <View style={styles.fileText}>
-            <Text
-              translate={false}
-              style={styles.filename}
-              numberOfLines={1}
-              ellipsizeMode="middle"
-            >
-              {filename ?? t("Clip vidéo")}
-            </Text>
-            <Text translate={false} style={styles.duration}>{durationLabel}</Text>
-          </View>
-        </View>
-      ) : null}
+  const actions = (
       <View style={styles.actions}>
         <PrimaryButton
           title={t(picking ? "Ouverture…" : asset ? "Remplacer" : "Choisir une vidéo")}
           icon="videocam-outline"
           onPress={() => void chooseVideo()}
           disabled={disabled || picking}
-          secondary={Boolean(asset)}
-          style={styles.chooseButton}
+          secondary={compact || Boolean(asset)}
+          style={compact ? styles.compactButton : styles.chooseButton}
         />
         {asset ? (
           <Pressable
@@ -183,6 +160,35 @@ export function VideoSourcePicker({
           </Pressable>
         ) : null}
       </View>
+  );
+
+  if (compact && !asset && !notice) return actions;
+
+  return (
+    <GlassCard style={styles.card}>
+      <View style={ui.spread}>
+        <Text style={ui.cardTitle}>Votre vidéo</Text>
+        <Text style={styles.formats}>MP4 · MOV · WebM</Text>
+      </View>
+      {asset ? (
+        <View style={styles.selected}>
+          <View style={styles.filmIcon}>
+            <Ionicons name="film-outline" size={20} color={KAM.cyan} />
+          </View>
+          <View style={styles.fileText}>
+            <Text
+              translate={false}
+              style={styles.filename}
+              numberOfLines={1}
+              ellipsizeMode="middle"
+            >
+              {filename ?? t("Clip vidéo")}
+            </Text>
+            <Text translate={false} style={styles.duration}>{durationLabel}</Text>
+          </View>
+        </View>
+      ) : null}
+      {actions}
       {notice ? <InlineNotice tone="warning">{notice}</InlineNotice> : null}
     </GlassCard>
   );
@@ -215,6 +221,7 @@ function makeStyles() {
   filename: { color: KAM.text, fontSize: 12, fontWeight: "700" },
   duration: { color: KAM.muted, fontSize: 11 },
   actions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  compactButton: { minHeight: 42, paddingVertical: 9, paddingHorizontal: 12 },
   chooseButton: {
     flex: 1,
     minHeight: 42,

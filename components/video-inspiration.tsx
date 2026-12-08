@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useThemeContext } from "@/lib/theme-provider";
 import { useState } from "react";
 import { ActivityIndicator, Image, Modal, ScrollView, StyleSheet, View } from "react-native";
@@ -36,6 +37,7 @@ export function VideoInspiration({
   onRemoveReference,
   onPreviewProject,
   onAddProjectReference,
+  sourceAction,
 }: {
   disabled?: boolean;
   selectedReferences: VideoReferenceChoice[];
@@ -47,6 +49,8 @@ export function VideoInspiration({
   onRemoveReference: (key: string) => void;
   onPreviewProject: (projectId: string) => Promise<string>;
   onAddProjectReference: (project: VideoImageProjectOption, previewUrl: string) => void;
+  /** Optional small button(s) shown on the same row as the reference buttons, e.g. "Choisir une vidéo". */
+  sourceAction?: ReactNode;
 }) {
   const { t, number, isRTL } = useLocalization();
   useThemeContext();
@@ -138,6 +142,7 @@ export function VideoInspiration({
       <View style={styles.actions}>
         <PrimaryButton title="Ajouter des photos" icon="images-outline" secondary onPress={() => void selectPhoto()} disabled={!hasRoom} style={styles.actionButton} />
         {projectPickerEnabled ? <PrimaryButton title="Mes images" icon="albums-outline" secondary onPress={() => setProjectModalVisible(true)} disabled={!hasRoom} style={styles.actionButton} /> : null}
+        {sourceAction ?? null}
       </View>
 
       {selectedReferences.length ? (
