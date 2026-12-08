@@ -1,18 +1,27 @@
-# Retouche et fusion photo — contrat fournisseur
+# Photos : fournisseur Hugging Face
 
-Kam Focus doit utiliser Free.ai pour ces deux fonctions; la génération d’images ne doit pas appeler Gemini ni le service d’images l’hébergeur.
+Depuis décembre 2026, la création et la retouche de photos passent par **Hugging Face Inference Providers** (le routeur `https://router.huggingface.co`). Free.ai n’est plus utilisé. Gemini n’est jamais appelé pour les photos de l’application.
 
-Free.ai documente `POST https://api.free.ai/v1/image/edit/` en `multipart/form-data`, champs `image`, `prompt` et `model` facultatif. Formats admis : JPG, PNG, WebP, maximum 10 MB. La page FAQ indique explicitement « One image per request ». La valeur de modèle API par défaut n’est pas fournie; ne pas envoyer un identifiant modèle deviné et ne pas réutiliser `flux2-klein` comme modèle d’édition. L’éditeur standard affiche environ 4 000 tokens par retouche selon la page Free.ai.
+## Variables d’environnement
 
-Pour améliorer une image, l’API Free.ai et son OpenAPI public listent `POST /v1/image/enhance/`, décrit par l’OpenAPI comme une route Real-ESRGAN auto-hébergée. La page Enhancer indique toutefois que l’API utilise `POST /v1/image/upscale/` avec le champ image et un model optionnel, alors que son propre OpenAPI liste `/v1/image/enhance/`. Les documents sont donc incohérents sur ce point. Le code choisit `/v1/image/enhance/`, qui est explicitement exposé dans l’API Free.ai et l’OpenAPI; si cette route ne fonctionne pas sur le compte, il faut corriger à partir d’un schéma fournisseur actualisé, pas basculer silencieusement vers un autre service.
+- `HF_TOKEN` (obligatoire; `HUGGINGFACE_API_KEY` accepté comme alias) : jeton d’accès Hugging Face avec la permission « Make calls to Inference Providers ». Sans lui, `/api/health` indique `huggingFaceImages` désactivé et les photos sont refusées.
+- `HF_IMAGE_MODEL` (facultatif) : texte vers image. Défaut `black-forest-labs/FLUX.1-schnell`.
+- `HF_IMAGE_EDIT_MODEL` (facultatif) : retouche (image vers image). Défaut `black-forest-labs/FLUX.1-Kontext-dev`.
+- `HF_IMAGE_PROVIDER` (facultatif) : `hf-inference` ou `fal-ai` quand le modèle est servi par les deux.
 
-La fusion multi-photos n’est pas une entrée multi-image prise en charge dans un seul appel Free.ai. Pour apporter réellement les éléments de chaque photo sans inventer des champs fournisseur, Kam Focus assemble localement une planche de référence raster ordonnée à partir de 2–6 photos, puis transmet ce seul fichier à `image/edit` avec le prompt de fusion. Il s’agit d’un traitement déterministe côté serveur, avant l’unique appel d’IA; le modèle n’a pas 2–6 images séparées et le résultat peut ne pas préserver les visages à l’identique. Afficher cette limite et ne jamais confondre ce plan de référence avec un collage final.
+## Fonctionnement
 
-Les tokens fournisseur consommés par Free.ai ne sont pas des crédits Kam Focus. La taille maximale annoncée par Free.ai est 10 MB par requête; Kam Focus accepte au plus 10 MiB par photo et 12 MiB de photos cumulées, puis envoie une image board unique de 10 MiB max. Les chiffres de consommation des pages publiques sont des estimations, pas un devis fiable pour la configuration courante. Pas de requête d’inférence, de paiement, de crédit, ou de test live effectué pendant le développement.
+1. Le serveur interroge le Hub (`/api/models/<modèle>?expand[]=inferenceProviderMapping`, mis en cache 1 h) pour savoir quel fournisseur sert le modèle.
+2. `hf-inference` : `POST /hf-inference/models/<modèle>` avec `{inputs, parameters}`, réponse en octets d’image. Un 503 (modèle en chargement) est retenté jusqu’à 6 fois avec attente.
+3. `fal-ai` : `POST /fal-ai/<providerId>?_subdomain=queue`, puis suivi `/status`, puis récupération du résultat `{images:[{url}]}` et téléchargement de l’image (même protocole que la bibliothèque officielle `@huggingface/inference`).
+4. Le résultat est copié dans le stockage durable (bucket `media`) comme avant.
 
-Références consultées le 17 novembre 2026 :
-- [Free.ai Image Editor](https://free.ai/image/edit/)
-- [Free.ai Image Enhancer](https://free.ai/image/enhance/)
-- [Free.ai API](https://free.ai/api/)
-- [Free.ai OpenAPI](https://api.free.ai/openapi.json)
-- [Gemini Image Generation docs](https://aistudio.google.com/docs/image-generation) — consultées pour distinguer les capacités Gemini, mais non utilisées, sur demande utilisateur.
+## Limites
+
+- Fin 2026, `black-forest-labs/FLUX.1-schnell` et les modèles de retouche (FLUX.1-Kontext, FLUX.2, Qwen-Image-Edit) sont servis via `fal-ai`, facturés sur les crédits Hugging Face du compte (un petit crédit mensuel gratuit est inclus; au-delà, il faut un abonnement ou des crédits). Erreur affichée : « Les crédits gratuits Hugging Face de ce mois sont épuisés. »
+- Aucun modèle image-vers-image n’est servi par `hf-inference` : la retouche exige un fournisseur tiers via le routeur.
+- La fusion de 2 à 6 photos reste une planche de référence assemblée localement puis retouchée avec une seule image; les visages peuvent ne pas être préservés à l’identique.
+- Les identifiants de modèles sont vérifiés à l’exécution; si un modèle n’est plus servi, l’erreur nomme `HF_IMAGE_MODEL` / `HF_IMAGE_EDIT_MODEL`.
+- Aucun test live n’a été fait pendant le développement (pas de jeton disponible).
+
+Sources : https://huggingface.co/docs/inference-providers/tasks/text-to-image, https://huggingface.co/docs/inference-providers/tasks/image-to-image

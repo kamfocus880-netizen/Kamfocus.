@@ -2,7 +2,11 @@
 
 Vérification réalisée le 18 octobre 2026 à partir des documentations publiques des fournisseurs. Les appels facturables restent désactivés tant que leurs clés et leurs paramètres de compte ne sont pas configurés.
 
-## Free.ai — FLUX.2 Klein
+## Hugging Face — photos (remplace Free.ai)
+
+Voir `PHOTO_EDIT_PROVIDER_NOTES.md`. Les paragraphes Free.ai ci-dessous sont historiques et ne sont plus utilisés par le code.
+
+## (Historique) Free.ai — FLUX.2 Klein
 
 La génération texte-vers-image documentée utilise `POST https://api.free.ai/v1/image/generate/`, un en-tête `Authorization: Bearer …`, et un JSON comprenant `prompt` et `model: "premium/flux-2/klein"`. Le résultat attendu par l’exemple API est `image_url`; la réponse inclut également un bloc `free_ai_usage` dans l’API générale. Le modèle présente les rapports 1:1, 16:9, 9:16, 4:3 et 3:4. Une image générée doit être copiée dans le stockage durable Kam Focus avant d’être marquée terminée.
 

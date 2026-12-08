@@ -585,7 +585,7 @@
   "Travail introuvable.": "কাজটি পাওয়া যায়নি।",
   "La création n’a pas abouti. Vérifiez vos projets ou réessayez plus tard.": "তৈরি সম্পন্ন হয়নি। আপনার প্রজেক্ট দেখুন বা পরে আবার চেষ্টা করুন।",
   "Le média terminé est introuvable dans votre compte.": "আপনার অ্যাকাউন্টে সম্পন্ন মিডিয়াটি পাওয়া যায়নি।",
-  "La clé Free.ai n’est pas disponible côté serveur.": "সার্ভারে Free.ai কী উপলভ্য নেই।",
+  "Le jeton Hugging Face (HF_TOKEN) n’est pas disponible côté serveur.": "সার্ভারে Hugging Face টোকেন (HF_TOKEN) উপলভ্য নেই।",
   "La retouche photo n’est pas disponible pour le moment.": "এ মুহূর্তে ছবি সম্পাদনা উপলভ্য নয়।",
   "Une ou plusieurs photos ne sont pas valides. Choisissez des images qui vous appartiennent et respectez les limites indiquées.": "একটি বা একাধিক ছবি বৈধ নয়। আপনার নিজের ছবি বেছে নিন এবং উল্লেখিত সীমা মেনে চলুন।",
   "La génération vidéo n’est pas disponible pour le moment.": "এ মুহূর্তে ভিডিও তৈরি উপলভ্য নয়।",

@@ -586,7 +586,7 @@
   "La création n’a pas abouti. Vérifiez vos projets ou réessayez plus tard.": "Creation did not complete. Check your projects or try again later.",
   "Le média terminé est introuvable dans votre compte.": "The completed media could not be found in your account.",
   "Le téléchargement du média est temporairement indisponible.": "Media download is temporarily unavailable.",
-  "La clé Free.ai n’est pas disponible côté serveur.": "The Free.ai key is not available on the server.",
+  "Le jeton Hugging Face (HF_TOKEN) n’est pas disponible côté serveur.": "The Hugging Face token (HF_TOKEN) is not available on the server.",
   "La retouche photo n’est pas disponible pour le moment.": "Photo editing is currently unavailable.",
   "Une ou plusieurs photos ne sont pas valides. Choisissez des images qui vous appartiennent et respectez les limites indiquées.": "One or more photos are invalid. Choose images that belong to you and follow the stated limits.",
   "La génération vidéo n’est pas disponible pour le moment.": "Video generation is currently unavailable.",
