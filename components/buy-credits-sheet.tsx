@@ -7,7 +7,7 @@ import { PaymentProofActions } from "@/components/payment-proof-actions";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import { useThemeContext } from "@/lib/theme-provider";
 import { trpc } from "@/lib/trpc";
-import { buildAirtelDialUri, buildAirtelUssd, buildMoovDialUri, buildMoovUssd, parseAirtelAmount, parseMoovAmount } from "@/shared/payments";
+import { MOOV_RECIPIENT, buildAirtelDialUri, buildAirtelUssd, buildMoovDialUri, buildMoovUssd, parseAirtelAmount, parseMoovAmount } from "@/shared/payments";
 import { CREDIT_PACK_PRESETS_XAF, creditsForXaf } from "@/shared/pricing";
 
 type Step = "method" | "mobile" | "crypto" | "done";
@@ -48,17 +48,30 @@ export function BuyCreditsSheet({ visible, onClose }: { visible: boolean; onClos
   const availability = trpc.providers.availability.useQuery(undefined, { staleTime: 60_000 });
   const startAirtel = trpc.wallet.startAirtelPayment.useMutation();
   const startMoov = trpc.wallet.startMoovPayment.useMutation();
-  const moovRecipient = availability.data?.moovRecipient ?? null;
-  const moovAvailable = Boolean(availability.data?.moovMoney && moovRecipient);
-  const hasOpenMoovRequest = Boolean(moovRequests.data?.some(item => item.status === "initiated" || item.status === "submitted"));
+  // Same recipient as the server; falls back to the Moov merchant number if the config call is unavailable.
+  const moovRecipient = availability.data?.moovRecipient ?? MOOV_RECIPIENT;
+  const moovAvailable = !availability.data || Boolean(availability.data.moovMoney);
+  // The server allows one open Moov request at a time: an unpaid one is resumed instead of blocking the purchase.
+  const openMoov = moovRequests.data?.find(item => item.status === "initiated") ?? null;
+  const reviewingMoov = Boolean(moovRequests.data?.some(item => item.status === "submitted"));
   const pending = startAirtel.isPending || startMoov.isPending;
-  const credits = (() => { try { return creditsForXaf(operator === "moov" ? parseMoovAmount(amountText) : parseAirtelAmount(amountText)); } catch { return null; } })();
-  const operatorBlocked = operator === "moov" && (!moovAvailable || hasOpenMoovRequest || !moovRequests.data);
+  const resuming = operator === "moov" && openMoov !== null;
+  const credits = (() => { try { return creditsForXaf(resuming ? openMoov.amountXaf : operator === "moov" ? parseMoovAmount(amountText) : parseAirtelAmount(amountText)); } catch { return null; } })();
+  const operatorBlocked = operator === "moov" && (!moovAvailable || reviewingMoov || moovRequests.isLoading);
 
   const close = () => { setStep("method"); setNotice(null); setLaunched(null); setAmountText(String(CREDIT_PACK_PRESETS_XAF[0])); onClose(); };
 
   const buy = async () => {
     if (starting.current || credits === null || operatorBlocked) return;
+    if (resuming && openMoov) {
+      starting.current = true; setNotice(null);
+      try {
+        const opened = await openDialer(buildMoovDialUri(openMoov.amountXaf, moovRecipient));
+        setLaunched({ operator: "moov", requestId: openMoov.id, amountXaf: openMoov.amountXaf, code: buildMoovUssd(openMoov.amountXaf, moovRecipient), opened });
+        setStep("done");
+      } finally { starting.current = false; }
+      return;
+    }
     const amount = operator === "moov" ? parseMoovAmount(amountText) : parseAirtelAmount(amountText);
     if (!keys.current || keys.current.operator !== operator || keys.current.amount !== amount) keys.current = { operator, amount, key: Crypto.randomUUID() };
     starting.current = true; setNotice(null);
@@ -70,7 +83,7 @@ export function BuyCreditsSheet({ visible, onClose }: { visible: boolean; onClos
       } else {
         const result = await startMoov.mutateAsync({ amountXaf: amount, expectedCredits: creditsForXaf(amount), requestKey: keys.current.key });
         if (result.status !== "initiated") { setNotice(t("Cette demande existe déjà. Consultez son état dans Mes demandes et ne lancez pas un autre paiement.")); await utils.wallet.moovRequests.invalidate(); return; }
-        requestId = result.id; code = buildMoovUssd(result.amountXaf, moovRecipient ?? undefined); uri = buildMoovDialUri(result.amountXaf, moovRecipient ?? undefined);
+        requestId = result.id; code = buildMoovUssd(result.amountXaf, moovRecipient); uri = buildMoovDialUri(result.amountXaf, moovRecipient);
       }
       keys.current = null;
       const opened = await openDialer(uri);
@@ -103,13 +116,18 @@ export function BuyCreditsSheet({ visible, onClose }: { visible: boolean; onClos
               <PrimaryButton style={{ flex: 1 }} title="Moov Money" secondary={operator !== "moov"} onPress={() => { setOperator("moov"); setNotice(null); }} />
               <PrimaryButton style={{ flex: 1 }} title="Airtel Money" secondary={operator !== "airtel"} onPress={() => { setOperator("airtel"); setNotice(null); }} />
             </View>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {CREDIT_PACK_PRESETS_XAF.map((amount) => <PrimaryButton key={amount} style={{ minWidth: 120, flexGrow: 1 }} title={t("{0} FCFA", number(amount))} secondary={amountText !== String(amount)} onPress={() => setAmountText(String(amount))} />)}
-            </View>
-            <Field label="Montant (FCFA)" value={amountText} onChangeText={setAmountText} placeholder="De 350 à 500 000" keyboardType="number-pad" maxLength={6} />
-            {credits !== null ? <Text translate={false} style={ui.cardTitle}>{t("{0} crédits", number(credits))}</Text> : <InlineNotice tone="warning">Saisissez un montant entier de 350 à 500 000 FCFA.</InlineNotice>}
-            {operator === "moov" && availability.data && !moovAvailable ? <InlineNotice tone="warning">Le paiement Moov Money est momentanément indisponible. Réessayez plus tard.</InlineNotice> : null}
-            {operator === "moov" && hasOpenMoovRequest ? <InlineNotice tone="warning">Une demande Moov est déjà ouverte. Utilisez-la dans Mes demandes; ne lancez pas un deuxième paiement.</InlineNotice> : null}
+            {resuming && openMoov ? <>
+              <Text translate={false} style={ui.cardTitle}>{t("{0} FCFA", number(openMoov.amountXaf))}</Text>
+              <InlineNotice tone="muted">{t("Demande Moov en cours : {0} FCFA.", number(openMoov.amountXaf))}</InlineNotice>
+            </> : <>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {CREDIT_PACK_PRESETS_XAF.map((amount) => <PrimaryButton key={amount} style={{ minWidth: 120, flexGrow: 1 }} title={t("{0} FCFA", number(amount))} secondary={amountText !== String(amount)} onPress={() => setAmountText(String(amount))} />)}
+              </View>
+              <Field label="Montant (FCFA)" value={amountText} onChangeText={setAmountText} placeholder="De 350 à 500 000" keyboardType="number-pad" maxLength={6} />
+              {credits !== null ? <Text translate={false} style={ui.cardTitle}>{t("{0} crédits", number(credits))}</Text> : <InlineNotice tone="warning">Saisissez un montant entier de 350 à 500 000 FCFA.</InlineNotice>}
+            </>}
+            {operator === "moov" && !moovAvailable ? <InlineNotice tone="warning">Le paiement Moov Money est momentanément indisponible. Réessayez plus tard.</InlineNotice> : null}
+            {operator === "moov" && reviewingMoov ? <InlineNotice tone="warning">Votre paiement Moov est en cours de vérification.</InlineNotice> : null}
             <PrimaryButton title={pending ? "Ouverture…" : "Acheter"} icon="call-outline" onPress={() => void buy()} disabled={pending || credits === null || operatorBlocked} />
             <InlineNotice tone="warning">Ne partagez jamais votre PIN.</InlineNotice>
             {notice ? <InlineNotice tone="muted"><Text translate={false}>{notice}</Text></InlineNotice> : null}
@@ -128,7 +146,7 @@ export function BuyCreditsSheet({ visible, onClose }: { visible: boolean; onClos
           </> : null}
 
           {step === "crypto" ? <>
-            <CryptoPaymentForm />
+            <CryptoPaymentForm onClose={close} />
             <CryptoRequestsList />
             <PrimaryButton title="Retour" secondary onPress={back} />
           </> : null}

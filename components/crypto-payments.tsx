@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { ActivityIndicator, Image, Platform, Share, Switch, View } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import * as Crypto from "expo-crypto";
 import { Field, GlassCard, InlineNotice, KAM, Pill, PrimaryButton, ui } from "@/components/kam-focus-ui";
 import { LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
@@ -149,57 +150,97 @@ function AdminCryptoRow({ item }: { item: CryptoRequest }) {
   </View>;
 }
 
-function useCryptoPurchase() {
+/** Crypto purchase in 3 short steps: amount + network, copy the address (QR), then "J’ai payé" with the TxID. */
+export function CryptoPaymentForm({ onClose }: { onClose?: () => void }) {
   const { t, number } = useLocalization();
   const [networkId, setNetworkId] = useState<CryptoNetworkId | null>(null);
+  const [creditsText, setCreditsText] = useState(String(CREDIT_PACK_PRESETS_XAF[1]));
+  const [request, setRequest] = useState<{ id: string; network: CryptoNetworkId } | null>(null);
+  const [txHash, setTxHash] = useState("");
+  const [done, setDone] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const requestKey = useRef<{ stamp: string; key: string } | null>(null);
-  const starting = useRef(false);
+  const busy = useRef(false);
   const utils = trpc.useUtils();
   const options = trpc.wallet.cryptoOptions.useQuery(undefined, { staleTime: 60_000 });
   const start = trpc.wallet.startCryptoPayment.useMutation();
+  const submit = trpc.wallet.submitCryptoTransaction.useMutation();
   const selected = options.data?.networks.find((item) => item.id === networkId) ?? options.data?.networks[0] ?? null;
-
-  const createRequest = async (credits: number) => {
-    if (!options.data?.enabled || !selected || starting.current) return;
-    const amountMicroUnits = usdtMicroForCredits(credits, options.data.rateFcfaPerUsdt);
-    const expectedCredits = cryptoCreditsForAmount(amountMicroUnits, options.data.rateFcfaPerUsdt);
-    const stamp = `${selected.id}:${amountMicroUnits}`;
-    if (!requestKey.current || requestKey.current.stamp !== stamp) requestKey.current = { stamp, key: Crypto.randomUUID() };
-    starting.current = true;
-    setNotice(null);
+  const rate = options.data?.rateFcfaPerUsdt ?? null;
+  const quote = (() => {
+    if (rate === null || !/^\d{1,7}$/.test(creditsText.trim())) return null;
     try {
-      await start.mutateAsync({ amountMicroUnits, expectedCredits, requestKey: requestKey.current.key, network: selected.id });
+      const credits = Number(creditsText.trim());
+      const micro = usdtMicroForCredits(credits, rate);
+      return { micro, credits: cryptoCreditsForAmount(micro, rate) };
+    } catch { return null; }
+  })();
+  const txValid = (() => { if (!request) return false; try { parseCryptoTxId(request.network, txHash.trim()); return true; } catch { return false; } })();
+
+  const paid = async () => {
+    if (!quote || !selected || busy.current) return;
+    const stamp = `${selected.id}:${quote.micro}`;
+    if (!requestKey.current || requestKey.current.stamp !== stamp) requestKey.current = { stamp, key: Crypto.randomUUID() };
+    busy.current = true; setNotice(null);
+    try {
+      const result = await start.mutateAsync({ amountMicroUnits: quote.micro, expectedCredits: quote.credits, requestKey: requestKey.current.key, network: selected.id });
       requestKey.current = null;
-      setNotice(t("Demande enregistrée. Payez le montant USDT indiqué, puis envoyez le TxID. Aucun crédit n’est ajouté maintenant."));
+      setRequest({ id: result.id, network: selected.id });
       await utils.wallet.cryptoRequests.invalidate();
     } catch { setNotice(t("Le paiement crypto n’a pas pu démarrer. Actualisez avant de réessayer.")); }
-    finally { starting.current = false; }
+    finally { busy.current = false; }
   };
 
-  return { options, start, selected, setNetworkId, notice, setNotice, createRequest, t, number };
-}
+  const paste = async () => {
+    try {
+      const text = Platform.OS === "web" && typeof navigator !== "undefined" && navigator.clipboard?.readText
+        ? await navigator.clipboard.readText()
+        : await Clipboard.getStringAsync();
+      if (text) setTxHash(text.trim());
+    } catch { setNotice(t("La copie a échoué. Maintenez le texte pour le sélectionner.")); }
+  };
 
-/** Crypto purchase form (shown inside the buy-credits sheet). */
-export function CryptoPaymentForm() {
-  const { options, start, selected, setNetworkId, notice, setNotice, createRequest, t, number } = useCryptoPurchase();
+  const sendTx = async () => {
+    if (!request || !txValid || busy.current) return;
+    busy.current = true; setNotice(null);
+    try {
+      await submit.mutateAsync({ requestId: request.id, transactionHash: txHash.trim() });
+      setDone(true);
+      await utils.wallet.cryptoRequests.invalidate();
+    } catch { setNotice(t("Le TxID n’a pas pu être envoyé. Vérifiez le réseau et actualisez vos demandes.")); }
+    finally { busy.current = false; }
+  };
+
   if (options.isLoading) return <ActivityIndicator color={KAM.violet} />;
   if (!options.data?.enabled || !selected) return <InlineNotice tone="muted">Paiement crypto indisponible pour le moment.</InlineNotice>;
+
+  if (done) return <View style={{ gap: 10 }}>
+    <InlineNotice tone="success">TxID envoyé. S’il est confirmé sur le réseau, les crédits sont ajoutés tout de suite. Sinon la demande reste ici.</InlineNotice>
+    {onClose ? <PrimaryButton title="Fermer" secondary onPress={onClose} /> : null}
+  </View>;
+
+  if (request) return <View style={{ gap: 10 }}>
+    <Text translate={false} style={ui.cardTitle}>{t("{0} crédits · {1} USDT", number(quote?.credits ?? 0), quote ? formatCryptoAmount(quote.micro) : "")}</Text>
+    <Field label="TxID ou identifiant de paiement" value={txHash} onChangeText={setTxHash} placeholder={request.network === "bep20" ? "0x…" : request.network === "trc20" ? "64 caractères hexadécimaux" : "Identifiant Binance Pay"} autoCapitalize="none" maxLength={128} />
+    <PrimaryButton title="Coller" secondary icon="clipboard-outline" onPress={() => void paste()} />
+    <PrimaryButton title={submit.isPending ? "Envoi…" : "Envoyer le TxID"} icon="send-outline" onPress={() => void sendTx()} disabled={submit.isPending || !txValid} />
+    {notice ? <InlineNotice tone="muted"><Text translate={false}>{notice}</Text></InlineNotice> : null}
+  </View>;
+
   return <View style={{ gap: 10 }}>
-    <Text translate={false} style={ui.body}>{t("1 USDT = {0} FCFA = {0} crédits. Choisissez le même réseau que dans Binance ou OKX.", number(options.data.rateFcfaPerUsdt))}</Text>
-    <View style={ui.row}>
-      {options.data.networks.map((item: DepositNetwork) => <PrimaryButton key={item.id} title={t(item.label)} secondary={selected.id !== item.id} onPress={() => setNetworkId(item.id)} />)}
+    {options.data.networks.length > 1 ? <View style={ui.row}>
+      {options.data.networks.map((item: DepositNetwork) => <PrimaryButton key={item.id} style={{ flex: 1 }} title={t(item.label)} secondary={selected.id !== item.id} onPress={() => setNetworkId(item.id)} />)}
+    </View> : null}
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      {CREDIT_PACK_PRESETS_XAF.map((credits) => <PrimaryButton key={credits} style={{ minWidth: 120, flexGrow: 1 }} title={t("{0} crédits", number(credits))} secondary={creditsText !== String(credits)} onPress={() => setCreditsText(String(credits))} />)}
     </View>
+    <Field label="Crédits (1 crédit = 1 FCFA)" value={creditsText} onChangeText={setCreditsText} placeholder="5000" keyboardType="number-pad" maxLength={7} />
+    {quote ? <Text translate={false} style={ui.cardTitle}>{t("{0} crédits · {1} USDT", number(quote.credits), formatCryptoAmount(quote.micro))}</Text> : <InlineNotice tone="warning">Nombre de crédits invalide.</InlineNotice>}
     <InlineNotice tone="warning">{t(selected.warning)}</InlineNotice>
-    <Text selectable translate={false} style={ui.body}>{t("Adresse ou identifiant : {0}", selected.address)}</Text>
     <Image source={{ uri: selected.qrDataUrl }} style={{ width: 200, height: 200, alignSelf: "center" }} />
-    <PrimaryButton title="Copier" secondary icon="copy-outline" onPress={() => void copyText(selected.address).then((ok) => setNotice(ok ? t("Copié. Vérifiez le réseau avant d’envoyer.") : t("La copie a échoué. Maintenez le texte pour le sélectionner.")))} />
-    <View style={{ gap: 8 }}>
-      {CREDIT_PACK_PRESETS_XAF.map((credits) => {
-        const micro = usdtMicroForCredits(credits, options.data!.rateFcfaPerUsdt);
-        return <PrimaryButton key={credits} title={t("{0} crédits · {1} USDT", number(credits), formatCryptoAmount(micro))} onPress={() => void createRequest(credits)} disabled={start.isPending} />;
-      })}
-    </View>
+    <Text selectable translate={false} style={[ui.body, { textAlign: "center" }]}>{selected.address}</Text>
+    <PrimaryButton title="Copier l’adresse" icon="copy-outline" style={{ minHeight: 58 }} onPress={() => void copyText(selected.address).then((ok) => setNotice(ok ? t("Copié. Vérifiez le réseau avant d’envoyer.") : t("La copie a échoué. Maintenez le texte pour le sélectionner.")))} />
+    <PrimaryButton title={start.isPending ? "Envoi…" : "J’ai payé"} icon="checkmark-circle-outline" secondary onPress={() => void paid()} disabled={start.isPending || !quote} />
     {notice ? <InlineNotice tone="muted"><Text translate={false}>{notice}</Text></InlineNotice> : null}
   </View>;
 }
