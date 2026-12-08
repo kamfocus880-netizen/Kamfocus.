@@ -17,13 +17,13 @@ import { preparePhotoEditInput, loadPhotoEditImages } from "./photo-edit";
 import type { PhotoEditMode, StoredPhotoEditReference } from "../../shared/photo-edit";
 import { photoEditPrompt } from "../../shared/photo-edit";
 import {
-  FLUX_MODEL,
+  huggingFaceImageModel,
   LYRIA_MODEL,
   GEMINI_OMNI_FLASH_MODEL,
   ProviderError,
   consumeMediaResponse,
-  generateFreeAiImage,
-  editFreeAiImage,
+  generateHuggingFaceImage,
+  editHuggingFaceImage,
   generateLyriaMusic,
   pollGeminiOmniFlashVideo,
   startGeminiOmniFlashVideo,
@@ -113,7 +113,7 @@ export type MediaRequest = {
 };
 
 export function mediaProviderFor(kind: MediaKind) {
-  if (kind === "image") return { provider: "free.ai", model: FLUX_MODEL };
+  if (kind === "image") return { provider: "huggingface", model: huggingFaceImageModel() };
   if (kind === "video") return { provider: "google-gemini", model: GEMINI_OMNI_FLASH_MODEL };
   return { provider: "google-gemini", model: LYRIA_MODEL };
 }
@@ -258,7 +258,7 @@ export async function processClaimedJob(job: typeof generationJobs.$inferSelect)
         }
         const references = await loadPhotoEditImages(job.userId, job.id, request.photoEdit.references);
         const image = await preparePhotoEditInput(request.photoEdit.mode, references);
-        // Persist a no-retry marker before calling the token-billed edit service.
+        // Persist a no-retry marker before calling the credit-billed edit service.
         await db.update(generationJobs).set({ providerJobId: PHOTO_EDIT_START_PENDING }).where(eq(generationJobs.id, job.id));
         try {
           const result = await runEstimatedStage(job.id, {
@@ -266,7 +266,7 @@ export async function processClaimedJob(job: typeof generationJobs.$inferSelect)
             maxPercent: 76,
             estimatedDurationMs: 240_000,
             label: request.photoEdit.mode === "enhance" ? "Votre photo est améliorée." : "Vos photos sont fusionnées.",
-          }, (report) => editFreeAiImage(
+          }, (report) => editHuggingFaceImage(
             request.photoEdit!.mode,
             image,
             photoEditPrompt(request.photoEdit!.mode, request.photoEdit!.prompt, references.length),
@@ -283,7 +283,7 @@ export async function processClaimedJob(job: typeof generationJobs.$inferSelect)
         maxPercent: 76,
         estimatedDurationMs: 180_000,
         label: "Votre image prend forme.",
-      }, (report) => generateFreeAiImage(request.prompt, request.aspectRatio ?? "1:1", report));
+      }, (report) => generateHuggingFaceImage(request.prompt, request.aspectRatio ?? "1:1", report));
       await saveCompletedMedia(job.id, project.id, project.fingerprint, project.userId, result.data, result.contentType, result.usage);
       return;
     }

@@ -165,7 +165,7 @@ export async function preparePhotoEditInput(mode: PhotoEditMode, images: PhotoEd
   validateModeReferenceCount(mode, images.length);
   const validated = images.map((image) => validatePhotoEditImage(image.data, image.contentType));
   if (mode === "enhance") {
-    // Free.ai's enhancer accepts one image. Strip EXIF/location metadata before sending.
+    // The photo editor accepts one image. Strip EXIF/location metadata before sending.
     const directory = await mkdtemp(path.join(tmpdir(), "kam-focus-photo-enhance-"));
     try {
       const [input] = await writeSafeInputs(directory, validated);
@@ -177,7 +177,7 @@ export async function preparePhotoEditInput(mode: PhotoEditMode, images: PhotoEd
         "-an", "-sn", "-dn", "-c:v", "mjpeg", "-q:v", "2", output,
       ]);
       const clean = await readFile(output);
-      if (!clean.length || clean.length > MAX_PROVIDER_IMAGE_BYTES) throw new Error("La photo préparée dépasse la limite Free.ai.");
+      if (!clean.length || clean.length > MAX_PROVIDER_IMAGE_BYTES) throw new Error("La photo préparée dépasse la limite du service de retouche.");
       return validatePhotoEditImage(clean, "image/jpeg", MAX_PROVIDER_IMAGE_BYTES);
     } finally {
       await rm(directory, { recursive: true, force: true }).catch(() => undefined);
@@ -199,7 +199,7 @@ export async function preparePhotoEditInput(mode: PhotoEditMode, images: PhotoEd
       "-an", "-sn", "-dn", "-c:v", "mjpeg", "-q:v", "2", output,
     ]);
     const board = await readFile(output);
-    if (!board.length || board.length > MAX_PROVIDER_IMAGE_BYTES) throw new Error("La planche de références dépasse la limite Free.ai.");
+    if (!board.length || board.length > MAX_PROVIDER_IMAGE_BYTES) throw new Error("La planche de références dépasse la limite du service de retouche.");
     return validatePhotoEditImage(board, "image/jpeg", MAX_PROVIDER_IMAGE_BYTES);
   } finally {
     await rm(directory, { recursive: true, force: true }).catch(() => undefined);

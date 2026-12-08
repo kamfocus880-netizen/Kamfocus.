@@ -27,7 +27,7 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
-      - key: FREE_AI_API_KEY
+      - key: HF_TOKEN
         sync: false
       - key: EXPO_PUBLIC_APP_URL
         sync: false
