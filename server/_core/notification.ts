@@ -45,19 +45,23 @@ const validatePayload = (input: NotificationPayload): NotificationPayload => {
 };
 
 /**
- * Records an owner alert in the server log. When NOTIFICATION_WEBHOOK_URL is set,
- * the same payload is POSTed as JSON. A missing webhook is not an error: the log
- * is the delivery. Validation errors still surface to the caller.
+ * Admin alert: written to the server log, stored as an in-app notification (+ Expo push) for every
+ * admin account (role admin or KAM_FOCUS_ADMIN_EMAILS), and POSTed to NOTIFICATION_WEBHOOK_URL when
+ * it is set. The webhook is optional. Validation errors still surface to the caller.
  */
 export async function notifyOwner(payload: NotificationPayload): Promise<boolean> {
   const { title, content } = validatePayload(payload);
   console.info(`[Notification] ${title} (${content.length} caractères)`);
 
-  const webhook = ENV.notificationWebhookUrl.trim();
-  if (!webhook) {
-    console.info("[Notification] NOTIFICATION_WEBHOOK_URL absent — alerte journalisée seulement.");
-    return true;
+  try {
+    const { notifyAdmins } = await import("../services/notifications");
+    await notifyAdmins({ title: title.slice(0, 200), body: content.slice(0, 2_000) });
+  } catch {
+    console.warn("[Notification] L’alerte n’a pas pu être enregistrée dans l’application.");
   }
+
+  const webhook = ENV.notificationWebhookUrl.trim();
+  if (!webhook) return true;
 
   let endpoint: URL;
   try {

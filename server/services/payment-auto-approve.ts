@@ -5,6 +5,9 @@ import { autoApproveDailyCap } from "../../shared/receipt-auto-approve";
 import { airtelPaymentRequests, auditLogs, cryptoPaymentRequests, moovPaymentRequests, paymentReferenceClaims, transactions, wallets } from "../../drizzle/schema";
 import { ENV } from "../_core/env";
 import { getDb } from "../db";
+import { notifyCreditReceived } from "./notifications";
+
+type AutoCreditResult = { credited: true } | { credited: false; reason: string };
 
 const AUTO_ACTIONS = ["airtel.payment_auto_approved", "moov.payment_auto_approved", "crypto.payment_auto_approved"] as const;
 
@@ -40,7 +43,7 @@ export async function tryAutoCredit(input: {
   if (!db) return { credited: false, reason: "La base de données n’est pas disponible pour créditer automatiquement." };
   const key = referenceClaimKey(input.reference);
   try {
-    return await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx): Promise<AutoCreditResult> => {
       const table = input.operator === "airtel" ? airtelPaymentRequests : moovPaymentRequests;
       const [request] = await tx.select().from(table).where(eq(table.id, input.requestId)).limit(1).for("update");
       if (!request || request.userId !== input.userId) return { credited: false, reason: "La demande est introuvable." };
@@ -98,6 +101,8 @@ export async function tryAutoCredit(input: {
       });
       return { credited: true };
     });
+    if (result.credited) notifyCreditReceived({ userId: input.userId, credits: input.credits, requestId: input.requestId, source: input.operator, automatic: true });
+    return result;
   } catch (error) {
     const code = (error as { code?: string })?.code;
     if (code === "23505" || code === "ER_DUP_ENTRY") return { credited: false, reason: "Cette référence a déjà servi pour un autre achat." };
@@ -115,7 +120,7 @@ export async function tryAutoCreditCrypto(input: {
   const db = await getDb();
   if (!db) return { credited: false, reason: "La base de données n’est pas disponible pour créditer automatiquement." };
   try {
-    return await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx): Promise<AutoCreditResult> => {
       const [request] = await tx.select().from(cryptoPaymentRequests).where(eq(cryptoPaymentRequests.id, input.requestId)).limit(1).for("update");
       if (!request || request.userId !== input.userId) return { credited: false, reason: "La demande est introuvable." };
       if (request.status === "approved") return { credited: false, reason: "Cette demande est déjà créditée." };
@@ -157,6 +162,8 @@ export async function tryAutoCreditCrypto(input: {
       });
       return { credited: true };
     });
+    if (result.credited) notifyCreditReceived({ userId: input.userId, credits: input.credits, requestId: input.requestId, source: "crypto", automatic: true });
+    return result;
   } catch (error) {
     const code = (error as { code?: string })?.code;
     if (code === "23505" || code === "ER_DUP_ENTRY") return { credited: false, reason: "Ce TxID a déjà servi pour un autre achat." };

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { generationJobs, projects } from "../../drizzle/schema";
 import { createProjectAndJob, getDb, getProjectForUser, refundCreditsForJob } from "../db";
 import { notifyOwner } from "../_core/notification";
+import { notifyGenerationFinished } from "./notifications";
 import { StorageUnavailableError, storageGetSignedUrl, storagePut } from "../storage";
 import { assembleVideoWithMusic } from "./ffmpeg-assembly";
 import { createFingerprint, embedFingerprint } from "./fingerprint";
@@ -443,6 +444,7 @@ async function saveCompletedMedia(
     await tx.update(projects).set({ mediaKey: stored.key, status: "completed", metadata: JSON.stringify(metadata) }).where(eq(projects.id, projectId));
     await tx.update(generationJobs).set({ status: "completed", progressPercent: 100, progressLabel: "Votre création est prête.", lockedUntil: null, lastError: null }).where(eq(generationJobs.id, jobId));
   });
+  notifyGenerationFinished({ userId, jobId, projectId, kind: contentType.startsWith("image/") ? "image" : contentType.startsWith("audio/") ? "music" : "video", success: true });
 }
 
 async function handleProviderFailure(job: typeof generationJobs.$inferSelect, project: typeof projects.$inferSelect, request: MediaRequest, error: unknown) {
@@ -520,6 +522,7 @@ export async function failJob(job: typeof generationJobs.$inferSelect, project: 
       await tx.update(projects).set({ status: "failed", creditsSpent: 0, metadata: JSON.stringify(metadata) }).where(eq(projects.id, job.projectId));
       await tx.update(generationJobs).set({ status: "failed", progressLabel: "La création n’a pas abouti.", lastError: message, lockedUntil: null }).where(eq(generationJobs.id, job.id));
     });
+    notifyGenerationFinished({ userId: job.userId, jobId: job.id, projectId: job.projectId, kind: project.kind, success: false, refundedCredits: reservedCredits });
   } catch {
     // Never leave the job locked in `processing`: queue a retry of this exact failure. The refund
     // is idempotent (`refund:{jobId}`), so repeating it after a partial success is safe.

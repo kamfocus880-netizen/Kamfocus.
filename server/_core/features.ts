@@ -136,9 +136,11 @@ export function describeFeatures(): FeatureReport {
       }
       return on();
     })(),
-    notifications: webhook
+    notifications: webhook || (!databaseReason && (ENV.adminEmails.trim() || ENV.adminPhones.trim()))
       ? on()
-      : off("NOTIFICATION_WEBHOOK_URL absent : les alertes administrateur sont seulement écrites dans les journaux du serveur."),
+      : off(databaseReason
+        ? "Base de données indisponible et NOTIFICATION_WEBHOOK_URL absent : les alertes administrateur sont seulement écrites dans les journaux du serveur."
+        : "KAM_FOCUS_ADMIN_EMAILS absent : aucun compte Admin ne reçoit les alertes (NOTIFICATION_WEBHOOK_URL reste facultatif)."),
     mediaWorker: ENV.mediaWorkerEnabled
       ? on()
       : off("KAM_FOCUS_MEDIA_WORKER_ENABLED=false : le worker de génération ne tourne pas dans ce processus."),
