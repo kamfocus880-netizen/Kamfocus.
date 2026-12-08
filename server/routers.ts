@@ -17,7 +17,7 @@ import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, generationProcedure, publicProcedure, router, verifiedProcedure, viewerProcedure } from "./_core/trpc";
 import { storageGetSignedUrl } from "./storage";
 import { createFingerprint } from "./services/fingerprint";
-import { FLUX_MODEL, GEMINI_OMNI_FLASH_MODEL, LYRIA_MODEL } from "./services/media-providers";
+import { huggingFaceEditModel, huggingFaceImageModel, GEMINI_OMNI_FLASH_MODEL, LYRIA_MODEL } from "./services/media-providers";
 import { createVideoComposition } from "./services/media-service";
 import { longVideoProgress } from "./services/long-video";
 import type { MediaKind } from "./services/media-service";
@@ -139,7 +139,7 @@ const authenticationResponseSchema = z.object({
 }).passthrough();
 
 function providerConfigured(kind: MediaKind): boolean {
-  if (kind === "image") return Boolean(ENV.freeAiApiKey);
+  if (kind === "image") return Boolean(ENV.huggingFaceToken);
   return Boolean(ENV.geminiApiKey);
 }
 
@@ -277,8 +277,8 @@ async function createJob(input: {
   const projectId = stableId("project");
   const jobId = stableId("job");
   const fingerprint = createFingerprint();
-  const provider = input.kind === "image" ? "free.ai" : "google-gemini";
-  const model = input.model ?? (input.kind === "image" ? FLUX_MODEL : input.kind === "video" ? GEMINI_OMNI_FLASH_MODEL : LYRIA_MODEL);
+  const provider = input.kind === "image" ? "huggingface" : "google-gemini";
+  const model = input.model ?? (input.kind === "image" ? huggingFaceImageModel() : input.kind === "video" ? GEMINI_OMNI_FLASH_MODEL : LYRIA_MODEL);
   if (input.idempotencyKey) {
     const existing = await getUserJob(input.userId, jobId);
     if (existing) return { jobId: existing.id, projectId: existing.projectId };
@@ -464,7 +464,7 @@ export const appRouter = router({
       manualCodes: hasSessionSigningSecret() && hasPhoneIndexSecret(),
       emailAuth: Boolean(getSupabasePublicConfig()),
       passkeys: hasWebAuthnConfig() && hasSessionSigningSecret() && hasPhoneIndexSecret(),
-      image: Boolean(ENV.freeAiApiKey),
+      image: Boolean(ENV.huggingFaceToken),
       video: providerConfigured("video"),
       music: providerConfigured("music"),
       videoPriceCredits: VIDEO_PRICE_CREDITS,
@@ -601,7 +601,7 @@ export const appRouter = router({
       aspectRatio: z.enum(["1:1", "16:9", "9:16", "4:3", "3:4"]).default("1:1"),
     })).mutation(async ({ ctx, input }) => {
       requireMediaWorker();
-      if (!providerConfigured("image")) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La clé Free.ai n’est pas disponible côté serveur." });
+      if (!providerConfigured("image")) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Le jeton Hugging Face (HF_TOKEN) n’est pas disponible côté serveur." });
       return createJob({
         userId: ctx.user.id,
         kind: "image",
@@ -620,7 +620,7 @@ export const appRouter = router({
         kind: "image",
         prompt,
         aspectRatio: input.aspectRatio,
-        model: input.mode === "enhance" ? "free-ai-image-enhance" : "free-ai-image-edit",
+        model: huggingFaceEditModel(),
         idempotencyKey: input.requestKey,
         photoEdit: { mode: input.mode, prompt: input.prompt, references: input.references, consent: input.consent },
       });

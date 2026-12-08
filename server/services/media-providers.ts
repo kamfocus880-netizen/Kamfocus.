@@ -7,8 +7,11 @@ import { DEFAULT_VIDEO_DURATION_SECONDS, type VideoResolution } from "../../shar
 import { isResolutionFailure, isSafetyOrContentFailure, preferredVideoResolution } from "./video-resolution";
 
 const GOOGLE_API = "https://generativelanguage.googleapis.com/v1beta";
-const FREE_AI_API = "https://api.free.ai/v1";
-export const FLUX_MODEL = "flux2-klein";
+const HF_ROUTER = "https://router.huggingface.co";
+const HF_HUB = "https://huggingface.co";
+/** Hugging Face models (override with HF_IMAGE_MODEL / HF_IMAGE_EDIT_MODEL). */
+export const HF_DEFAULT_IMAGE_MODEL = "black-forest-labs/FLUX.1-schnell";
+export const HF_DEFAULT_EDIT_MODEL = "black-forest-labs/FLUX.1-Kontext-dev";
 export const GEMINI_OMNI_FLASH_MODEL = "gemini-omni-1.2-flash";
 export const LYRIA_MODEL = "lyria-3.5";
 const MAX_PROVIDER_ERROR_BYTES = 1 * 1024 * 1024;
@@ -99,64 +102,209 @@ function assertHttpsUrl(value: string): URL {
   return url;
 }
 
-export async function generateFreeAiImage(
+export function huggingFaceImageModel(): string {
+  return (ENV.huggingFaceImageModel ?? "").trim() || HF_DEFAULT_IMAGE_MODEL;
+}
+
+export function huggingFaceEditModel(): string {
+  return (ENV.huggingFaceEditModel ?? "").trim() || HF_DEFAULT_EDIT_MODEL;
+}
+
+function huggingFaceToken(): string {
+  const token = (ENV.huggingFaceToken ?? "").trim();
+  if (!token) throw new Error("Le jeton Hugging Face (HF_TOKEN) n’est pas disponible côté serveur.");
+  return token;
+}
+
+type HfProvider = "hf-inference" | "fal-ai";
+type HfRoute = { provider: HfProvider; providerId: string };
+const HF_SUPPORTED_PROVIDERS: HfProvider[] = ["hf-inference", "fal-ai"];
+const HF_ROUTE_CACHE = new Map<string, { at: number; route: HfRoute }>();
+const HF_MAX_ATTEMPTS = 6;
+
+const HF_FAL_IMAGE_SIZE = { "1:1": "square_hd", "16:9": "landscape_16_9", "9:16": "portrait_16_9", "4:3": "landscape_4_3", "3:4": "portrait_4_3" } as const;
+const HF_PIXEL_SIZE = { "1:1": [1024, 1024], "16:9": [1344, 768], "9:16": [768, 1344], "4:3": [1152, 864], "3:4": [864, 1152] } as const;
+
+function hfError(status: number, retryAfter: string | null): ProviderError {
+  const wait = retryAfterMs(retryAfter);
+  if (status === 401 || status === 403) return new ProviderError(status, wait, "Hugging Face a refusé le jeton : vérifiez HF_TOKEN (permission « Inference Providers » requise).");
+  if (status === 402) return new ProviderError(status, wait, "Les crédits gratuits Hugging Face de ce mois sont épuisés.");
+  if (status === 404) return new ProviderError(status, wait, "Hugging Face ne propose pas ce modèle d’image pour le moment.");
+  if (status === 429) return new ProviderError(status, wait, "Hugging Face a atteint son quota ou sa limite de débit.");
+  if (status === 503) return new ProviderError(status, wait, "Le modèle Hugging Face est en cours de chargement, réessayez dans un instant.");
+  return new ProviderError(status, wait, `Hugging Face a refusé la requête (HTTP ${status}).`);
+}
+
+async function hfSleep(ms: number) {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Finds which Inference Provider serves the model (hf-inference first, then fal-ai). */
+async function resolveHfRoute(model: string, task: "text-to-image" | "image-to-image"): Promise<HfRoute> {
+  const cacheKey = `${task}:${model}:${(ENV.huggingFaceProvider ?? "").trim()}`;
+  const cached = HF_ROUTE_CACHE.get(cacheKey);
+  if (cached && Date.now() - cached.at < 60 * 60_000) return cached.route;
+  let mapping: Record<string, { status?: string; providerId?: string; task?: string }> | null = null;
+  try {
+    const response = await fetch(`${HF_HUB}/api/models/${model.split("/").map(encodeURIComponent).join("/")}?expand%5B%5D=inferenceProviderMapping`, { signal: AbortSignal.timeout(15_000) });
+    if (response.ok) {
+      const body = await readJson<{ inferenceProviderMapping?: typeof mapping }>(response);
+      mapping = body.inferenceProviderMapping ?? {};
+    }
+  } catch { /* Hub unreachable: fall back to the model id on hf-inference below. */ }
+  if (!mapping) {
+    return { provider: "hf-inference", providerId: model };
+  }
+  const wanted = (ENV.huggingFaceProvider ?? "").trim().toLowerCase();
+  const order = (wanted ? [wanted as HfProvider] : []).concat(HF_SUPPORTED_PROVIDERS.filter((name) => name !== wanted));
+  for (const name of order) {
+    const entry = mapping[name];
+    if (!entry || !HF_SUPPORTED_PROVIDERS.includes(name) || entry.status === "error" || !entry.providerId) continue;
+    if (entry.task && entry.task !== task) continue;
+    const route = { provider: name, providerId: entry.providerId };
+    HF_ROUTE_CACHE.set(cacheKey, { at: Date.now(), route });
+    return route;
+  }
+  throw new Error(`Le modèle Hugging Face « ${model} » n’est servi par aucun fournisseur compatible. Définissez ${task === "text-to-image" ? "HF_IMAGE_MODEL" : "HF_IMAGE_EDIT_MODEL"} avec un autre modèle.`);
+}
+
+function sniffImageType(bytes: Buffer): string | null {
+  if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes.length > 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (bytes.length > 12 && bytes.subarray(0, 4).toString("latin1") === "RIFF" && bytes.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
+  return null;
+}
+
+async function imageFromBytesResponse(response: Response): Promise<{ data: Buffer; contentType: string }> {
+  const bytes = await readResponseBytes(response, MAX_IMAGE_BYTES);
+  const sniffed = sniffImageType(bytes);
+  if (sniffed) return { data: bytes, contentType: sniffed };
+  // Some providers answer JSON with a base64 image.
+  try {
+    const json = JSON.parse(bytes.toString("utf8")) as { data?: Array<{ b64_json?: string }> };
+    const b64 = json.data?.[0]?.b64_json;
+    if (typeof b64 === "string") {
+      const decoded = Buffer.from(b64, "base64");
+      const type = sniffImageType(decoded);
+      if (type) return { data: decoded, contentType: type };
+    }
+  } catch { /* not JSON */ }
+  throw new Error("Hugging Face n’a pas renvoyé d’image exploitable.");
+}
+
+/** hf-inference answers with raw image bytes. A cold model answers 503: wait and retry. */
+async function callHfInference(model: string, payload: Record<string, unknown>, timeoutMs: number, report?: (percent: number, label: string) => Promise<void>) {
+  const token = huggingFaceToken();
+  const deadline = Date.now() + timeoutMs;
+  for (let attempt = 1; ; attempt += 1) {
+    const response = await fetch(`${HF_ROUTER}/hf-inference/models/${model}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "image/png" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(Math.max(5_000, deadline - Date.now())),
+    });
+    if (response.ok) return imageFromBytesResponse(response);
+    const bodyText = (await readResponseBytes(response, MAX_PROVIDER_ERROR_BYTES).catch(() => Buffer.alloc(0))).toString("utf8");
+    if (response.status === 503 && attempt < HF_MAX_ATTEMPTS && Date.now() < deadline) {
+      let estimated = 20;
+      try { estimated = Number((JSON.parse(bodyText) as { estimated_time?: number }).estimated_time) || 20; } catch { /* keep default */ }
+      await report?.(20, "Le modèle d’image se prépare, un instant.");
+      await hfSleep(Math.min(Math.max(estimated, 5), 30) * 1000);
+      continue;
+    }
+    throw hfError(response.status, response.headers.get("retry-after"));
+  }
+}
+
+/** fal-ai through the Hugging Face router: queue API (submit, poll status, fetch result, download image URL). */
+async function callHfFal(providerId: string, payload: Record<string, unknown>, timeoutMs: number) {
+  const token = huggingFaceToken();
+  const deadline = Date.now() + timeoutMs;
+  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  const query = "?_subdomain=queue";
+  const submit = await fetch(`${HF_ROUTER}/fal-ai/${providerId}${query}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(Math.max(5_000, Math.min(120_000, deadline - Date.now()))),
+  });
+  if (!submit.ok) throw hfError(submit.status, submit.headers.get("retry-after"));
+  const queued = await readJson<{ request_id?: string; status?: string; response_url?: string; images?: Array<{ url?: string }> }>(submit);
+  let result: { images?: Array<{ url?: string }> } = queued;
+  if (!queued.images) {
+    if (!queued.request_id || !queued.response_url) throw new Error("Hugging Face n’a pas renvoyé de suivi de génération exploitable.");
+    const resultPath = new URL(queued.response_url).pathname;
+    let status = queued.status;
+    while (status !== "COMPLETED") {
+      if (Date.now() > deadline) throw new Error("La génération Hugging Face a pris trop de temps.");
+      await hfSleep(1_500);
+      const poll = await fetch(`${HF_ROUTER}/fal-ai${resultPath}/status${query}`, { headers, signal: AbortSignal.timeout(30_000) });
+      if (!poll.ok) throw hfError(poll.status, poll.headers.get("retry-after"));
+      status = (await readJson<{ status?: string }>(poll)).status;
+    }
+    const final = await fetch(`${HF_ROUTER}/fal-ai${resultPath}${query}`, { headers, signal: AbortSignal.timeout(60_000) });
+    if (!final.ok) throw hfError(final.status, final.headers.get("retry-after"));
+    result = await readJson<{ images?: Array<{ url?: string }> }>(final);
+  }
+  const url = result.images?.[0]?.url;
+  if (typeof url !== "string") throw new Error("Hugging Face n’a pas renvoyé d’image exploitable.");
+  if (url.startsWith("data:")) {
+    const match = /^data:(image\/[a-z+]+);base64,(.+)$/i.exec(url);
+    if (!match) throw new Error("Hugging Face a renvoyé une image illisible.");
+    const data = Buffer.from(match[2], "base64");
+    return { data, contentType: sniffImageType(data) ?? match[1].toLowerCase() };
+  }
+  const media = await downloadMedia(assertHttpsUrl(url).toString(), MAX_IMAGE_BYTES);
+  return { data: media.data, contentType: sniffImageType(media.data) ?? media.contentType };
+}
+
+export async function generateHuggingFaceImage(
   prompt: string,
   aspectRatio: "1:1" | "16:9" | "9:16" | "4:3" | "3:4" = "1:1",
   reportProgress?: (percent: number, label: string) => Promise<void>,
 ) {
-  if (!ENV.freeAiApiKey) throw new Error("La clé Free.ai n’est pas disponible côté serveur.");
+  huggingFaceToken();
+  const model = huggingFaceImageModel();
   await reportProgress?.(16, "Votre image prend forme.");
-  const response = await fetch(`${FREE_AI_API}/image/generate/`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${ENV.freeAiApiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt, model: FLUX_MODEL, aspect_ratio: aspectRatio }),
-    signal: AbortSignal.timeout(90_000),
-  });
-  if (!response.ok) throw await providerError(response, "Free.ai");
-  const result = await readJson<{ image_url?: string; free_ai_usage?: { tokens_used?: number; tokens_charged?: number; model?: string } }>(response);
-  if (typeof result.image_url !== "string") throw new Error("Free.ai n’a pas renvoyé d’image exploitable.");
-  await reportProgress?.(82, "Votre image est prête, dernière étape.");
-  const imageUrl = assertHttpsUrl(result.image_url);
-  const media = await downloadMedia(imageUrl.toString(), MAX_IMAGE_BYTES);
+  const route = await resolveHfRoute(model, "text-to-image");
+  const timeout = 4 * 60_000;
+  const media = route.provider === "fal-ai"
+    ? await callHfFal(route.providerId, { prompt, image_size: HF_FAL_IMAGE_SIZE[aspectRatio], num_images: 1 }, timeout)
+    : await callHfInference(route.providerId, { inputs: prompt, parameters: { width: HF_PIXEL_SIZE[aspectRatio][0], height: HF_PIXEL_SIZE[aspectRatio][1] } }, timeout, reportProgress);
   await reportProgress?.(92, "Votre image est reçue.");
-  return { ...media, usage: result.free_ai_usage ?? null };
+  return { ...media, usage: { provider: "huggingface", model, via: route.provider } };
 }
 
-export async function editFreeAiImage(
+export async function editHuggingFaceImage(
   mode: PhotoEditMode,
   image: PhotoEditImage,
   prompt: string,
   reportProgress?: (percent: number, label: string) => Promise<void>,
 ) {
-  if (!ENV.freeAiApiKey) throw new Error("La clé Free.ai n’est pas disponible côté serveur.");
+  huggingFaceToken();
   if (!image.data.length || image.data.length > 10 * 1024 * 1024
     || !["image/jpeg", "image/png", "image/webp"].includes(image.contentType)) {
     throw new Error("La photo ne respecte pas les limites du service de retouche.");
   }
+  const model = huggingFaceEditModel();
   await reportProgress?.(18, mode === "enhance" ? "Votre photo est préparée." : "Vos photos sont réunies pour la retouche.");
-  const body = new FormData();
-  const extension = image.contentType === "image/jpeg" ? "jpg" : image.contentType.slice("image/".length);
-  body.append("image", new Blob([new Uint8Array(image.data)], { type: image.contentType }), `kam-focus-reference.${extension}`);
-  const endpoint = mode === "enhance" ? "enhance" : "edit";
-  if (mode === "merge") body.append("prompt", prompt);
-
-  const response = await fetch(`${FREE_AI_API}/image/${endpoint}/`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${ENV.freeAiApiKey}` },
-    body,
-    signal: AbortSignal.timeout(5 * 60_000),
-  });
-  if (!response.ok) throw await providerError(response, "Free.ai image");
-  const result = await readJson<{ image_url?: string; free_ai_usage?: { tokens_used?: number; tokens_charged?: number; model?: string } }>(response);
-  if (typeof result.image_url !== "string") throw new Error("Free.ai n’a pas renvoyé le résultat de la photo.");
-  await reportProgress?.(82, "Votre photo est prête, dernière étape.");
-  const imageUrl = assertHttpsUrl(result.image_url);
-  const media = await downloadMedia(imageUrl.toString(), MAX_IMAGE_BYTES);
+  const route = await resolveHfRoute(model, "image-to-image");
+  const base64 = image.data.toString("base64");
+  const timeout = 5 * 60_000;
+  const media = route.provider === "fal-ai"
+    ? await callHfFal(route.providerId, {
+      prompt,
+      image_url: `data:${image.contentType};base64,${base64}`,
+      // Some fal endpoints (FLUX.2, Qwen edit) expect an array instead.
+      image_urls: [`data:${image.contentType};base64,${base64}`],
+      num_images: 1,
+    }, timeout)
+    : await callHfInference(route.providerId, { inputs: base64, parameters: { prompt } }, timeout, reportProgress);
   if (!["image/jpeg", "image/png", "image/webp"].includes(media.contentType)) {
-    throw new Error("Free.ai a renvoyé un format d’image inattendu.");
+    throw new Error("Hugging Face a renvoyé un format d’image inattendu.");
   }
   await reportProgress?.(92, "Votre photo retouchée est reçue.");
-  return { ...media, usage: result.free_ai_usage ?? null };
+  return { ...media, usage: { provider: "huggingface", model, via: route.provider } };
 }
 
 export type GeminiOmniFlashStart = {
