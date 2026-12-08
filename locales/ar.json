@@ -1028,5 +1028,14 @@
   "Copier l’adresse": "نسخ العنوان",
   "Crédits (1 crédit = 1 FCFA)": "الرصيد (1 رصيد = 1 فرنك)",
   "J’ai payé": "لقد دفعت",
-  "Nombre de crédits invalide.": "عدد الأرصدة غير صالح."
+  "Nombre de crédits invalide.": "عدد الأرصدة غير صالح.",
+  "Continuer avec Google": "المتابعة باستخدام Google",
+  "S’inscrire avec Google": "التسجيل باستخدام Google",
+  "ou avec votre adresse courriel": "أو استخدم عنوان بريدك الإلكتروني",
+  "Redirection vers Google…": "جارٍ التحويل إلى Google…",
+  "Connexion avec Google réussie. Redirection en cours…": "تم تسجيل الدخول عبر Google. جارٍ التحويل…",
+  "La connexion avec Google n’est pas encore activée. Utilisez votre adresse courriel pour le moment.": "تسجيل الدخول عبر Google غير مفعّل بعد. يُرجى استخدام بريدك الإلكتروني حاليًا.",
+  "Impossible de joindre Google pour le moment. Vérifiez votre connexion et réessayez.": "تعذّر الوصول إلى Google الآن. تحقق من اتصالك وحاول مجددًا.",
+  "La connexion avec Google n’a pas abouti. Réessayez ou utilisez votre adresse courriel.": "لم ينجح تسجيل الدخول عبر Google. حاول مجددًا أو استخدم بريدك الإلكتروني.",
+  "La connexion n’a pas abouti ou a été annulée. Revenez à l’accès et réessayez.": "لم يكتمل تسجيل الدخول أو تم إلغاؤه. ارجع إلى صفحة الدخول وحاول مجددًا."
 }

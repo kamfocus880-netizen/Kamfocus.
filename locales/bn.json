@@ -1028,5 +1028,14 @@
   "Copier l’adresse": "ঠিকানা কপি করুন",
   "Crédits (1 crédit = 1 FCFA)": "ক্রেডিট (১ ক্রেডিট = ১ FCFA)",
   "J’ai payé": "আমি পেমেন্ট করেছি",
-  "Nombre de crédits invalide.": "ক্রেডিটের সংখ্যা সঠিক নয়।"
+  "Nombre de crédits invalide.": "ক্রেডিটের সংখ্যা সঠিক নয়।",
+  "Continuer avec Google": "Google দিয়ে চালিয়ে যান",
+  "S’inscrire avec Google": "Google দিয়ে সাইন আপ করুন",
+  "ou avec votre adresse courriel": "অথবা আপনার ইমেইল ঠিকানা ব্যবহার করুন",
+  "Redirection vers Google…": "Google-এ নিয়ে যাওয়া হচ্ছে…",
+  "Connexion avec Google réussie. Redirection en cours…": "Google দিয়ে সাইন ইন সফল হয়েছে। নিয়ে যাওয়া হচ্ছে…",
+  "La connexion avec Google n’est pas encore activée. Utilisez votre adresse courriel pour le moment.": "Google সাইন-ইন এখনও চালু হয়নি। আপাতত আপনার ইমেইল ঠিকানা ব্যবহার করুন।",
+  "Impossible de joindre Google pour le moment. Vérifiez votre connexion et réessayez.": "এখন Google-এর সাথে যোগাযোগ করা যাচ্ছে না। আপনার সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+  "La connexion avec Google n’a pas abouti. Réessayez ou utilisez votre adresse courriel.": "Google সাইন-ইন সফল হয়নি। আবার চেষ্টা করুন বা আপনার ইমেইল ঠিকানা ব্যবহার করুন।",
+  "La connexion n’a pas abouti ou a été annulée. Revenez à l’accès et réessayez.": "সাইন-ইন সম্পন্ন হয়নি বা বাতিল করা হয়েছে। সাইন-ইনে ফিরে গিয়ে আবার চেষ্টা করুন।"
 }

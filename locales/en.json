@@ -1028,5 +1028,14 @@
   "Copier l’adresse": "Copy the address",
   "Crédits (1 crédit = 1 FCFA)": "Credits (1 credit = 1 FCFA)",
   "J’ai payé": "I paid",
-  "Nombre de crédits invalide.": "Invalid number of credits."
+  "Nombre de crédits invalide.": "Invalid number of credits.",
+  "Continuer avec Google": "Continue with Google",
+  "S’inscrire avec Google": "Sign up with Google",
+  "ou avec votre adresse courriel": "or use your email address",
+  "Redirection vers Google…": "Redirecting to Google…",
+  "Connexion avec Google réussie. Redirection en cours…": "Signed in with Google. Redirecting…",
+  "La connexion avec Google n’est pas encore activée. Utilisez votre adresse courriel pour le moment.": "Google sign-in isn’t enabled yet. Please use your email address for now.",
+  "Impossible de joindre Google pour le moment. Vérifiez votre connexion et réessayez.": "Couldn’t reach Google right now. Check your connection and try again.",
+  "La connexion avec Google n’a pas abouti. Réessayez ou utilisez votre adresse courriel.": "Google sign-in didn’t work. Try again or use your email address.",
+  "La connexion n’a pas abouti ou a été annulée. Revenez à l’accès et réessayez.": "Sign-in didn’t complete or was cancelled. Return to sign-in and try again."
 }
