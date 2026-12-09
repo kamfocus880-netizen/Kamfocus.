@@ -30,7 +30,7 @@ export const jobStatus = pgEnum("job_status", ["queued", "processing", "retry_wa
 export const communityKind = pgEnum("community_kind", ["text", "photo", "video", "link"]);
 export const sessionSource = pgEnum("session_source", ["legacy", "supabase-email", "passkey"]);
 export const manualCodePurpose = pgEnum("manual_code_purpose", ["verification", "admin_bootstrap"]);
-export const webauthnCeremony = pgEnum("webauthn_ceremony", ["registration", "authentication"]);
+export const webauthnCeremony = pgEnum("webauthn_ceremony", ["registration", "authentication", "signup"]);
 export const airtelPaymentStatus = pgEnum("airtel_payment_status", [
   "awaiting_quote",
   "quoted",
@@ -344,9 +344,15 @@ export const authWebAuthnChallenges = pgTable(
     ceremony: webauthnCeremony("ceremony").notNull(),
     expiresAt: timestamp("expiresAt", tz).notNull(),
     consumedAt: timestamp("consumedAt", tz),
+    /** Inscription par Passkey uniquement : nom affiché, email facultatif non vérifié, empreinte du client. */
+    signupDisplayName: varchar("signupDisplayName", { length: 80 }),
+    signupEmail: varchar("signupEmail", { length: 320 }),
+    clientHash: varchar("clientHash", { length: 64 }),
     createdAt: createdAt(),
   },
   (table) => [
+    index("auth_webauthn_challenges_client_created_idx").on(table.clientHash, table.createdAt),
+    index("auth_webauthn_challenges_ceremony_created_idx").on(table.ceremony, table.createdAt),
     index("auth_webauthn_challenges_user_ceremony_idx").on(table.userId, table.ceremony),
     index("auth_webauthn_challenges_expiry_idx").on(table.expiresAt, table.consumedAt),
   ],
@@ -551,6 +557,8 @@ export const userProfiles = pgTable("user_profiles", {
   notifyPayments: boolean("notifyPayments").default(true).notNull(),
   notifyGeneration: boolean("notifyGeneration").default(true).notNull(),
   notifyFeed: boolean("notifyFeed").default(true).notNull(),
+  /** Email saisi à l’inscription Passkey, non vérifié : sert seulement à pré-remplir « Ajouter un email ». */
+  pendingEmail: varchar("pendingEmail", { length: 320 }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

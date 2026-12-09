@@ -16,14 +16,21 @@ export function roleForVerifiedEmail(email: string): "user" | "admin" {
   return allowed.includes(normalized) ? "admin" : "user";
 }
 
-export function toAuthUser(user: User, verifiedEmail: string, phoneVerified: boolean) {
+/**
+ * Utilisateur renvoyé au client. `verifiedEmail` vaut null pour un compte créé par Passkey
+ * sans email confirmé : rôle toujours « user », jamais administrateur.
+ */
+export function toAuthUser(user: User, verifiedEmail: string | null, phoneVerified: boolean) {
+  if (verifiedEmail === null) {
+    return { id: user.id, role: "user" as const, isVerified: true as const, email: null, phoneVerified };
+  }
   const email = normalizeVerifiedEmail(verifiedEmail);
   if (!email) throw new Error("L’identité courriel vérifiée est invalide.");
   return {
     id: user.id,
     role: roleForVerifiedEmail(email),
     isVerified: true as const,
-    email,
+    email: email as string | null,
     phoneVerified,
   };
 }

@@ -16,9 +16,26 @@ export type AuthenticatedIdentity = {
   user: User;
   sessionId: string;
   isVerified: true;
-  email: string;
+  /** null pour un compte créé par Passkey qui n’a pas encore lié d’email confirmé. */
+  email: string | null;
   phoneVerified: boolean;
 };
+
+/** Valeur de users.loginMethod pour un compte créé par Passkey (sans email confirmé au départ). */
+export const PASSKEY_LOGIN_METHOD = "passkey";
+
+/**
+ * Un compte peut ouvrir une session s’il a un email confirmé, ou s’il a été créé par Passkey.
+ * Retourne null pour tout autre compte (ancien, supprimé…).
+ */
+export function accountEmailFor(
+  user: Pick<User, "loginMethod">,
+  identity: { verifiedEmail: string | null } | null | undefined,
+): { email: string | null } | null {
+  if (identity?.verifiedEmail) return { email: identity.verifiedEmail.toLowerCase() };
+  if (user.loginMethod === PASSKEY_LOGIN_METHOD) return { email: null };
+  return null;
+}
 
 export type SessionTokenPair = {
   accessToken: string;
@@ -112,13 +129,14 @@ export async function resolveAccessToken(token: string | null): Promise<Authenti
     db.select().from(authEmailIdentities).where(eq(authEmailIdentities.userId, userId)).limit(1),
     db.select().from(authUserSecurity).where(eq(authUserSecurity.userId, userId)).limit(1),
   ]);
-  if (!user || !identity || !identity.verifiedEmail) return null;
+  const account = user ? accountEmailFor(user, identity) : null;
+  if (!user || !account) return null;
   if (now.getTime() - session.lastUsedAt.getTime() > 5 * 60_000) {
     await db.update(authSessions).set({ lastUsedAt: now }).where(eq(authSessions.id, sessionId));
   }
-  const email = identity.verifiedEmail.toLowerCase();
+  const email = account.email;
   return {
-    user: { ...user, email, role: roleForVerifiedEmail(email) },
+    user: { ...user, email, role: email ? roleForVerifiedEmail(email) : "user" },
     sessionId,
     isVerified: true,
     email,
@@ -148,7 +166,8 @@ export async function rotateRefreshToken(refreshToken: string): Promise<{
       tx.select().from(authEmailIdentities).where(eq(authEmailIdentities.userId, oldSession.userId)).limit(1),
       tx.select().from(authUserSecurity).where(eq(authUserSecurity.userId, oldSession.userId)).limit(1),
     ]);
-    if (!user || !identity || !identity.verifiedEmail) throw new InvalidSessionError();
+    const account = user ? accountEmailFor(user, identity) : null;
+    if (!user || !account) throw new InvalidSessionError();
 
     await tx.update(authSessions).set({ revokedAt: now, lastUsedAt: now }).where(eq(authSessions.id, oldSession.id));
     const material = await issueTokenMaterial(user.id, oldSession.source, now);
@@ -163,7 +182,7 @@ export async function rotateRefreshToken(refreshToken: string): Promise<{
     });
     return {
       tokens: { accessToken: material.accessToken, refreshToken: material.refreshToken },
-      user: toAuthUser(user, identity.verifiedEmail, Boolean(security?.isVerified)),
+      user: toAuthUser(user, account.email, Boolean(security?.isVerified)),
     };
   });
 }
