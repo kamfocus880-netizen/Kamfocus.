@@ -1080,5 +1080,6 @@
   "Un paiement est en cours de vérification. Attendez son traitement avant de supprimer votre compte.": "একটি পেমেন্ট যাচাই হচ্ছে। অ্যাকাউন্ট মোছার আগে এটি প্রক্রিয়া হওয়া পর্যন্ত অপেক্ষা করুন।",
   "La suppression n’est pas disponible pour le moment. Réessayez plus tard.": "এই মুহূর্তে মুছে ফেলা সম্ভব নয়। পরে আবার চেষ্টা করুন।",
   "La suppression du compte n’a pas pu aboutir. Réessayez plus tard.": "অ্যাকাউন্ট মোছা যায়নি। পরে আবার চেষ্টা করুন।",
-  "Compte introuvable.": "অ্যাকাউন্ট পাওয়া যায়নি।"
+  "Compte introuvable.": "অ্যাকাউন্ট পাওয়া যায়নি।",
+  "Format": "অনুপাত"
 }

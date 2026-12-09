@@ -1080,5 +1080,6 @@
   "Un paiement est en cours de vérification. Attendez son traitement avant de supprimer votre compte.": "هناك دفعة قيد التحقق. انتظر معالجتها قبل حذف حسابك.",
   "La suppression n’est pas disponible pour le moment. Réessayez plus tard.": "الحذف غير متاح حالياً. حاول لاحقاً.",
   "La suppression du compte n’a pas pu aboutir. Réessayez plus tard.": "تعذر حذف الحساب. حاول لاحقاً.",
-  "Compte introuvable.": "الحساب غير موجود."
+  "Compte introuvable.": "الحساب غير موجود.",
+  "Format": "النسبة"
 }

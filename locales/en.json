@@ -1080,5 +1080,6 @@
   "Un paiement est en cours de vérification. Attendez son traitement avant de supprimer votre compte.": "A payment is being verified. Wait for it to be processed before deleting your account.",
   "La suppression n’est pas disponible pour le moment. Réessayez plus tard.": "Deletion is not available right now. Try again later.",
   "La suppression du compte n’a pas pu aboutir. Réessayez plus tard.": "The account could not be deleted. Try again later.",
-  "Compte introuvable.": "Account not found."
+  "Compte introuvable.": "Account not found.",
+  "Format": "Format"
 }

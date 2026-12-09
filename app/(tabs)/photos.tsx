@@ -1,6 +1,6 @@
 import { useThemeContext } from "@/lib/theme-provider";
-import { useRef, useState } from "react";
-import { ActivityIndicator, Linking, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Image, Linking, View } from "react-native";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import type { ImagePickerAsset } from "expo-image-picker";
 import { router } from "expo-router";
@@ -49,12 +49,24 @@ export default function PhotosScreen() {
     },
   );
   const download = trpc.projects.downloadUrl.useMutation();
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const previewRequestedRef = useRef<string | null>(null);
   const activeJob = Boolean(jobId && job.data && ["queued", "processing", "retry_wait"].includes(job.data.status));
   const pending = preparing || createImage.isPending || editPhoto.isPending;
   const needsConsent = mode !== "create";
   const expectedPhotoCountValid = mode === "enhance"
     ? selectedPhotos.length === 1
     : mode === "merge" && selectedPhotos.length >= 2 && selectedPhotos.length <= PHOTO_EDIT_MAX_REFERENCES;
+
+  const [ratioW, ratioH] = aspectRatio.split(":").map(Number);
+  const previewAspect = ratioW / ratioH;
+  const completedProjectId = projectId && job.data?.status === "completed" && job.data.hasResult ? projectId : null;
+  const fetchPreview = download.mutate;
+  useEffect(() => {
+    if (!completedProjectId || previewRequestedRef.current === completedProjectId) return;
+    previewRequestedRef.current = completedProjectId;
+    fetchPreview({ projectId: completedProjectId }, { onSuccess: (result) => setPreviewUrl(result.url) });
+  }, [completedProjectId, fetchPreview]);
 
   const changeMode = (next: PhotoMode) => {
     if (pending || activeJob) return;
@@ -167,9 +179,22 @@ export default function PhotosScreen() {
         </View>
         {mode === "create" ? <>
           <Field label="Votre idée" value={prompt} onChangeText={setPrompt} placeholder="Décrivez l’image à créer…" multiline maxLength={3_000} editable={!pending && !activeJob} />
-          <Field label="Format (1:1, 16:9, 9:16, 4:3 ou 3:4)" value={aspectRatio} onChangeText={(value) => {
-            if (["1:1", "16:9", "9:16", "4:3", "3:4"].includes(value)) setAspectRatio(value as typeof aspectRatio);
-          }} placeholder="1:1" maxLength={4} editable={!pending && !activeJob} />
+          <Text style={ui.body}>Format</Text>
+          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+            {(["1:1", "16:9", "9:16", "4:3", "3:4"] as const).map((ratio) => {
+              const active = aspectRatio === ratio;
+              return <Pressable
+                key={ratio}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active, disabled: pending || activeJob }}
+                disabled={pending || activeJob}
+                onPress={() => setAspectRatio(ratio)}
+                style={{ borderRadius: 12, borderWidth: 1, borderColor: active ? KAM.violet : KAM.border, backgroundColor: active ? KAM.selection : KAM.surfaceStrong, paddingHorizontal: 12, paddingVertical: 10, opacity: pending || activeJob ? 0.55 : 1 }}
+              >
+                <Text style={{ color: active ? KAM.text : KAM.muted, fontSize: 12, fontWeight: "700" }}>{ratio}</Text>
+              </Pressable>;
+            })}
+          </View>
         </> : <>
           <InlineNotice>{PHOTO_EDIT_NOTICE}</InlineNotice>
           <Text style={ui.body}>{mode === "enhance"
@@ -211,6 +236,12 @@ export default function PhotosScreen() {
         {availability.data?.image === false ? <InlineNotice tone="warning">La création de photos est momentanément indisponible. Réessayez plus tard.</InlineNotice> : null}
         {notice ? <InlineNotice tone={noticeTone}>{notice}</InlineNotice> : null}
         {jobId && job.data ? <GenerationProgress status={job.data.status} progressPercent={job.data.progressPercent} progressLabel={job.data.progressLabel} createdAt={job.data.createdAt} failureMessage={job.data.failureMessage} /> : null}
+        {jobId && job.data?.status === "completed" && previewUrl ? <Image
+          source={{ uri: previewUrl }}
+          accessibilityIgnoresInvertColors
+          resizeMode="contain"
+          style={{ width: "100%", aspectRatio: previewAspect, borderRadius: 14, backgroundColor: KAM.surfaceStrong }}
+        /> : null}
         {jobId && job.data?.status === "completed" ? <PrimaryButton title="Ouvrir l’image" icon="download-outline" secondary onPress={() => void openResult()} disabled={download.isPending} /> : null}
         {job.error ? <InlineNotice tone="warning">Le résultat n’a pas pu être actualisé. Consultez vos projets.</InlineNotice> : null}
       </GlassCard>
