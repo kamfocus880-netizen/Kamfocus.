@@ -1,0 +1,18 @@
+User-agent: *
+Allow: /login
+Allow: /privacy
+Allow: /terms
+Disallow: /api/
+Disallow: /media/
+Disallow: /admin
+Disallow: /settings
+Disallow: /auth/
+Disallow: /credits
+Disallow: /notifications
+Disallow: /photos
+Disallow: /videos
+Disallow: /projects
+Disallow: /profile
+Disallow: /dev/
+
+Sitemap: https://kamfocus.com/sitemap.xml

@@ -37,7 +37,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/web-dist ./web-dist
 COPY --from=build /app/assets/video-characters ./assets/video-characters
-COPY --from=build /app/public/routes.json ./web-dist/routes.json
+COPY --from=build /app/public/routes.json /app/public/robots.txt /app/public/sitemap.xml ./web-dist/
 
 EXPOSE 3000
 USER node

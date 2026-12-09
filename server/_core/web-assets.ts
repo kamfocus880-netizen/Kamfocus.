@@ -26,6 +26,17 @@ export function registerWebAssets(app: Express, webRoot = path.resolve(process.c
     fallthrough: false,
     dotfiles: "deny",
   }));
+  // robots.txt et sitemap.xml (Google Search Console) : servis explicitement avec le bon type,
+  // avant les fichiers statiques et le repli des pages.
+  for (const [route, type] of [["/robots.txt", "text/plain; charset=utf-8"], ["/sitemap.xml", "application/xml; charset=utf-8"]] as const) {
+    app.get(route, (_req, res, next) => {
+      const file = path.join(webRoot, route.slice(1));
+      if (!existsSync(file)) { next(); return; }
+      res.setHeader("Content-Type", type);
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      res.sendFile(file, (error) => { if (error) next(error); });
+    });
+  }
   app.use(express.static(webRoot, {
     index: "index.html",
     extensions: ["html"],
