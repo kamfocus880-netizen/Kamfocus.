@@ -1,0 +1,27 @@
+name: Keep-alive activity (monthly commit)
+
+# GitHub désactive les workflows planifiés d’un dépôt public après 60 jours sans activité.
+# Un commit mensuel de github-actions[bot] sur .github/keepalive compte comme activité du dépôt.
+on:
+  schedule:
+    - cron: "23 4 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update timestamp and commit
+        run: |
+          echo "last_activity=$(date -u +%Y-%m-%d)" > .github/keepalive
+          if git diff --quiet; then echo "No change."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/keepalive
+          git commit -m "Keep-alive : activité mensuelle du dépôt [skip ci]"
+          git push origin HEAD:main

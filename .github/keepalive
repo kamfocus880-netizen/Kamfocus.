@@ -1,0 +1,3 @@
+# Horodatage mis à jour chaque mois par .github/workflows/keepalive-activity.yml
+# pour que GitHub ne désactive pas le workflow planifié keep-alive.yml après 60 jours sans activité.
+last_activity=2026-12-09
