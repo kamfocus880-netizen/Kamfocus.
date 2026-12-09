@@ -1117,5 +1117,13 @@
   "Un email est déjà lié à ce compte.": "An email is already linked to this account.",
   "C’est la seule façon d’accéder à votre compte. Ajoutez d’abord un email dans Profil, ou une autre Passkey.": "This is the only way to access your account. First add an email in Profile, or another passkey.",
   "Retour à l’accueil": "Back to home",
-  "Créez facilement vos photos, vidéos et musiques grâce à l’IA, et retrouvez toutes vos créations en un seul endroit.": "Easily create your photos, videos and music with AI, and find all your creations in one place."
+  "Créez facilement vos photos, vidéos et musiques grâce à l’IA, et retrouvez toutes vos créations en un seul endroit.": "Easily create your photos, videos and music with AI, and find all your creations in one place.",
+  "Continuer avec Facebook": "Continue with Facebook",
+  "S’inscrire avec Facebook": "Sign up with Facebook",
+  "Connexion avec Facebook réussie. Redirection en cours…": "Signed in with Facebook. Redirecting…",
+  "Redirection vers Facebook…": "Redirecting to Facebook…",
+  "La connexion avec Facebook n’est pas encore activée. Utilisez votre adresse courriel pour le moment.": "Facebook sign-in isn’t enabled yet. Please use your email address for now.",
+  "Impossible de joindre Facebook pour le moment. Vérifiez votre connexion et réessayez.": "Can’t reach Facebook right now. Check your connection and try again.",
+  "La connexion avec Facebook n’a pas abouti. Réessayez ou utilisez votre adresse courriel.": "Facebook sign-in didn’t complete. Try again or use your email address.",
+  "Facebook": "Facebook"
 }

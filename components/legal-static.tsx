@@ -19,17 +19,20 @@ export function LegalStaticArticle({
   document,
   otherHref,
   otherTitle,
+  canonicalPath,
 }: {
   document: LegalDocument;
   otherHref: "/privacy" | "/terms";
   otherTitle: string;
+  /** Page courante, pour la canonique ; par défaut déduite du lien « autre page ». */
+  canonicalPath?: "/privacy" | "/terms" | "/data-deletion";
 }) {
   return (
     <div className="kf-legal">
       <Head>
         <title>{`${document.title} — Kam Focus`}</title>
         <meta name="description" content={document.intro} />
-        <link rel="canonical" href={`${SITE_ORIGIN}${otherHref === "/terms" ? "/privacy" : "/terms"}`} />
+        <link rel="canonical" href={`${SITE_ORIGIN}${canonicalPath ?? (otherHref === "/terms" ? "/privacy" : "/terms")}`} />
       </Head>
       <style dangerouslySetInnerHTML={{ __html: LEGAL_PAGE_STYLE }} />
       <main>

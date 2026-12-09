@@ -11,14 +11,17 @@ export function LegalPage({
   documents,
   otherHref,
   otherTitle,
+  canonicalPath,
 }: {
   documents: Record<"fr" | "en" | "ar" | "bn", LegalDocument>;
   otherHref: "/privacy" | "/terms";
   otherTitle: string;
+  /** Page courante, pour la canonique ; par défaut déduite du lien « autre page ». */
+  canonicalPath?: "/privacy" | "/terms" | "/data-deletion";
 }) {
   useThemeContext();
   const router = useRouter();
-  const { locale } = useLocalization();
+  const { locale, t } = useLocalization();
   const document = documents[locale];
 
   return (
@@ -26,7 +29,7 @@ export function LegalPage({
       <Head>
         <title>{`${document.title} — Kam Focus`}</title>
         <meta name="description" content={document.intro} />
-        <link rel="canonical" href={`${SITE_ORIGIN}${otherHref === "/terms" ? "/privacy" : "/terms"}`} />
+        <link rel="canonical" href={`${SITE_ORIGIN}${canonicalPath ?? (otherHref === "/terms" ? "/privacy" : "/terms")}`} />
       </Head>
       <View style={{ alignItems: "center", gap: 10, paddingTop: 12 }}>
         <FocusMark size={56} />
@@ -46,8 +49,8 @@ export function LegalPage({
         </View>
       ))}
       <View style={{ flexDirection: "row", justifyContent: "center", gap: 18, paddingTop: 6 }}>
-        <Link href={otherHref} style={{ color: KAM.cyan, fontSize: 13, fontWeight: "700" }}>{otherTitle}</Link>
-        <Link href="/login" style={{ color: KAM.cyan, fontSize: 13, fontWeight: "700" }}>Accès</Link>
+        <Link href={otherHref} style={{ color: KAM.cyan, fontSize: 13, fontWeight: "700" }}>{t(otherTitle)}</Link>
+        <Link href="/login" style={{ color: KAM.cyan, fontSize: 13, fontWeight: "700" }}>{t("Accès")}</Link>
       </View>
       <PrimaryButton title="Retour" secondary onPress={() => (router.canGoBack() ? router.back() : router.replace("/login" as never))} />
     </Screen>
