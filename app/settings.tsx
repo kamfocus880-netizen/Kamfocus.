@@ -199,7 +199,7 @@ export default function SettingsScreen() {
         <SettingsSection title="Informations du profil" icon="person-circle-outline">
           <GlassCard style={{ backgroundColor: KAM.surfaceStrong }}>
             <SmallLabel>{t("Adresse courriel")}</SmallLabel>
-            <Text selectable translate={false} style={ui.body}>{serverUser.email}</Text>
+            {serverUser.email ? <Text selectable translate={false} style={ui.body}>{serverUser.email}</Text> : <Text style={ui.body}>{t("Compte Passkey, sans email. Ajoutez un email dans Profil pour pouvoir récupérer votre compte.")}</Text>}
             <SmallLabel>{t("Identifiant du compte")}</SmallLabel>
             <Text selectable translate={false} style={ui.number}>{serverUser.id}</Text>
             <View style={ui.spread}>
@@ -236,7 +236,7 @@ export default function SettingsScreen() {
             /> : null}
           </GlassCard>
 
-          <GlassCard style={{ backgroundColor: KAM.surfaceStrong }}>
+          {serverUser.email ? <GlassCard style={{ backgroundColor: KAM.surfaceStrong }}>
             <Text style={ui.cardTitle}>{t("Changer le mot de passe")}</Text>
             <Field
               label={t("Nouveau mot de passe ({0} à {1} caractères)", number(PASSWORD_MIN_LENGTH), number(PASSWORD_MAX_LENGTH))}
@@ -262,7 +262,9 @@ export default function SettingsScreen() {
               onPress={() => void savePassword()}
               disabled={busy || !password || !confirmation}
             />
-          </GlassCard>
+          </GlassCard> : <GlassCard style={{ backgroundColor: KAM.surfaceStrong }}>
+            <Text style={ui.body}>{t("Votre compte utilise une Passkey, sans mot de passe. Après avoir ajouté un email dans Profil, vous pourrez aussi définir un mot de passe.")}</Text>
+          </GlassCard>}
         </SettingsSection>
 
         <SettingsSection title="Déconnexion" icon="log-out-outline">
