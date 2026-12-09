@@ -13,6 +13,7 @@ import {
   writeAuditLog,
 } from "./db";
 import { ENV } from "./_core/env";
+import { clientIp } from "./_core/security";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, generationProcedure, publicProcedure, router, verifiedProcedure, viewerProcedure } from "./_core/trpc";
 import { storageGetSignedUrl } from "./storage";
@@ -155,12 +156,9 @@ function requireMediaWorker(): void {
   }
 }
 
-/** Clé client pour la limite de débit : dernière adresse ajoutée par le proxy (Render), sinon le socket. */
+/** Clé client pour la limite de débit : IP réelle (CF-Connecting-IP derrière Render/Cloudflare). */
 function clientKeyFor(req: { headers?: Record<string, unknown>; socket?: { remoteAddress?: string } } | undefined): string {
-  const forwarded = req?.headers?.["x-forwarded-for"];
-  const raw = Array.isArray(forwarded) ? forwarded.join(",") : typeof forwarded === "string" ? forwarded : "";
-  const last = raw.split(",").map((part) => part.trim()).filter(Boolean).pop();
-  return (last || req?.socket?.remoteAddress || "unknown").slice(0, 64);
+  return clientIp(req).slice(0, 64);
 }
 
 function throwAuthError(error: unknown): never {
