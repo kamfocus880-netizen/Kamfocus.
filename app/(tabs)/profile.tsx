@@ -6,6 +6,7 @@ import { router, useNavigation } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Field, GlassCard, InlineNotice, KAM, Pill, PrimaryButton, Screen, ScreenHeader, SettingsSection, ui } from "@/components/kam-focus-ui";
 import { BuyCreditsSheet } from "@/components/buy-credits-sheet";
+import { AddEmailCard } from "@/components/add-email-card";
 import { LegalLinks } from "@/components/legal-links";
 import { Avatar, DeleteAccountSheet, LinkRow, ToggleRow, WalletHistory, initialsOf } from "@/components/profile-parts";
 import { useAuth } from "@/hooks/use-auth";
@@ -151,7 +152,7 @@ export default function ProfileScreen() {
   };
 
   const openSupport = async () => {
-    const message = t("Bonjour, j’ai besoin d’aide avec Kam Focus. Mon compte : {0}", serverUser?.email ?? "");
+    const message = t("Bonjour, j’ai besoin d’aide avec Kam Focus. Mon compte : {0}", serverUser?.email ?? (serverUser ? `#${serverUser.id}` : ""));
     try { await Linking.openURL(`${ADMIN_WHATSAPP}?text=${encodeURIComponent(message)}`); } catch { setNotice(t("WhatsApp n’a pas pu être ouvert.")); }
   };
 
@@ -239,15 +240,21 @@ export default function ProfileScreen() {
               <PrimaryButton title={uploadAvatar.isPending ? t("Envoi…") : t("Changer la photo")} icon="camera-outline" secondary onPress={() => void changePhoto()} disabled={uploadAvatar.isPending} />
               {profile.data?.avatarUrl ? <PrimaryButton title={t("Retirer")} icon="trash-outline" secondary onPress={() => void deletePhoto()} disabled={removeAvatar.isPending} /> : null}
             </View>
-            <Text translate={false} selectable style={ui.body}>{serverUser.email}</Text>
+            {serverUser.email ? <Text translate={false} selectable style={ui.body}>{serverUser.email}</Text> : null}
             <View style={{ flexDirection: "row", gap: 8 }}>
-              <Pill tone="cyan">{identity.method === "google" ? "Google" : t("E-mail")}</Pill>
+              <Pill tone="cyan">{!serverUser.email || profile.data?.loginMethod === "passkey" ? "Passkey" : identity.method === "google" ? "Google" : t("E-mail")}</Pill>
               <Pill tone={isAdmin ? "success" : "violet"}>{isAdmin ? t("Administrateur") : t("Membre")}</Pill>
             </View>
           </View>
           <Field label={t("Nom affiché")} value={displayName} onChangeText={setDisplayName} placeholder={t("Votre nom")} autoCapitalize="words" maxLength={NAME_MAX} />
           <PrimaryButton title={saveName.isPending ? t("Enregistrement…") : t("Enregistrer")} icon="checkmark-outline" onPress={() => void submitName()} disabled={saveName.isPending || !displayName.trim() || displayName.trim() === savedName} />
         </GlassCard>
+
+        {!serverUser.email ? <AddEmailCard pendingEmail={profile.data?.pendingEmail ?? null} onLinked={() => {
+          void refresh();
+          void profile.refetch();
+          setNotice(t("Email ajouté. Vous pourrez aussi vous connecter avec cette adresse."));
+        }} /> : null}
 
         <GlassCard>
           <View style={ui.spread}>

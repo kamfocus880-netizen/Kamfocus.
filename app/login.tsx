@@ -30,6 +30,7 @@ import { LegalLinks } from "@/components/legal-links";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { googleSignInErrorMessage, signInWithGoogle } from "@/lib/google-auth";
 import { authenticateWithPasskey, isPasskeyAvailable } from "@/lib/passkey-auth";
+import { PasskeySignupSheet } from "@/components/passkey-signup-sheet";
 import { trpc } from "@/lib/trpc";
 
 type AuthMode = "signin" | "signup" | "recovery";
@@ -79,6 +80,7 @@ export default function EmailLoginScreen() {
   const [setupRestoreFailed, setSetupRestoreFailed] = useState(false);
   const [setupRestoreAttempt, setSetupRestoreAttempt] = useState(0);
   const operationInFlight = useRef(false);
+  const [passkeySignupOpen, setPasskeySignupOpen] = useState(false);
 
   useEffect(() => {
     if (!serverAuthLoading && serverAuthenticated) router.replace("/(tabs)" as never);
@@ -407,6 +409,7 @@ export default function EmailLoginScreen() {
             disabled={busy}
           /> : null}
           <TextAction onPress={() => void chooseMode("signup")} disabled={busy}>Créer un compte</TextAction>
+          {isPasskeyAvailable(providers.data?.passkeys === true) ? <TextAction onPress={() => setPasskeySignupOpen(true)} disabled={busy}>Créer un compte avec une Passkey</TextAction> : null}
           <TextAction onPress={() => void chooseMode("recovery")} disabled={busy}>Mot de passe oublié ?</TextAction>
           <InlineNotice tone="muted">Votre compte et vos projets restent liés; aucune session invitée ou locale n’est créée.</InlineNotice>
         </>
@@ -426,6 +429,13 @@ export default function EmailLoginScreen() {
             onPress={() => void requestCode()}
             disabled={busy || remaining > 0 || !email.trim()}
           />
+          {mode === "signup" && isPasskeyAvailable(providers.data?.passkeys === true) ? <PrimaryButton
+            title="Créer un compte avec une Passkey"
+            icon="finger-print-outline"
+            secondary
+            onPress={() => setPasskeySignupOpen(true)}
+            disabled={busy}
+          /> : null}
           <TextAction onPress={() => void chooseMode("signin")} disabled={busy}>Retour à la connexion</TextAction>
           {mode === "signup" && <InlineNotice tone="muted">Un téléphone est facultatif; il n’est pas nécessaire pour créer le compte.</InlineNotice>}
           <InlineNotice tone="muted">Pour protéger les comptes, la réponse ne confirme pas si une adresse est déjà inscrite.</InlineNotice>
@@ -482,6 +492,16 @@ export default function EmailLoginScreen() {
           <TextAction onPress={() => void cancelSetupAndReturn("signin")} disabled={busy}>Retour à la connexion</TextAction>
         </>
       )}
+      <PasskeySignupSheet
+        visible={passkeySignupOpen}
+        onClose={() => setPasskeySignupOpen(false)}
+        onCreated={() => {
+          setPasskeySignupOpen(false);
+          // The shared auth hook observes the server-authenticated session and performs navigation.
+          setNotice(t("Compte créé avec votre Passkey. Redirection en cours…"));
+          setNoticeTone("success");
+        }}
+      />
       <LegalLinks />
     </Screen>
   );
