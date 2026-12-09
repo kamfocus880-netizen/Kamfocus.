@@ -5,6 +5,7 @@ import { createContext, forwardRef, useCallback, useContext, useEffect, useMemo,
 import {
   formatDate,
   formatNumber,
+  isRtlLocale,
   localizeError,
   lookupUiTranslation,
   normalizeNumericInput,
@@ -44,7 +45,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   const [preference, setPreferenceState] = useState<AppLocale | null>(null);
   const [preferenceReady, setPreferenceReady] = useState(false);
   const locale = preference ?? phoneLocale;
-  const restartNeeded = Platform.OS !== "web" && I18nManager.isRTL !== (locale === "ar");
+  const restartNeeded = Platform.OS !== "web" && I18nManager.isRTL !== isRtlLocale(locale);
 
   const setPreference = useCallback(async (nextPreference: AppLocale | "auto") => {
     if (nextPreference === "auto") {
@@ -79,7 +80,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (Platform.OS === "web") return;
-    const isRTL = locale === "ar";
+    const isRTL = isRtlLocale(locale);
     // React Navigation reads native direction at startup. Update its next-start
     // setting, while the root View and text direction take effect immediately.
     I18nManager.forceRTL(isRTL);
@@ -88,14 +89,14 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (typeof document !== "undefined") {
       document.documentElement.lang = locale;
-      document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
+      document.documentElement.dir = isRtlLocale(locale) ? "rtl" : "ltr";
     }
   }, [locale]);
 
   return (
     <LocaleContext.Provider value={{ locale, preference, setPreference }}>
-      <View style={{ flex: 1, direction: locale === "ar" ? "rtl" : "ltr" }}>
-        {preferenceReady && restartNeeded ? <NativeText style={{ padding: 10, color: "#13446B", backgroundColor: "#DCEEFF", writingDirection: locale === "ar" ? "rtl" : "ltr", textAlign: locale === "ar" ? "right" : "left", fontSize: 12 }}>
+      <View style={{ flex: 1, direction: isRtlLocale(locale) ? "rtl" : "ltr" }}>
+        {preferenceReady && restartNeeded ? <NativeText style={{ padding: 10, color: "#13446B", backgroundColor: "#DCEEFF", writingDirection: isRtlLocale(locale) ? "rtl" : "ltr", textAlign: isRtlLocale(locale) ? "right" : "left", fontSize: 12 }}>
           {{ en: "Close the app completely, then reopen it to finish updating the reading direction.", fr: "Fermez complètement l’application puis rouvrez-la pour finaliser le sens de lecture.", ar: "أغلق التطبيق تمامًا ثم افتحه مجددًا لإكمال تحديث اتجاه القراءة.", bn: "লেখার দিক পরিবর্তন সম্পন্ন করতে অ্যাপটি পুরোপুরি বন্ধ করে আবার খুলুন।" }[locale]}
         </NativeText> : null}
         {children}
@@ -112,7 +113,7 @@ export function useLocalization() {
   const { locale, preference, setPreference } = useContext(LocaleContext);
   return useMemo(() => ({
     locale,
-    isRTL: locale === "ar",
+    isRTL: isRtlLocale(locale),
     languagePreference: preference ?? "auto",
     setLanguagePreference: setPreference,
     t: (source: string, ...values: InterpolationValue[]) => translateUiTemplate(source, locale, ...values),
@@ -186,7 +187,7 @@ export const LocalizedText = forwardRef<NativeText, LocalizedTextProps>(function
 ) {
   const locale = useAppLocale();
   const localized = translate ? localizeChildren(children, locale) : children;
-  return <NativeText ref={ref} {...props} style={[locale === "ar" ? rtlText : ltrText, style]}>{localized}</NativeText>;
+  return <NativeText ref={ref} {...props} style={[isRtlLocale(locale) ? rtlText : ltrText, style]}>{localized}</NativeText>;
 });
 
 export const LocalizedTextInput = forwardRef<NativeTextInput, TextInputProps>(function LocalizedTextInput(props, ref) {
@@ -201,7 +202,7 @@ export const LocalizedTextInput = forwardRef<NativeTextInput, TextInputProps>(fu
       placeholder={placeholder ? translateUiText(placeholder, locale) : placeholder}
       accessibilityLabel={accessibilityLabel ? translateUiText(accessibilityLabel, locale) : accessibilityLabel}
       accessibilityHint={accessibilityHint ? translateUiText(accessibilityHint, locale) : accessibilityHint}
-      style={[locale === "ar" && !numeric ? rtlText : ltrText, style]}
+      style={[isRtlLocale(locale) && !numeric ? rtlText : ltrText, style]}
     />
   );
 });
