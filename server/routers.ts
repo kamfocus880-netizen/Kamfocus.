@@ -37,6 +37,7 @@ import {
   createRegistrationChallenge,
   hasWebAuthnConfig,
   listUserPasskeys,
+  deleteUserPasskey,
   WebAuthnError,
 } from "./services/webauthn";
 import {
@@ -475,6 +476,14 @@ export const appRouter = router({
       }
     }),
     passkeys: verifiedProcedure.query(({ ctx }) => listUserPasskeys(ctx.user.id)),
+    deletePasskey: verifiedProcedure.input(z.object({ id: z.string().regex(/^[a-f0-9]{16}$/) })).mutation(async ({ ctx, input }) => {
+      try {
+        await deleteUserPasskey(ctx.user.id, input.id);
+        return { success: true } as const;
+      } catch (error) {
+        throwAuthError(error);
+      }
+    }),
   }),
   providers: router({
   availability: publicProcedure.query(() => ({

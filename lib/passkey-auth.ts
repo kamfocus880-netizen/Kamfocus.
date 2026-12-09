@@ -16,12 +16,13 @@ export function isPasskeySupported(): boolean {
   }
 }
 
-export function isPasskeyAvailable(): boolean {
-  return isPasskeyReady(Platform.OS, isNativePasskeyAssociationVerified(), isPasskeySupported());
+export function isPasskeyAvailable(serverEnabled = true): boolean {
+  return isPasskeyReady(Platform.OS, isNativePasskeyAssociationVerified(), isPasskeySupported(), serverEnabled);
 }
 
 function assertPasskeyReady(): void {
-  if (!isNativePasskeyAssociationVerified()) {
+  // Sur le Web, aucune association de fichiers native n’est requise.
+  if (Platform.OS !== "web" && !isNativePasskeyAssociationVerified()) {
     throw new Error("L’association native des Passkeys n’est pas vérifiée pour cette application.");
   }
   if (!isPasskeySupported()) {

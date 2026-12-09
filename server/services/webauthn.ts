@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import {
   generateAuthenticationOptions,
@@ -287,11 +287,34 @@ export async function listUserPasskeys(userId: number) {
     deviceType: authPasskeys.deviceType,
     backedUp: authPasskeys.backedUp,
   }).from(authPasskeys).where(eq(authPasskeys.userId, userId));
+  // L’identifiant de credential complet n’est jamais renvoyé au client : on expose une
+  // empreinte courte (handle) qui sert aussi à la suppression.
   return rows.map((row) => ({
-    id: row.credentialId.slice(0, 12),
+    id: passkeyHandle(row.credentialId),
     createdAt: row.createdAt,
     lastUsedAt: row.lastUsedAt,
     deviceType: row.deviceType,
     backedUp: row.backedUp,
   }));
+}
+
+export function passkeyHandle(credentialId: string): string {
+  return createHash("sha256").update(`kam-focus-passkey:${credentialId}`).digest("hex").slice(0, 16);
+}
+
+/** Supprime une Passkey de l’utilisateur (identifiée par son handle). */
+export async function deleteUserPasskey(userId: number, handle: string): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("La base de données n’est pas disponible.");
+  const rows = await db.select({ credentialId: authPasskeys.credentialId }).from(authPasskeys).where(eq(authPasskeys.userId, userId));
+  const match = rows.find((row) => passkeyHandle(row.credentialId) === handle);
+  if (!match) throw new WebAuthnError("Cette Passkey est introuvable.", "not_found");
+  await db.delete(authPasskeys).where(and(eq(authPasskeys.userId, userId), eq(authPasskeys.credentialId, match.credentialId)));
+  await writeAuditLog({
+    actorUserId: userId,
+    action: "auth.passkey_deleted",
+    targetType: "passkey",
+    targetId: match.credentialId.slice(0, 24),
+    metadata: "{}",
+  });
 }
