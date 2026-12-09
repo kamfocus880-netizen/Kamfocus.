@@ -30,6 +30,8 @@ import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization
 import { LegalLinks } from "@/components/legal-links";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { googleSignInErrorMessage, signInWithGoogle } from "@/lib/google-auth";
+import { FacebookSignInButton } from "@/components/facebook-sign-in-button";
+import { facebookSignInErrorMessage, isFacebookProviderEnabled, signInWithFacebook } from "@/lib/facebook-auth";
 import { authenticateWithPasskey, isPasskeyAvailable } from "@/lib/passkey-auth";
 import { PasskeySignupSheet } from "@/components/passkey-signup-sheet";
 import { trpc } from "@/lib/trpc";
@@ -82,6 +84,8 @@ export default function EmailLoginScreen() {
   const [setupRestoreAttempt, setSetupRestoreAttempt] = useState(0);
   const operationInFlight = useRef(false);
   const [passkeySignupOpen, setPasskeySignupOpen] = useState(false);
+  // Le bouton Facebook n’apparaît que si le fournisseur Facebook est activé dans Supabase.
+  const [facebookEnabled, setFacebookEnabled] = useState(false);
 
   useEffect(() => {
     if (!serverAuthLoading && serverAuthenticated) router.replace("/(tabs)" as never);
@@ -315,6 +319,36 @@ export default function EmailLoginScreen() {
     setBusy(false);
   };
 
+  useEffect(() => {
+    let active = true;
+    void isFacebookProviderEnabled().then((enabled) => { if (active) setFacebookEnabled(enabled); });
+    return () => { active = false; };
+  }, []);
+
+  const continueWithFacebook = async () => {
+    if (operationInFlight.current) return;
+    operationInFlight.current = true;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const user = await signInWithFacebook();
+      if (user) {
+        setNotice("Connexion avec Facebook réussie. Redirection en cours…");
+        setNoticeTone("success");
+      } else if (Platform.OS === "web") {
+        setNotice("Redirection vers Facebook…");
+        setNoticeTone("muted");
+        // The browser leaves for Facebook: keep the button locked until the page unloads.
+        return;
+      }
+    } catch (error) {
+      setNotice(facebookSignInErrorMessage(error));
+      setNoticeTone("warning");
+    }
+    operationInFlight.current = false;
+    setBusy(false);
+  };
+
   const googleBlock = (
     <>
       <GoogleSignInButton
@@ -322,6 +356,13 @@ export default function EmailLoginScreen() {
         onPress={() => void continueWithGoogle()}
         disabled={busy}
       />
+      {facebookEnabled ? (
+        <FacebookSignInButton
+          title={mode === "signup" ? "S’inscrire avec Facebook" : "Continuer avec Facebook"}
+          onPress={() => void continueWithFacebook()}
+          disabled={busy}
+        />
+      ) : null}
       <Text style={{ color: KAM.muted, fontSize: 12, textAlign: "center" }}>ou avec votre adresse courriel</Text>
     </>
   );
