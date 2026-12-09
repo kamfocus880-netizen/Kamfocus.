@@ -1,5 +1,5 @@
 import { useThemeContext } from "@/lib/theme-provider";
-import { Tabs, useRouter } from "expo-router";
+import { Tabs, useRouter, useSegments } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 import { useEffect } from "react";
@@ -26,9 +26,13 @@ export default function TabLayout() {
   const { serverAuthenticated, serverAuthLoading } = useAuth({ guardAppState: true });
   const bottomPadding = Platform.OS === "web" ? 9 : Math.max(insets.bottom, 8);
 
+  // (tabs) est l’ancre de la pile : il est monté sous /privacy et /terms. On ne redirige vers la
+  // connexion que si un onglet est réellement affiché, sinon les pages publiques basculaient sur /login.
+  const segments = useSegments();
+  const tabsFocused = segments[0] === "(tabs)";
   useEffect(() => {
-    if (!serverAuthLoading && !serverAuthenticated) router.replace("/login" as never);
-  }, [router, serverAuthLoading, serverAuthenticated]);
+    if (tabsFocused && !serverAuthLoading && !serverAuthenticated) router.replace("/login" as never);
+  }, [router, tabsFocused, serverAuthLoading, serverAuthenticated]);
 
   if (serverAuthLoading || !serverAuthenticated) {
     return (

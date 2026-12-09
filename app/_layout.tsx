@@ -1,6 +1,6 @@
 import "@/global.css";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { Stack, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -21,6 +21,13 @@ import { trpc, createTRPCClient } from "@/lib/trpc";
 import { getCachedServerAuthUser, refreshServerAuth, subscribeServerAuth } from "@/lib/server-auth";
 import { SESSION_REFRESH_TOKEN_KEY, SESSION_TOKEN_KEY } from "@/constants/app";
 import { NotificationsBootstrap } from "@/components/notifications-bootstrap";
+import { AppErrorFallback } from "@/components/app-error-boundary";
+import { queryRetryDelay, shouldRetryQuery } from "@/lib/query-retry";
+
+/** Écran de secours en français si un écran plante (au lieu d’une page blanche). */
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  return <AppErrorFallback {...props} />;
+}
 
 const DEFAULT_WEB_INSETS: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 const DEFAULT_WEB_FRAME: Rect = { x: 0, y: 0, width: 0, height: 0 };
@@ -85,8 +92,11 @@ export default function RootLayout() {
         defaultOptions: {
           queries: {
             refetchOnWindowFocus: false,
-            retry: 1,
+            retry: shouldRetryQuery,
+            retryDelay: queryRetryDelay,
           },
+          // Les actions (paiement, génération) ne sont jamais rejouées automatiquement.
+          mutations: { retry: false },
         },
       }),
   );
