@@ -13,7 +13,8 @@ export const publicProcedure = t.procedure;
 const requireUser = t.middleware(async (opts) => {
   const { ctx, next } = opts;
   const user = ctx.user;
-  if (!user || !ctx.isVerified || !ctx.email) {
+  // Session vérifiée : email confirmé OU compte créé par Passkey (ctx.email peut alors être null).
+  if (!user || !ctx.isVerified) {
     throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
   }
   return next({ ctx: { ...ctx, user } });
@@ -23,7 +24,7 @@ export const protectedProcedure = t.procedure.use(requireUser);
 
 const requireViewer = t.middleware(async (opts) => {
   const { ctx, next } = opts;
-  if (!ctx.user || !ctx.isVerified || !ctx.email) {
+  if (!ctx.user || !ctx.isVerified) {
     throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
   }
   return next({ ctx: { ...ctx, user: ctx.user } });
@@ -35,8 +36,8 @@ export const generationProcedure = t.procedure.use(requireViewer);
 export const verifiedProcedure = t.procedure.use(requireUser).use(
   t.middleware(async (opts) => {
     const { ctx, next } = opts;
-    if (!ctx.user || !ctx.isVerified || !ctx.email) {
-      throw new TRPCError({ code: "FORBIDDEN", message: "Une connexion par courriel confirmée est requise." });
+    if (!ctx.user || !ctx.isVerified) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Une connexion confirmée est requise." });
     }
     return next({ ctx: { ...ctx, user: ctx.user } });
   }),

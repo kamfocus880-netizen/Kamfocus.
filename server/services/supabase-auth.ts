@@ -1,5 +1,5 @@
-import { and, eq, inArray } from "drizzle-orm";
-import { authEmailIdentities, authUserSecurity, users } from "../../drizzle/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { authEmailIdentities, authUserSecurity, userProfiles, users } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { ENV } from "../_core/env";
 import { isAllowlistedAdminHash, phoneDigest } from "./auth-security";
@@ -24,8 +24,10 @@ export type SupabaseUserProof = {
 };
 
 export class SupabaseAuthError extends Error {
-  constructor(readonly kind: "invalid_token" | "unavailable" | "configuration" | "identity_conflict", detail?: string) {
+  constructor(readonly kind: "invalid_token" | "unavailable" | "configuration" | "identity_conflict" | "email_taken" | "already_linked", detail?: string) {
     const message = kind === "invalid_token" ? "La preuve de connexion par courriel est invalide ou non confirmée."
+      : kind === "email_taken" ? "Cet email est déjà utilisé par un autre compte Kam Focus. Choisissez une autre adresse."
+      : kind === "already_linked" ? "Un email est déjà lié à ce compte."
       : kind === "configuration" ? (detail || "La connexion par courriel n’est pas configurée (EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_KEY).")
         : kind === "identity_conflict" ? "Cette identité ne peut pas être liée au compte existant. Contactez l’administration."
           : "La vérification de connexion est temporairement indisponible. Réessayez plus tard.";
@@ -239,4 +241,46 @@ export async function exchangeSupabaseAccessToken(accessToken: string): Promise<
     ...tokens,
     user: toAuthUser(user, identity.verifiedEmail, Boolean(security?.isVerified)),
   };
+}
+
+/**
+ * Lie un email confirmé (preuve Supabase obtenue par code) à un compte créé par Passkey.
+ * Jamais de fusion : un email déjà lié à un autre compte, ou réservé à l’administration, est refusé.
+ */
+export async function linkVerifiedEmailToAccount(userId: number, accessToken: string): Promise<ReturnType<typeof toAuthUser>> {
+  const proof = await verifySupabaseAccessToken(accessToken);
+  if (roleForVerifiedEmail(proof.email) === "admin") throw new SupabaseAuthError("email_taken");
+  const db = await getDb();
+  if (!db) throw new SupabaseAuthError("unavailable", "DATABASE_URL est absent ou la connexion Postgres a échoué.");
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).limit(1).for("update");
+    if (!user) throw new SupabaseAuthError("invalid_token");
+    const [own] = await tx.select({ subject: authEmailIdentities.subject }).from(authEmailIdentities)
+      .where(eq(authEmailIdentities.userId, userId)).limit(1);
+    if (own) throw new SupabaseAuthError("already_linked");
+    const [bySubject] = await tx.select({ userId: authEmailIdentities.userId }).from(authEmailIdentities)
+      .where(eq(authEmailIdentities.subject, proof.subject)).limit(1);
+    const [byEmail] = await tx.select({ userId: authEmailIdentities.userId }).from(authEmailIdentities)
+      .where(eq(authEmailIdentities.verifiedEmail, proof.email)).limit(1);
+    const [legacy] = await tx.select({ id: users.id }).from(users)
+      .where(sql`lower(${users.email}) = ${proof.email} and ${users.id} <> ${userId}`).limit(1);
+    if (bySubject || byEmail || legacy) throw new SupabaseAuthError("email_taken");
+    await tx.insert(authEmailIdentities).values({
+      subject: proof.subject,
+      userId,
+      verifiedEmail: proof.email,
+      verifiedAt: proof.emailConfirmedAt,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await tx.update(users).set({ email: proof.email, updatedAt: now }).where(eq(users.id, userId));
+    await tx.update(userProfiles).set({ pendingEmail: null, updatedAt: now }).where(eq(userProfiles.userId, userId));
+  });
+  const [[user], [security]] = await Promise.all([
+    db.select().from(users).where(eq(users.id, userId)).limit(1),
+    db.select().from(authUserSecurity).where(eq(authUserSecurity.userId, userId)).limit(1),
+  ]);
+  if (!user) throw new SupabaseAuthError("unavailable");
+  return toAuthUser(user, proof.email, Boolean(security?.isVerified));
 }

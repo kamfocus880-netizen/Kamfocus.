@@ -83,6 +83,8 @@ export async function getProfile(userId: number) {
       feed: profile?.notifyFeed ?? true,
     } satisfies NotificationPrefs,
     creations,
+    /** Email saisi à l’inscription Passkey, non vérifié (null sinon). */
+    pendingEmail: profile?.pendingEmail ?? null,
   };
 }
 
