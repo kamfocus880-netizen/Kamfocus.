@@ -142,7 +142,7 @@ const authenticationResponseSchema = z.object({
 }).passthrough();
 
 function providerConfigured(kind: MediaKind): boolean {
-  if (kind === "image") return Boolean(ENV.huggingFaceToken);
+  if (kind === "image") return Boolean(ENV.huggingFaceToken || ENV.geminiApiKey);
   return Boolean(ENV.geminiApiKey);
 }
 
@@ -483,7 +483,7 @@ export const appRouter = router({
       manualCodes: hasSessionSigningSecret() && hasPhoneIndexSecret(),
       emailAuth: Boolean(getSupabasePublicConfig()),
       passkeys: hasWebAuthnConfig() && hasSessionSigningSecret() && hasPhoneIndexSecret(),
-      image: Boolean(ENV.huggingFaceToken),
+      image: providerConfigured("image"),
       video: providerConfigured("video"),
       music: providerConfigured("music"),
       videoPriceCredits: VIDEO_PRICE_CREDITS,
@@ -687,7 +687,7 @@ export const appRouter = router({
       aspectRatio: z.enum(["1:1", "16:9", "9:16", "4:3", "3:4"]).default("1:1"),
     })).mutation(async ({ ctx, input }) => {
       requireMediaWorker();
-      if (!providerConfigured("image")) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Le jeton Hugging Face (HF_TOKEN) n’est pas disponible côté serveur." });
+      if (!providerConfigured("image")) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La création d’images n’est pas disponible pour le moment." });
       return createJob({
         userId: ctx.user.id,
         kind: "image",

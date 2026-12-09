@@ -23,8 +23,8 @@ import {
   GEMINI_OMNI_FLASH_MODEL,
   ProviderError,
   consumeMediaResponse,
-  generateHuggingFaceImage,
-  editHuggingFaceImage,
+  generateImageWithFallback,
+  editImageWithFallback,
   generateLyriaMusic,
   pollGeminiOmniFlashVideo,
   startGeminiOmniFlashVideo,
@@ -267,7 +267,7 @@ export async function processClaimedJob(job: typeof generationJobs.$inferSelect)
             maxPercent: 76,
             estimatedDurationMs: 240_000,
             label: request.photoEdit.mode === "enhance" ? "Votre photo est améliorée." : "Vos photos sont fusionnées.",
-          }, (report) => editHuggingFaceImage(
+          }, (report) => editImageWithFallback(
             request.photoEdit!.mode,
             image,
             photoEditPrompt(request.photoEdit!.mode, request.photoEdit!.prompt, references.length),
@@ -284,7 +284,7 @@ export async function processClaimedJob(job: typeof generationJobs.$inferSelect)
         maxPercent: 76,
         estimatedDurationMs: 180_000,
         label: "Votre image prend forme.",
-      }, (report) => generateHuggingFaceImage(request.prompt, request.aspectRatio ?? "1:1", report));
+      }, (report) => generateImageWithFallback(request.prompt, request.aspectRatio ?? "1:1", report));
       await saveCompletedMedia(job.id, project.id, project.fingerprint, project.userId, result.data, result.contentType, result.usage);
       return;
     }

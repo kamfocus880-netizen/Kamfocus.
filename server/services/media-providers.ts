@@ -307,6 +307,125 @@ export async function editHuggingFaceImage(
   return { ...media, usage: { provider: "huggingface", model, via: route.provider } };
 }
 
+/** Gemini image models used only when Hugging Face fails (paid per image: about 0.034 USD at 1K). */
+export const GEMINI_IMAGE_MODELS = ["gemini-3.1-flash-lite-image", "gemini-2.5-flash-image"] as const;
+const GEMINI_IMAGE_DEFAULT_DAILY_CAP = 100;
+const geminiImageFallbackUsage = { day: "", count: 0 };
+
+function geminiImageDailyCap(): number {
+  const raw = Number(process.env.GEMINI_IMAGE_FALLBACK_DAILY_CAP);
+  return Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : GEMINI_IMAGE_DEFAULT_DAILY_CAP;
+}
+
+/** Reserves one fallback image for today; false when the key is missing or the daily cap is reached. */
+function takeGeminiImageFallbackSlot(): boolean {
+  if (!ENV.geminiApiKey) return false;
+  const day = new Date().toISOString().slice(0, 10);
+  if (geminiImageFallbackUsage.day !== day) { geminiImageFallbackUsage.day = day; geminiImageFallbackUsage.count = 0; }
+  if (geminiImageFallbackUsage.count >= geminiImageDailyCap()) return false;
+  geminiImageFallbackUsage.count += 1;
+  return true;
+}
+
+type GeminiImageResponse = {
+  candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ inlineData?: { mimeType?: string; data?: string } }> } }>;
+  promptFeedback?: { blockReason?: string };
+};
+
+async function callGeminiImage(model: string, parts: Array<Record<string, unknown>>, aspectRatio: string | null, timeoutMs: number) {
+  if (!ENV.geminiApiKey) throw new Error("La clé Google Gemini n’est pas disponible côté serveur.");
+  const response = await fetch(`${GOOGLE_API}/models/${model}:generateContent`, {
+    method: "POST",
+    headers: { "x-goog-api-key": ENV.geminiApiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ parts }],
+      generationConfig: { responseModalities: ["IMAGE"], ...(aspectRatio ? { imageConfig: { aspectRatio } } : {}) },
+    }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok) throw await providerError(response, "Google Gemini");
+  const body = await readJson<GeminiImageResponse>(response, MAX_IMAGE_BYTES * 2);
+  const candidate = body.candidates?.[0];
+  const inline = candidate?.content?.parts?.find((part) => part.inlineData?.data)?.inlineData;
+  if (!inline?.data) {
+    if (body.promptFeedback?.blockReason || /SAFETY|PROHIBITED|BLOCK/i.test(candidate?.finishReason ?? "")) {
+      throw new Error("La demande a été refusée par les règles de sécurité du service.");
+    }
+    throw new Error("Google Gemini n’a pas renvoyé d’image exploitable.");
+  }
+  const data = Buffer.from(inline.data, "base64");
+  const contentType = sniffImageType(data);
+  if (!contentType) throw new Error("Google Gemini a renvoyé une image illisible.");
+  return { data, contentType };
+}
+
+async function geminiImageWithModels(parts: Array<Record<string, unknown>>, aspectRatio: string | null, report?: (percent: number, label: string) => Promise<void>) {
+  let lastError: unknown = new Error("Aucun modèle d’image Gemini disponible.");
+  for (const model of GEMINI_IMAGE_MODELS) {
+    try {
+      await report?.(40, "Votre image prend forme.");
+      const media = await callGeminiImage(model, parts, aspectRatio, 120_000);
+      return { ...media, usage: { provider: "google-gemini", model, via: "gemini-image-fallback" } };
+    } catch (error) {
+      lastError = error;
+      // Never try the next model for a content refusal: the answer would be the same.
+      if (error instanceof Error && /sécurité/i.test(error.message)) break;
+    }
+  }
+  throw lastError;
+}
+
+function logImageFallback(kind: string, error: unknown) {
+  const status = error instanceof ProviderError ? `HTTP ${error.status}` : "erreur";
+  console.warn(`[Photos] ${kind} Hugging Face indisponible (${status}) : bascule sur Gemini.`);
+}
+
+/** Text-to-image: Hugging Face first (free), then Gemini image models when Hugging Face fails. */
+export async function generateImageWithFallback(
+  prompt: string,
+  aspectRatio: "1:1" | "16:9" | "9:16" | "4:3" | "3:4" = "1:1",
+  reportProgress?: (percent: number, label: string) => Promise<void>,
+) {
+  let hfFailure: unknown;
+  if (ENV.huggingFaceToken) {
+    try { return await generateHuggingFaceImage(prompt, aspectRatio, reportProgress); } catch (error) { hfFailure = error; }
+  } else {
+    hfFailure = new Error("Le jeton Hugging Face (HF_TOKEN) n’est pas disponible côté serveur.");
+  }
+  if (!takeGeminiImageFallbackSlot()) throw hfFailure;
+  logImageFallback("Création", hfFailure);
+  try {
+    return await geminiImageWithModels([{ text: prompt }], aspectRatio, reportProgress);
+  } catch (geminiFailure) {
+    if (geminiFailure instanceof Error && /sécurité/i.test(geminiFailure.message)) throw geminiFailure;
+    throw hfFailure;
+  }
+}
+
+/** Photo enhance/merge: Hugging Face first, then Gemini image editing when Hugging Face fails. */
+export async function editImageWithFallback(
+  mode: PhotoEditMode,
+  image: PhotoEditImage,
+  prompt: string,
+  reportProgress?: (percent: number, label: string) => Promise<void>,
+) {
+  let hfFailure: unknown;
+  if (ENV.huggingFaceToken) {
+    try { return await editHuggingFaceImage(mode, image, prompt, reportProgress); } catch (error) { hfFailure = error; }
+  } else {
+    hfFailure = new Error("Le jeton Hugging Face (HF_TOKEN) n’est pas disponible côté serveur.");
+  }
+  if (!["image/jpeg", "image/png", "image/webp"].includes(image.contentType) || !image.data.length || image.data.length > 10 * 1024 * 1024) throw hfFailure;
+  if (!takeGeminiImageFallbackSlot()) throw hfFailure;
+  logImageFallback("Retouche", hfFailure);
+  try {
+    return await geminiImageWithModels([{ text: prompt }, { inlineData: { mimeType: image.contentType, data: image.data.toString("base64") } }], null, reportProgress);
+  } catch (geminiFailure) {
+    if (geminiFailure instanceof Error && /sécurité/i.test(geminiFailure.message)) throw geminiFailure;
+    throw hfFailure;
+  }
+}
+
 export type GeminiOmniFlashStart = {
   /** Interaction ID (`v1_…`) to poll with {@link pollGeminiOmniFlashVideo}. */
   interactionId: string;

@@ -19,7 +19,7 @@ export function classifyJobFailure(message: string | null | undefined): JobFailu
   if (!message) return null;
   const text = message.toUpperCase();
   if (/CONSERVATION DES M[ÉE]DIAS|N.A PAS PU [ÊE]TRE ENREGISTR|ENVOI DU FICHIER|ADRESSE D.ENVOI|M[ÉE]DIA N.EST PAS DISPONIBLE/.test(text)) return "storage";
-  if (/QUOTA|LIMITE DE D[ÉE]BIT|RESOURCE_EXHAUSTED|\b429\b/.test(text)) return "quota";
+  if (/QUOTA|LIMITE DE D[ÉE]BIT|CR[ÉE]DITS GRATUITS|RESOURCE_EXHAUSTED|\b429\b/.test(text)) return "quota";
   if (/PERMISSION_DENIED|UNAUTHENTICATED|HTTP (?:401|403)\b|CL[ÉE] GOOGLE GEMINI N.EST PAS DISPONIBLE|NOT_FOUND|HTTP 404\b/.test(text)) return "access";
   if (/SAFETY|BLOCKED|S[ÉE]CURIT[ÉE]|POLICY|HTTP 451\b/.test(text)) return "content";
   if (/DUR[ÉE]E CHOISIE|VID[ÉE]O VALIDE|INVALID_ARGUMENT|FAILED_PRECONDITION|HTTP 400\b/.test(text)) return "source";
