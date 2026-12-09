@@ -24,6 +24,11 @@ export type AuthenticatedIdentity = {
 /** Valeur de users.loginMethod pour un compte créé par Passkey (sans email confirmé au départ). */
 export const PASSKEY_LOGIN_METHOD = "passkey";
 
+/** Valeur de users.loginMethod pour un compte social (Facebook, Google) sans email confirmé. */
+export const OAUTH_NO_EMAIL_LOGIN_METHOD = "supabase-oauth";
+
+const EMAILLESS_LOGIN_METHODS = new Set([PASSKEY_LOGIN_METHOD, OAUTH_NO_EMAIL_LOGIN_METHOD]);
+
 /**
  * Un compte peut ouvrir une session s’il a un email confirmé, ou s’il a été créé par Passkey.
  * Retourne null pour tout autre compte (ancien, supprimé…).
@@ -33,7 +38,7 @@ export function accountEmailFor(
   identity: { verifiedEmail: string | null } | null | undefined,
 ): { email: string | null } | null {
   if (identity?.verifiedEmail) return { email: identity.verifiedEmail.toLowerCase() };
-  if (user.loginMethod === PASSKEY_LOGIN_METHOD) return { email: null };
+  if (user.loginMethod && EMAILLESS_LOGIN_METHODS.has(user.loginMethod)) return { email: null };
   return null;
 }
 

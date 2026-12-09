@@ -3,7 +3,7 @@ import { authEmailIdentities, authUserSecurity, userProfiles, users } from "../.
 import { getDb } from "../db";
 import { ENV } from "../_core/env";
 import { isAllowlistedAdminHash, phoneDigest } from "./auth-security";
-import { createSessionForUser } from "./session-auth";
+import { createSessionForUser, OAUTH_NO_EMAIL_LOGIN_METHOD } from "./session-auth";
 import { normalizeVerifiedEmail, roleForVerifiedEmail, toAuthUser } from "./email-identity";
 
 const SUPABASE_TIMEOUT_MS = 5_000;
@@ -103,7 +103,7 @@ export function selectUniqueLegacyAdminCandidate(candidateUserIds: number[]): nu
   return unique[0] ?? null;
 }
 
-export async function verifySupabaseAccessToken(accessToken: string): Promise<SupabaseUserProof> {
+async function fetchSupabaseUser(accessToken: string): Promise<unknown> {
   if (typeof accessToken !== "string" || accessToken.length < 20 || accessToken.length > 8_192
     || /[\s\r\n\0]/.test(accessToken)) {
     throw new SupabaseAuthError("invalid_token");
@@ -130,19 +130,74 @@ export async function verifySupabaseAccessToken(accessToken: string): Promise<Su
       await response.body?.cancel().catch(() => undefined);
       throw new SupabaseAuthError("unavailable");
     }
-    let body: unknown;
     try {
-      body = await response.json();
+      return await response.json();
     } catch {
       throw new SupabaseAuthError("invalid_token");
     }
-    return validateSupabaseUserProof(body);
   } catch (error) {
     if (error instanceof SupabaseAuthError) throw error;
     throw new SupabaseAuthError("unavailable");
   } finally {
     clearTimeout(timeout);
   }
+}
+
+export async function verifySupabaseAccessToken(accessToken: string): Promise<SupabaseUserProof> {
+  return validateSupabaseUserProof(await fetchSupabaseUser(accessToken));
+}
+
+/** Fournisseurs sociaux acceptés pour un compte sans email confirmé (identifié par le sujet Supabase uniquement). */
+const SOCIAL_PROVIDERS = new Set(["facebook", "google"]);
+
+export type SocialUserProof = {
+  subject: string;
+  /** Email confirmé uniquement ; null si le fournisseur n’en a pas renvoyé ou s’il n’est pas confirmé. */
+  email: string | null;
+  emailConfirmedAt: Date | null;
+  provider: string | null;
+};
+
+function providerNames(user: Record<string, unknown>): string[] {
+  const names: string[] = [];
+  const meta = user.app_metadata;
+  if (meta && typeof meta === "object") {
+    const appMeta = meta as Record<string, unknown>;
+    if (typeof appMeta.provider === "string") names.push(appMeta.provider);
+    if (Array.isArray(appMeta.providers)) {
+      for (const value of appMeta.providers) if (typeof value === "string") names.push(value);
+    }
+  }
+  if (Array.isArray(user.identities)) {
+    for (const identity of user.identities) {
+      const provider = identity && typeof identity === "object" ? (identity as Record<string, unknown>).provider : null;
+      if (typeof provider === "string") names.push(provider);
+    }
+  }
+  return names.map((name) => name.toLowerCase());
+}
+
+/**
+ * Preuve pour l’échange de session. Un email confirmé suit le chemin habituel.
+ * Sans email confirmé, seul un compte issu d’un fournisseur social (Facebook, Google) est accepté :
+ * il est alors identifié par son sujet Supabase, jamais par un email.
+ */
+export function validateSupabaseSessionProof(value: unknown, now = new Date()): SocialUserProof {
+  if (!value || typeof value !== "object") throw new SupabaseAuthError("invalid_token");
+  const user = value as Record<string, unknown>;
+  if (typeof user.id !== "string" || !UUID_PATTERN.test(user.id) || user.is_anonymous === true) {
+    throw new SupabaseAuthError("invalid_token");
+  }
+  const providers = providerNames(user);
+  const social = providers.find((name) => SOCIAL_PROVIDERS.has(name)) ?? null;
+  const email = typeof user.email === "string" ? normalizeVerifiedEmail(user.email) : null;
+  const confirmedAt = typeof user.email_confirmed_at === "string" ? new Date(user.email_confirmed_at) : new Date(NaN);
+  const confirmed = Boolean(email) && !Number.isNaN(confirmedAt.getTime()) && confirmedAt.getTime() <= now.getTime() + 60_000;
+  if (confirmed && email) {
+    return { subject: user.id.toLowerCase(), email, emailConfirmedAt: confirmedAt, provider: social };
+  }
+  if (!social) throw new SupabaseAuthError("invalid_token");
+  return { subject: user.id.toLowerCase(), email: null, emailConfirmedAt: null, provider: social };
 }
 
 async function findLegacyAdminCandidate(tx: any): Promise<number | null> {
@@ -172,6 +227,10 @@ async function findLegacyAdminCandidate(tx: any): Promise<number | null> {
   return userId;
 }
 
+function supabaseOpenId(subject: string): string {
+  return `supabase_${subject}`;
+}
+
 async function upsertVerifiedIdentity(proof: SupabaseUserProof): Promise<number> {
   const db = await getDb();
   if (!db) throw new SupabaseAuthError("unavailable", "DATABASE_URL est absent ou la connexion Postgres a échoué.");
@@ -191,14 +250,42 @@ async function upsertVerifiedIdentity(proof: SupabaseUserProof): Promise<number>
       return existing.userId;
     }
 
-    const [sameEmail] = await tx.select({ subject: authEmailIdentities.subject }).from(authEmailIdentities)
+    const [sameEmail] = await tx.select({ userId: authEmailIdentities.userId }).from(authEmailIdentities)
       .where(eq(authEmailIdentities.verifiedEmail, proof.email)).limit(1);
-    if (sameEmail) throw new SupabaseAuthError("identity_conflict");
+
+    // Compte créé plus tôt par ce même sujet social sans email (ex. Facebook sans email) : on lui ajoute l’email confirmé.
+    const openId = supabaseOpenId(proof.subject);
+    if (sameEmail) {
+      const [owner] = await tx.select({ openId: users.openId, loginMethod: users.loginMethod }).from(users)
+        .where(eq(users.id, sameEmail.userId)).limit(1);
+      // Seulement si ce compte a été créé par CE sujet social (ex. email ajouté ensuite dans Profil). Jamais par email seul.
+      if (!owner || owner.openId !== openId || owner.loginMethod === "deleted") throw new SupabaseAuthError("identity_conflict");
+      await tx.update(users).set({ lastSignedIn: now }).where(eq(users.id, sameEmail.userId));
+      return sameEmail.userId;
+    }
+    const [sameSubjectAccount] = await tx.select({ id: users.id, loginMethod: users.loginMethod }).from(users)
+      .where(eq(users.openId, openId)).limit(1).for("update");
+    if (sameSubjectAccount) {
+      if (sameSubjectAccount.loginMethod === "deleted") throw new SupabaseAuthError("invalid_token");
+      const [legacy] = await tx.select({ id: users.id }).from(users)
+        .where(sql`lower(${users.email}) = ${proof.email} and ${users.id} <> ${sameSubjectAccount.id}`).limit(1);
+      if (legacy) throw new SupabaseAuthError("identity_conflict");
+      await tx.update(users).set({ email: proof.email, role, loginMethod: "supabase-email", lastSignedIn: now })
+        .where(eq(users.id, sameSubjectAccount.id));
+      await tx.insert(authEmailIdentities).values({
+        subject: proof.subject,
+        userId: sameSubjectAccount.id,
+        verifiedEmail: proof.email,
+        verifiedAt: proof.emailConfirmedAt,
+        createdAt: now,
+        updatedAt: now,
+      });
+      return sameSubjectAccount.id;
+    }
 
     let userId: number | null = null;
     if (role === "admin") userId = await findLegacyAdminCandidate(tx);
     if (userId === null) {
-      const openId = `supabase_${proof.subject}`;
       await tx.insert(users).values({ openId, email: proof.email, loginMethod: "supabase-email", role, lastSignedIn: now });
       const [created] = await tx.select({ id: users.id }).from(users).where(eq(users.openId, openId)).limit(1);
       if (!created) throw new SupabaseAuthError("unavailable");
@@ -219,21 +306,65 @@ async function upsertVerifiedIdentity(proof: SupabaseUserProof): Promise<number>
   });
 }
 
+/**
+ * Compte social (Facebook, Google) sans email confirmé : retrouvé ou créé par son sujet Supabase
+ * (users.openId = supabase_<sujet>). Aucun rapprochement par email n’est fait.
+ */
+async function upsertSocialAccountWithoutEmail(proof: SocialUserProof): Promise<number> {
+  const db = await getDb();
+  if (!db) throw new SupabaseAuthError("unavailable", "DATABASE_URL est absent ou la connexion Postgres a échoué.");
+  return db.transaction(async (tx) => {
+    const now = new Date();
+    const [identity] = await tx.select({ userId: authEmailIdentities.userId }).from(authEmailIdentities)
+      .where(eq(authEmailIdentities.subject, proof.subject)).limit(1).for("update");
+    if (identity) {
+      await tx.update(users).set({ lastSignedIn: now }).where(eq(users.id, identity.userId));
+      return identity.userId;
+    }
+    const openId = supabaseOpenId(proof.subject);
+    const [account] = await tx.select({ id: users.id, loginMethod: users.loginMethod }).from(users)
+      .where(eq(users.openId, openId)).limit(1).for("update");
+    if (account) {
+      if (account.loginMethod === "deleted") throw new SupabaseAuthError("invalid_token");
+      await tx.update(users).set({ lastSignedIn: now }).where(eq(users.id, account.id));
+      return account.id;
+    }
+    await tx.insert(users).values({ openId, email: null, loginMethod: OAUTH_NO_EMAIL_LOGIN_METHOD, role: "user", lastSignedIn: now });
+    const [created] = await tx.select({ id: users.id }).from(users).where(eq(users.openId, openId)).limit(1);
+    if (!created) throw new SupabaseAuthError("unavailable");
+    return created.id;
+  });
+}
+
 export async function exchangeSupabaseAccessToken(accessToken: string): Promise<{
   accessToken: string;
   refreshToken: string;
   user: ReturnType<typeof toAuthUser>;
 }> {
-  const proof = await verifySupabaseAccessToken(accessToken);
-  const userId = await upsertVerifiedIdentity(proof);
+  const proof = validateSupabaseSessionProof(await fetchSupabaseUser(accessToken));
   const db = await getDb();
   if (!db) throw new SupabaseAuthError("unavailable", "DATABASE_URL est absent ou la connexion Postgres a échoué.");
+  if (proof.email === null || proof.emailConfirmedAt === null) {
+    const userId = await upsertSocialAccountWithoutEmail(proof);
+    const [[user], [identity], [security]] = await Promise.all([
+      db.select().from(users).where(eq(users.id, userId)).limit(1),
+      db.select().from(authEmailIdentities).where(eq(authEmailIdentities.userId, userId)).limit(1),
+      db.select().from(authUserSecurity).where(eq(authUserSecurity.userId, userId)).limit(1),
+    ]);
+    if (!user || user.loginMethod === "deleted") throw new SupabaseAuthError("invalid_token");
+    const tokens = await createSessionForUser(userId, "supabase-email");
+    return { ...tokens, user: toAuthUser(user, identity?.verifiedEmail ?? null, Boolean(security?.isVerified)) };
+  }
+  const userId = await upsertVerifiedIdentity({ subject: proof.subject, email: proof.email, emailConfirmedAt: proof.emailConfirmedAt });
   const [[user], [identity], [security]] = await Promise.all([
     db.select().from(users).where(eq(users.id, userId)).limit(1),
     db.select().from(authEmailIdentities).where(eq(authEmailIdentities.userId, userId)).limit(1),
     db.select().from(authUserSecurity).where(eq(authUserSecurity.userId, userId)).limit(1),
   ]);
-  if (!user || !identity || identity.subject !== proof.subject || identity.verifiedEmail !== proof.email) {
+  // Le sujet peut différer si l’email a été ajouté plus tard (code courriel = autre sujet Supabase),
+  // à condition que le compte ait été créé par ce même sujet social (openId supabase_<sujet>).
+  const sameSubject = Boolean(identity) && (identity.subject === proof.subject || user?.openId === supabaseOpenId(proof.subject));
+  if (!user || !identity || !sameSubject || identity.verifiedEmail !== proof.email) {
     throw new SupabaseAuthError("identity_conflict");
   }
   const tokens = await createSessionForUser(userId, "supabase-email");
@@ -263,8 +394,9 @@ export async function linkVerifiedEmailToAccount(userId: number, accessToken: st
       .where(eq(authEmailIdentities.subject, proof.subject)).limit(1);
     const [byEmail] = await tx.select({ userId: authEmailIdentities.userId }).from(authEmailIdentities)
       .where(eq(authEmailIdentities.verifiedEmail, proof.email)).limit(1);
+    // Autre compte portant cet email, ou compte social créé par ce même sujet Supabase (même sans email) : pas de fusion.
     const [legacy] = await tx.select({ id: users.id }).from(users)
-      .where(sql`lower(${users.email}) = ${proof.email} and ${users.id} <> ${userId}`).limit(1);
+      .where(sql`(lower(${users.email}) = ${proof.email} or ${users.openId} = ${supabaseOpenId(proof.subject)}) and ${users.id} <> ${userId}`).limit(1);
     if (bySubject || byEmail || legacy) throw new SupabaseAuthError("email_taken");
     await tx.insert(authEmailIdentities).values({
       subject: proof.subject,

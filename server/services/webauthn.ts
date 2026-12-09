@@ -21,7 +21,7 @@ import {
 } from "../../drizzle/schema";
 import { getDb, writeAuditLog } from "../db";
 import { ENV } from "../_core/env";
-import { accountEmailFor, createSessionForUser, PASSKEY_LOGIN_METHOD } from "./session-auth";
+import { accountEmailFor, createSessionForUser, OAUTH_NO_EMAIL_LOGIN_METHOD, PASSKEY_LOGIN_METHOD } from "./session-auth";
 import { normalizeVerifiedEmail, roleForVerifiedEmail, toAuthUser } from "./email-identity";
 import { normalizeDisplayName } from "./profile";
 
@@ -94,7 +94,7 @@ async function canUsePasskeys(db: NonNullable<Awaited<ReturnType<typeof getDb>>>
     db.select({ userId: authEmailIdentities.userId }).from(authEmailIdentities).where(eq(authEmailIdentities.userId, userId)).limit(1),
     db.select({ loginMethod: users.loginMethod }).from(users).where(eq(users.id, userId)).limit(1),
   ]);
-  return Boolean(identity) || user?.loginMethod === PASSKEY_LOGIN_METHOD;
+  return Boolean(identity) || user?.loginMethod === PASSKEY_LOGIN_METHOD || user?.loginMethod === OAUTH_NO_EMAIL_LOGIN_METHOD;
 }
 
 export async function createRegistrationChallenge(userId: number) {
@@ -320,7 +320,9 @@ export async function deleteUserPasskey(userId: number, handle: string): Promise
   if (rows.length <= 1) {
     const [identity] = await db.select({ userId: authEmailIdentities.userId }).from(authEmailIdentities)
       .where(eq(authEmailIdentities.userId, userId)).limit(1);
-    if (!identity) {
+    // Un compte social sans email (Facebook, Google) garde sa connexion par le fournisseur.
+    const [account] = await db.select({ loginMethod: users.loginMethod }).from(users).where(eq(users.id, userId)).limit(1);
+    if (!identity && account?.loginMethod !== OAUTH_NO_EMAIL_LOGIN_METHOD) {
       throw new WebAuthnError("C’est la seule façon d’accéder à votre compte. Ajoutez d’abord un email dans Profil, ou une autre Passkey.", "invalid");
     }
   }

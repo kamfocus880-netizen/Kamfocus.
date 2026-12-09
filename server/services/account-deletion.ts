@@ -74,7 +74,7 @@ export async function deleteAccount(input: { userId: number; email: string | nul
   if (!db) throw new AccountDeletionError("unavailable");
   const { userId } = input;
 
-  const [user] = await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).limit(1);
+  const [user] = await db.select({ id: users.id, openId: users.openId }).from(users).where(eq(users.id, userId)).limit(1);
   if (!user) throw new AccountDeletionError("not_found");
 
   const active = await db.select({ id: generationJobs.id }).from(generationJobs)
@@ -90,6 +90,8 @@ export async function deleteAccount(input: { userId: number; email: string | nul
 
   // Collect everything that points to storage and to the sign-in identity before the rows disappear.
   const [identity] = await db.select({ subject: authEmailIdentities.subject }).from(authEmailIdentities).where(eq(authEmailIdentities.userId, userId)).limit(1);
+  // Compte social sans email (Facebook, Google) : le sujet Supabase est porté par users.openId = supabase_<sujet>.
+  const socialSubject = /^supabase_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(user.openId ?? "")?.[1] ?? null;
   const [profile] = await db.select({ avatarKey: userProfiles.avatarKey }).from(userProfiles).where(eq(userProfiles.userId, userId)).limit(1);
   const projectKeys = await db.select({ key: projects.mediaKey }).from(projects).where(eq(projects.userId, userId));
   const postRows = await db.select({ id: communityPosts.id, key: communityPosts.mediaKey }).from(communityPosts).where(eq(communityPosts.authorUserId, userId));
@@ -153,9 +155,11 @@ export async function deleteAccount(input: { userId: number; email: string | nul
   }
 
   let authUserDeleted = false;
-  if (identity?.subject) {
+  const subjectsToDelete = [...new Set([identity?.subject, socialSubject].filter((value): value is string => Boolean(value)))];
+  if (subjectsToDelete.length) {
     try {
-      const { error } = await supabaseAdminClient().auth.admin.deleteUser(identity.subject);
+      const results = await Promise.all(subjectsToDelete.map((subject) => supabaseAdminClient().auth.admin.deleteUser(subject)));
+      const error = results.find((result) => result.error)?.error;
       authUserDeleted = !error;
       if (error) console.warn("[Account] identité de connexion non supprimée.");
     } catch (error) {
