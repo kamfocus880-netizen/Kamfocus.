@@ -12,7 +12,7 @@ import {
   parseEmailCallbackUrl,
 } from "@/shared/email-auth";
 import { getTRPCProxyClient } from "@/lib/trpc";
-import { acceptServerSession, type ServerAuthUser } from "@/lib/server-auth";
+import { acceptServerSession, refreshServerAuth, type ServerAuthUser } from "@/lib/server-auth";
 import {
   EMAIL_RESEND_DELAY_SECONDS,
   EMAIL_RESEND_STORAGE_KEY,
@@ -390,3 +390,32 @@ export function removeCallbackSecretsFromBrowserUrl(): void {
 }
 
 export { parseEmailCallbackUrl };
+
+/**
+ * Compte créé par Passkey : confirme un email par code puis le lie au compte côté serveur.
+ * Le code est demandé avec requestAccountEmailCode(email, "signup").
+ */
+export async function verifyAndLinkEmail(email: string, code: string): Promise<ServerAuthUser> {
+  const address = email.trim().toLowerCase();
+  const token = code.replace(/\s/g, "");
+  if (!isEmailAddress(address) || !isEmailOtp(token)) throw new AccountAuthError("invalid_code");
+  let accessToken: string;
+  try {
+    const client = await getSupabaseAuthClient();
+    const { data, error } = await client.auth.verifyOtp({ email: address, token, type: "email" });
+    if (error) throw error;
+    const user = data.user as ConfirmedEmailUser | null;
+    const confirmedEmail = user?.email?.trim().toLowerCase();
+    if (!data.session?.access_token || confirmedEmail !== address || !(user?.email_confirmed_at || user?.confirmed_at)) {
+      throw new AccountAuthError("email_unverified");
+    }
+    accessToken = data.session.access_token;
+  } catch (error) {
+    throw classifyAccountAuthError(error);
+  }
+  const api = getTRPCProxyClient();
+  const linked = await api.account.linkEmail.mutate({ accessToken });
+  // Le jeton d’accès Kam Focus porte l’email au prochain renouvellement ; on rafraîchit tout de suite.
+  const refreshed = await refreshServerAuth().catch(() => null);
+  return refreshed ?? (linked as ServerAuthUser);
+}

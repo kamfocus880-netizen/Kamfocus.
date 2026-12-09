@@ -60,3 +60,29 @@ export async function authenticateWithPasskey(): Promise<void> {
   });
   await acceptServerSession(result);
 }
+
+/**
+ * Création de compte par Passkey (sans mot de passe). Le serveur ne crée le compte qu’après
+ * vérification de la Passkey, puis ouvre directement une session. Voir PASSKEY_SIGNUP.md.
+ */
+export async function signUpWithPasskey(input: { displayName: string; email?: string | null }): Promise<void> {
+  assertPasskeyReady();
+  const client = getTRPCProxyClient();
+  const challenge = await client.auth.passkeySignupOptions.mutate({
+    displayName: input.displayName.trim(),
+    email: input.email?.trim() ? input.email.trim() : null,
+  });
+  const credential = await Passkeys.create(challenge.options);
+  if (!credential) throw new Error("La création de la Passkey a été annulée.");
+
+  const response = JSON.parse(JSON.stringify(credential)) as Record<string, unknown>;
+  const responseBody = response.response as Record<string, unknown> | undefined;
+  const publicKey = credential.response.getPublicKey();
+  if (responseBody && publicKey) responseBody.publicKey = publicKey;
+
+  const result = await client.auth.verifyPasskeySignup.mutate({
+    challengeId: challenge.challengeId,
+    response: response as never,
+  });
+  await acceptServerSession(result);
+}

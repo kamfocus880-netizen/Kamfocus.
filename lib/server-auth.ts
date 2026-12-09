@@ -6,7 +6,8 @@ export type ServerAuthUser = {
   id: number;
   role: "user" | "admin";
   isVerified: boolean;
-  email: string;
+  /** null pour un compte créé par Passkey qui n’a pas encore ajouté d’email. */
+  email: string | null;
   phoneVerified: boolean;
 };
 
@@ -51,7 +52,7 @@ function readServerUser(value: unknown): ServerAuthUser | null {
   if (
     typeof user.id !== "number" || !Number.isFinite(user.id) ||
     (user.role !== "user" && user.role !== "admin") || user.isVerified !== true ||
-    typeof user.email !== "string" || typeof user.phoneVerified !== "boolean"
+    (typeof user.email !== "string" && user.email !== null) || typeof user.phoneVerified !== "boolean"
   ) return null;
   return {
     id: user.id,

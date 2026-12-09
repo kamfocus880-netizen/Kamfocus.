@@ -25,7 +25,7 @@ import { MANUAL_CODE_PATTERN } from "../shared/auth";
 import { AuthConfigurationError, hasPhoneIndexSecret, hasSessionSigningSecret } from "./services/auth-security";
 import { InvalidSessionError, revokeSession, rotateRefreshToken } from "./services/session-auth";
 import { issueManualVerificationCode, ManualAuthError, verifyManualCode } from "./services/manual-auth";
-import { exchangeSupabaseAccessToken, getSupabasePublicConfig, SupabaseAuthError } from "./services/supabase-auth";
+import { exchangeSupabaseAccessToken, getSupabasePublicConfig, linkVerifiedEmailToAccount, SupabaseAuthError } from "./services/supabase-auth";
 import { COMMUNITY_KINDS, COMMUNITY_REACTIONS } from "../shared/community";
 import { CREDIT_PACK_CREDITS, CREDIT_PACK_XAF, MUSIC_PRICE_CREDITS, PRICING_VERSION, VIDEO_PRICE_CREDITS, videoCreditsForDuration } from "../shared/pricing";
 import { DEFAULT_VIDEO_DURATION_SECONDS, isLongVideoDuration, videoRequestDurationSchema, type VideoRequestDurationSeconds } from "../shared/video-duration";
@@ -33,8 +33,10 @@ import { addCommunityComment, CommunityRateLimitError, createCommunityUploadTarg
 import {
   completeAuthentication,
   completeRegistration,
+  completeSignup,
   createAuthenticationChallenge,
   createRegistrationChallenge,
+  createSignupChallenge,
   hasWebAuthnConfig,
   listUserPasskeys,
   deleteUserPasskey,
@@ -153,6 +155,14 @@ function requireMediaWorker(): void {
   }
 }
 
+/** Clé client pour la limite de débit : dernière adresse ajoutée par le proxy (Render), sinon le socket. */
+function clientKeyFor(req: { headers?: Record<string, unknown>; socket?: { remoteAddress?: string } } | undefined): string {
+  const forwarded = req?.headers?.["x-forwarded-for"];
+  const raw = Array.isArray(forwarded) ? forwarded.join(",") : typeof forwarded === "string" ? forwarded : "";
+  const last = raw.split(",").map((part) => part.trim()).filter(Boolean).pop();
+  return (last || req?.socket?.remoteAddress || "unknown").slice(0, 64);
+}
+
 function throwAuthError(error: unknown): never {
   if (error instanceof TRPCError) throw error;
   if (error instanceof ManualAuthError) {
@@ -165,14 +175,16 @@ function throwAuthError(error: unknown): never {
   if (error instanceof SupabaseAuthError) {
     const code = error.kind === "invalid_token" ? "UNAUTHORIZED"
       : error.kind === "configuration" ? "PRECONDITION_FAILED"
-        : error.kind === "identity_conflict" ? "CONFLICT"
+        : error.kind === "identity_conflict" || error.kind === "email_taken" || error.kind === "already_linked" ? "CONFLICT"
           : "SERVICE_UNAVAILABLE";
     throw new TRPCError({ code, message: error.message });
   }
   if (error instanceof WebAuthnError) {
     const code = error.kind === "configuration" ? "PRECONDITION_FAILED"
       : error.kind === "not_found" || error.kind === "no_credentials" ? "NOT_FOUND"
-        : "UNAUTHORIZED";
+        : error.kind === "conflict" ? "CONFLICT"
+          : error.kind === "rate_limited" ? "TOO_MANY_REQUESTS"
+            : "UNAUTHORIZED";
     throw new TRPCError({ code, message: error.message, cause: error });
   }
   if (error instanceof AuthConfigurationError) {
@@ -381,7 +393,7 @@ export const appRouter = router({
     hideComment: adminProcedure.input(z.object({ commentId: z.string().uuid(), hidden: z.boolean() })).mutation(({ ctx, input }) => setCommunityCommentHidden(input.commentId, input.hidden, ctx.user.id)),
   }),
   auth: router({
-    me: publicProcedure.query(({ ctx }) => ctx.user && ctx.isVerified && ctx.email ? {
+    me: publicProcedure.query(({ ctx }) => ctx.user && ctx.isVerified ? {
       id: ctx.user.id,
       role: ctx.user.role,
       isVerified: true as const,
@@ -469,6 +481,31 @@ export const appRouter = router({
         const result = await completeAuthentication({
           challengeId: input.challengeId,
           response: input.response as AuthenticationResponseJSON,
+        });
+        return { ...result.tokens, user: result.user };
+      } catch (error) {
+        throwAuthError(error);
+      }
+    }),
+    // Création de compte par Passkey (voir PASSKEY_SIGNUP.md) : publiques, challenge « signup » à usage unique.
+    passkeySignupOptions: publicProcedure.input(z.object({
+      displayName: z.string().max(200),
+      email: z.string().max(320).optional().nullable(),
+    })).mutation(async ({ ctx, input }) => {
+      try {
+        return await createSignupChallenge({ displayName: input.displayName, email: input.email ?? null, clientKey: clientKeyFor(ctx.req) });
+      } catch (error) {
+        throwAuthError(error);
+      }
+    }),
+    verifyPasskeySignup: publicProcedure.input(z.object({
+      challengeId: z.string().uuid(),
+      response: registrationResponseSchema,
+    })).mutation(async ({ input }) => {
+      try {
+        const result = await completeSignup({
+          challengeId: input.challengeId,
+          response: input.response as RegistrationResponseJSON,
         });
         return { ...result.tokens, user: result.user };
       } catch (error) {
@@ -612,7 +649,7 @@ export const appRouter = router({
   profile: router({
     get: verifiedProcedure.query(({ ctx }) => withProfileErrors(async () => {
       const profile = await getProfile(ctx.user.id);
-      return { ...profile, role: ctx.user.role, email: ctx.email, loginMethod: ctx.user.loginMethod };
+      return { ...profile, role: ctx.user.role, email: ctx.email, hasRecoveryEmail: Boolean(ctx.email), loginMethod: ctx.user.loginMethod };
     })),
     updateName: verifiedProcedure.input(z.object({ displayName: z.string().max(200) }))
       .mutation(({ ctx, input }) => withProfileErrors(() => updateDisplayName(ctx.user.id, input.displayName))),
@@ -627,6 +664,14 @@ export const appRouter = router({
     removeAvatar: verifiedProcedure.mutation(({ ctx }) => withProfileErrors(() => removeAvatar(ctx.user.id))),
   }),
   account: router({
+    /** Compte créé par Passkey : lie un email confirmé par code (preuve Supabase). Jamais de fusion de comptes. */
+    linkEmail: verifiedProcedure.input(z.object({ accessToken: z.string().min(20).max(8_192) })).mutation(async ({ ctx, input }) => {
+      try {
+        return await linkVerifiedEmailToAccount(ctx.user.id, input.accessToken);
+      } catch (error) {
+        throwAuthError(error);
+      }
+    }),
     delete: verifiedProcedure.input(z.object({ confirmation: z.literal(DELETE_CONFIRMATION) })).mutation(async ({ ctx }) => {
       try {
         return await deleteAccount({ userId: ctx.user.id, email: ctx.email, role: ctx.user.role });
