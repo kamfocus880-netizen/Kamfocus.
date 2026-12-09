@@ -1,4 +1,5 @@
 import { LEGAL_UPDATED_ON, type LegalDocument } from "@/shared/legal-content";
+import { SITE_ORIGIN } from "@/shared/seo";
 import Head from "expo-router/head";
 
 export const LEGAL_PAGE_STYLE = `
@@ -25,7 +26,11 @@ export function LegalStaticArticle({
 }) {
   return (
     <div className="kf-legal">
-      <Head><title>{`${document.title} — Kam Focus`}</title></Head>
+      <Head>
+        <title>{`${document.title} — Kam Focus`}</title>
+        <meta name="description" content={document.intro} />
+        <link rel="canonical" href={`${SITE_ORIGIN}${otherHref === "/terms" ? "/privacy" : "/terms"}`} />
+      </Head>
       <style dangerouslySetInnerHTML={{ __html: LEGAL_PAGE_STYLE }} />
       <main>
         <p className="brand">Kam Focus</p>

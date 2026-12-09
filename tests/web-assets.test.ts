@@ -68,3 +68,40 @@ describe("Production web files (local fixtures only)", () => {
     expect(registerWebAssets(express(), path.join(directory, "absent"))).toBe(false);
   });
 });
+
+describe("robots.txt and sitemap.xml", () => {
+  it("are served with the right content types and are not swallowed by the page fallback", async () => {
+    const { cpSync } = await import("node:fs");
+    const publicDir = new URL("../public/", import.meta.url).pathname;
+    const dir = mkdtempSync(path.join(tmpdir(), "kamfocus-seo-test-"));
+    writeFileSync(path.join(dir, "index.html"), "<!doctype html><title>Accueil</title>");
+    writeFileSync(path.join(dir, "routes.json"), JSON.stringify({ routes: [{ path: "/" }] }));
+    cpSync(path.join(publicDir, "robots.txt"), path.join(dir, "robots.txt"));
+    cpSync(path.join(publicDir, "sitemap.xml"), path.join(dir, "sitemap.xml"));
+    const app = express();
+    expect(registerWebAssets(app, dir)).toBe(true);
+    const srv = await new Promise<Server>((resolve) => { const l = app.listen(0, "127.0.0.1", () => resolve(l)); });
+    const addr = srv.address();
+    const url = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}`;
+    try {
+      const robots = await fetch(`${url}/robots.txt`);
+      expect(robots.status).toBe(200);
+      expect(robots.headers.get("content-type")).toMatch(/^text\/plain/);
+      const robotsText = await robots.text();
+      expect(robotsText).toContain("Sitemap: https://kamfocus.com/sitemap.xml");
+      expect(robotsText).toContain("Disallow: /api/");
+      const sitemap = await fetch(`${url}/sitemap.xml`);
+      expect(sitemap.status).toBe(200);
+      expect(sitemap.headers.get("content-type")).toMatch(/^application\/xml/);
+      const xml = await sitemap.text();
+      for (const loc of ["https://kamfocus.com/", "https://kamfocus.com/login", "https://kamfocus.com/privacy", "https://kamfocus.com/terms"]) {
+        expect(xml).toContain(`<loc>${loc}</loc>`);
+      }
+      expect(xml).toContain("<lastmod>2026-12-09</lastmod>");
+      expect(xml).not.toContain("/admin");
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

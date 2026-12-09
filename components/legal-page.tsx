@@ -1,4 +1,5 @@
 import { FocusMark, KAM, PrimaryButton, Screen, ui } from "@/components/kam-focus-ui";
+import { SITE_ORIGIN } from "@/shared/seo";
 import { LEGAL_UPDATED_ON, type LegalDocument } from "@/shared/legal-content";
 import { useThemeContext } from "@/lib/theme-provider";
 import { Link, useRouter } from "expo-router";
@@ -22,7 +23,11 @@ export function LegalPage({
 
   return (
     <Screen>
-      <Head><title>{`${document.title} — Kam Focus`}</title></Head>
+      <Head>
+        <title>{`${document.title} — Kam Focus`}</title>
+        <meta name="description" content={document.intro} />
+        <link rel="canonical" href={`${SITE_ORIGIN}${otherHref === "/terms" ? "/privacy" : "/terms"}`} />
+      </Head>
       <View style={{ alignItems: "center", gap: 10, paddingTop: 12 }}>
         <FocusMark size={56} />
         <Text style={{ color: KAM.text, fontSize: 20, fontWeight: "800" }}>Kam Focus</Text>
