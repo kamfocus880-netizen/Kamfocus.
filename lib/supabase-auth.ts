@@ -305,13 +305,30 @@ function readKamSession(value: unknown): KamSessionResult {
   };
 }
 
+const SOCIAL_PROVIDERS = new Set(["facebook", "google"]);
+
+function hasSocialProvider(user: { app_metadata?: Record<string, unknown> | null; identities?: { provider?: string }[] | null }): boolean {
+  const meta = user.app_metadata ?? {};
+  const names = [
+    typeof meta.provider === "string" ? meta.provider : "",
+    ...(Array.isArray(meta.providers) ? meta.providers.filter((value): value is string => typeof value === "string") : []),
+    ...(user.identities ?? []).map((identity) => identity.provider ?? ""),
+  ];
+  return names.some((name) => SOCIAL_PROVIDERS.has(name.toLowerCase()));
+}
+
 async function exchangeProvenSupabaseSession(client: SupabaseRuntimeClient, accessToken: string): Promise<ServerAuthUser> {
   const { data, error } = await client.auth.getUser(accessToken);
   const user = data.user as (typeof data.user & {
     email_confirmed_at?: string | null;
     is_anonymous?: boolean;
   }) | null;
-  if (error || !user || user.is_anonymous === true || !user.email || !(user.email_confirmed_at || user.confirmed_at)) {
+  if (error || !user || user.is_anonymous === true) {
+    throw new Error("email_unverified");
+  }
+  const confirmedEmail = Boolean(user.email) && Boolean(user.email_confirmed_at || user.confirmed_at);
+  // Compte social (Facebook, Google) sans email : le serveur l’accepte et l’identifie par son sujet Supabase.
+  if (!confirmedEmail && !hasSocialProvider(user)) {
     throw new Error("email_unverified");
   }
 

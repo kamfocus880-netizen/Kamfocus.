@@ -242,7 +242,7 @@ export default function ProfileScreen() {
             </View>
             {serverUser.email ? <Text translate={false} selectable style={ui.body}>{serverUser.email}</Text> : null}
             <View style={{ flexDirection: "row", gap: 8 }}>
-              <Pill tone="cyan">{!serverUser.email || profile.data?.loginMethod === "passkey" ? "Passkey" : identity.method === "google" ? "Google" : t("E-mail")}</Pill>
+              <Pill tone="cyan">{profile.data?.loginMethod === "passkey" ? "Passkey" : identity.method === "google" ? "Google" : identity.method === "facebook" || profile.data?.loginMethod === "supabase-oauth" ? "Facebook" : !serverUser.email ? "Passkey" : t("E-mail")}</Pill>
               <Pill tone={isAdmin ? "success" : "violet"}>{isAdmin ? t("Administrateur") : t("Membre")}</Pill>
             </View>
           </View>
