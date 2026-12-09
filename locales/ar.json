@@ -1117,5 +1117,13 @@
   "Un email est déjà lié à ce compte.": "يوجد بريد إلكتروني مرتبط بهذا الحساب بالفعل.",
   "C’est la seule façon d’accéder à votre compte. Ajoutez d’abord un email dans Profil, ou une autre Passkey.": "هذه هي الطريقة الوحيدة للوصول إلى حسابك. أضف أولًا بريدًا إلكترونيًا في الملف الشخصي أو مفتاح مرور آخر.",
   "Retour à l’accueil": "العودة إلى الرئيسية",
-  "Créez facilement vos photos, vidéos et musiques grâce à l’IA, et retrouvez toutes vos créations en un seul endroit.": "أنشئ صورك وفيديوهاتك وموسيقاك بسهولة بفضل الذكاء الاصطناعي، واعثر على جميع إبداعاتك في مكان واحد."
+  "Créez facilement vos photos, vidéos et musiques grâce à l’IA, et retrouvez toutes vos créations en un seul endroit.": "أنشئ صورك وفيديوهاتك وموسيقاك بسهولة بفضل الذكاء الاصطناعي، واعثر على جميع إبداعاتك في مكان واحد.",
+  "Continuer avec Facebook": "المتابعة باستخدام Facebook",
+  "S’inscrire avec Facebook": "التسجيل باستخدام Facebook",
+  "Connexion avec Facebook réussie. Redirection en cours…": "تم تسجيل الدخول عبر Facebook. جارٍ إعادة التوجيه…",
+  "Redirection vers Facebook…": "جارٍ إعادة التوجيه إلى Facebook…",
+  "La connexion avec Facebook n’est pas encore activée. Utilisez votre adresse courriel pour le moment.": "تسجيل الدخول عبر Facebook غير مفعّل بعد. يُرجى استخدام بريدك الإلكتروني حاليًا.",
+  "Impossible de joindre Facebook pour le moment. Vérifiez votre connexion et réessayez.": "يتعذر الوصول إلى Facebook حاليًا. تحقق من اتصالك وحاول مرة أخرى.",
+  "La connexion avec Facebook n’a pas abouti. Réessayez ou utilisez votre adresse courriel.": "لم يكتمل تسجيل الدخول عبر Facebook. حاول مرة أخرى أو استخدم بريدك الإلكتروني.",
+  "Facebook": "Facebook"
 }

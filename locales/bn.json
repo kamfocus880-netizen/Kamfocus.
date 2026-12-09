@@ -1117,5 +1117,13 @@
   "Un email est déjà lié à ce compte.": "এই অ্যাকাউন্টে আগে থেকেই একটি ইমেল যুক্ত আছে।",
   "C’est la seule façon d’accéder à votre compte. Ajoutez d’abord un email dans Profil, ou une autre Passkey.": "এটিই আপনার অ্যাকাউন্টে ঢোকার একমাত্র উপায়। আগে প্রোফাইলে একটি ইমেল বা আরেকটি পাসকি যোগ করুন।",
   "Retour à l’accueil": "হোমে ফিরে যান",
-  "Créez facilement vos photos, vidéos et musiques grâce à l’IA, et retrouvez toutes vos créations en un seul endroit.": "এআই-এর সাহায্যে সহজেই আপনার ছবি, ভিডিও ও সঙ্গীত তৈরি করুন এবং আপনার সব সৃষ্টি এক জায়গায় খুঁজে নিন।"
+  "Créez facilement vos photos, vidéos et musiques grâce à l’IA, et retrouvez toutes vos créations en un seul endroit.": "এআই-এর সাহায্যে সহজেই আপনার ছবি, ভিডিও ও সঙ্গীত তৈরি করুন এবং আপনার সব সৃষ্টি এক জায়গায় খুঁজে নিন।",
+  "Continuer avec Facebook": "Facebook দিয়ে চালিয়ে যান",
+  "S’inscrire avec Facebook": "Facebook দিয়ে সাইন আপ করুন",
+  "Connexion avec Facebook réussie. Redirection en cours…": "Facebook দিয়ে সাইন ইন সফল হয়েছে। পুনঃনির্দেশ করা হচ্ছে…",
+  "Redirection vers Facebook…": "Facebook-এ পুনঃনির্দেশ করা হচ্ছে…",
+  "La connexion avec Facebook n’est pas encore activée. Utilisez votre adresse courriel pour le moment.": "Facebook সাইন-ইন এখনও চালু হয়নি। আপাতত আপনার ইমেইল ঠিকানা ব্যবহার করুন।",
+  "Impossible de joindre Facebook pour le moment. Vérifiez votre connexion et réessayez.": "এই মুহূর্তে Facebook-এ পৌঁছানো যাচ্ছে না। আপনার সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+  "La connexion avec Facebook n’a pas abouti. Réessayez ou utilisez votre adresse courriel.": "Facebook সাইন-ইন সম্পন্ন হয়নি। আবার চেষ্টা করুন বা আপনার ইমেইল ঠিকানা ব্যবহার করুন।",
+  "Facebook": "Facebook"
 }
