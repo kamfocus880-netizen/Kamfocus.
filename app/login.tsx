@@ -370,7 +370,7 @@ export default function EmailLoginScreen() {
     : step === "code"
       ? t("Saisissez le code à {0} chiffres envoyé à {1}.", number(EMAIL_OTP_LENGTH), email)
       : mode === "signin"
-        ? "Retrouvez votre compte et vos données avec votre adresse courriel et votre mot de passe."
+        ? "Créez facilement vos photos, vidéos et musiques grâce à l’IA, et retrouvez toutes vos créations en un seul endroit."
         : mode === "signup"
           ? "Confirmez votre adresse par code, puis choisissez un mot de passe. Aucun numéro de téléphone n’est requis."
           : "Un code courriel vous permettra de définir un nouveau mot de passe pour votre compte existant.";

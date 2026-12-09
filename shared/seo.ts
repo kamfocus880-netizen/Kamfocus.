@@ -8,7 +8,7 @@ export const SEO_PAGES = {
   },
   login: {
     title: "Connexion — Kam Focus",
-    description: "Connectez-vous à Kam Focus ou créez votre compte par email, avec Google ou avec une Passkey, puis créez vos photos, vidéos et musiques par IA.",
+    description: "Créez facilement vos photos, vidéos et musiques grâce à l’IA, et retrouvez toutes vos créations en un seul endroit.",
     path: "/login",
   },
 } as const;

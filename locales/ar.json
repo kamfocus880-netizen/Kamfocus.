@@ -115,7 +115,6 @@
   "Mot de passe oublié": "نسيت كلمة المرور",
   "Après confirmation, votre session sera conservée sur cet appareil.": "بعد التأكيد، سيظل تسجيل دخولك محفوظًا على هذا الجهاز.",
   "Saisissez le code à {0} chiffres envoyé à {1}.": "أدخل الرمز المكوّن من {0} أرقام والمرسَل إلى {1}.",
-  "Retrouvez votre compte et vos données avec votre adresse courriel et votre mot de passe.": "يمكنك الوصول إلى حسابك وبياناتك باستخدام بريدك الإلكتروني وكلمة المرور.",
   "Confirmez votre adresse par code, puis choisissez un mot de passe. Aucun numéro de téléphone n’est requis.": "أكّد بريدك الإلكتروني باستخدام رمز، ثم اختر كلمة مرور. لا حاجة إلى رقم هاتف.",
   "Un code courriel vous permettra de définir un nouveau mot de passe pour votre compte existant.": "يتيح لك رمز يُرسل عبر البريد الإلكتروني تعيين كلمة مرور جديدة لحسابك الحالي.",
   "ACCÈS SÉCURISÉ": "دخول آمن",
@@ -1117,5 +1116,6 @@
   "Cet email est déjà utilisé par un autre compte Kam Focus. Choisissez une autre adresse.": "هذا البريد مستخدم بالفعل في حساب Kam Focus آخر. اختر عنوانًا آخر.",
   "Un email est déjà lié à ce compte.": "يوجد بريد إلكتروني مرتبط بهذا الحساب بالفعل.",
   "C’est la seule façon d’accéder à votre compte. Ajoutez d’abord un email dans Profil, ou une autre Passkey.": "هذه هي الطريقة الوحيدة للوصول إلى حسابك. أضف أولًا بريدًا إلكترونيًا في الملف الشخصي أو مفتاح مرور آخر.",
-  "Retour à l’accueil": "العودة إلى الرئيسية"
+  "Retour à l’accueil": "العودة إلى الرئيسية",
+  "Créez facilement vos photos, vidéos et musiques grâce à l’IA, et retrouvez toutes vos créations en un seul endroit.": "أنشئ صورك وفيديوهاتك وموسيقاك بسهولة بفضل الذكاء الاصطناعي، واعثر على جميع إبداعاتك في مكان واحد."
 }
