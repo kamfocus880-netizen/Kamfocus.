@@ -5,6 +5,7 @@ import { GlassCard, InlineNotice, KAM, PrimaryButton, Screen, ScreenHeader, ui }
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import { useAuth } from "@/hooks/use-auth";
 import { notificationRoute } from "@/lib/push-notifications";
+import { localizeStoredText } from "@/lib/localization/core";
 import { trpc } from "@/lib/trpc";
 
 const ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
@@ -19,7 +20,7 @@ const ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
 };
 
 export default function NotificationsScreen() {
-  const { date } = useLocalization();
+  const { date, locale } = useLocalization();
   const { serverAuthenticated, serverAuthLoading } = useAuth();
   const utils = trpc.useUtils();
   const list = trpc.notifications.list.useQuery({ limit: 50 }, { enabled: serverAuthenticated, refetchInterval: serverAuthenticated ? 30_000 : false });
@@ -57,8 +58,8 @@ export default function NotificationsScreen() {
             <View style={[ui.row, { alignItems: "flex-start" }]}>
               <Ionicons name={ICONS[item.type] ?? "notifications-outline"} size={22} color={item.readAt ? KAM.muted : KAM.violet} />
               <View style={{ flex: 1, gap: 4 }}>
-                <Text translate={false} style={ui.cardTitle}>{item.title}</Text>
-                <Text translate={false} style={ui.body}>{item.body}</Text>
+                <Text translate={false} style={ui.cardTitle}>{localizeStoredText(item.title, locale)}</Text>
+                <Text translate={false} style={ui.body}>{localizeStoredText(item.body, locale)}</Text>
                 <Text translate={false} style={[ui.body, { fontSize: 12 }]}>{date(item.createdAt)}</Text>
               </View>
               {!item.readAt ? <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: KAM.violet, marginTop: 6 }} /> : null}

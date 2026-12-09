@@ -253,14 +253,48 @@ function creditsLabel(credits: number): string {
   return `${credits} crédit${Math.abs(credits) > 1 ? "s" : ""}`;
 }
 
+/**
+ * French texts stored for members. The app translates them when it displays them
+ * (lib/localization/core.ts, localizeStoredText): keep every sentence in the en/ar/bn catalogs.
+ */
+export const MEMBER_NOTIFICATION_TEXT = {
+  paymentStarted: (operator: PaymentOperator, amountLabel: string, credits: number) => ({
+    title: "Paiement lancé",
+    body: `Votre paiement ${OPERATOR_LABEL[operator]} de ${amountLabel} (${creditsLabel(credits)}) est enregistré. Envoyez la preuve pour recevoir vos crédits.`,
+  }),
+  creditReceived: (credits: number, source: PaymentOperator | "bonus") => ({
+    title: `Crédit reçu : ${creditsLabel(credits)}`,
+    body: `${creditsLabel(credits)} ont été ajoutés à votre solde grâce à ${source === "bonus" ? "un bonus de l’Administration" : `votre paiement ${OPERATOR_LABEL[source]}`}.`,
+  }),
+  paymentRejected: (operator: PaymentOperator) => ({
+    title: "Paiement refusé",
+    body: `Votre paiement ${OPERATOR_LABEL[operator]} n’a pas pu être validé. Vérifiez la preuve envoyée ou contactez l’Administration.`,
+  }),
+  generationStarted: (kind: string, creditCost: number) => ({
+    title: "Génération lancée",
+    body: `Votre ${KIND_LABEL[kind] ?? "création"} est en préparation${creditCost > 0 ? ` (${creditsLabel(creditCost)} réservés)` : ""}. Nous vous prévenons dès qu’elle est prête.`,
+  }),
+  generationReady: (kind: string) => ({
+    title: "Votre résultat est prêt",
+    body: `Votre ${KIND_LABEL[kind] ?? "création"} est terminée. Ouvrez vos projets pour la voir.`,
+  }),
+  generationFailed: (kind: string, refundedCredits?: number) => ({
+    title: "La génération a échoué",
+    body: `Votre ${KIND_LABEL[kind] ?? "création"} n’a pas abouti.${refundedCredits && refundedCredits > 0 ? ` ${creditsLabel(refundedCredits)} ont été remboursés.` : ""}`,
+  }),
+  feedPost: (preview: string) => ({
+    title: "Nouvelle publication sur le fil",
+    body: preview || "L’Administration a publié une nouveauté. Ouvrez le fil pour la voir.",
+  }),
+};
+
 /** A user started an Airtel, Moov or USDT payment. */
 export function notifyPaymentStarted(input: { userId: number; operator: PaymentOperator; requestId: string; credits: number; amountLabel: string }): void {
   fireAndForget("paiement lancé", async () => {
     const operator = OPERATOR_LABEL[input.operator];
     await notifyUser(input.userId, {
       type: "payment_started",
-      title: "Paiement lancé",
-      body: `Votre paiement ${operator} de ${input.amountLabel} (${creditsLabel(input.credits)}) est enregistré. Envoyez la preuve pour recevoir vos crédits.`,
+      ...MEMBER_NOTIFICATION_TEXT.paymentStarted(input.operator, input.amountLabel, input.credits),
       data: { route: "/credits", operator: input.operator, requestId: input.requestId },
       dedupeKey: `payment_started:${input.requestId}`,
     });
@@ -277,11 +311,9 @@ export function notifyPaymentStarted(input: { userId: number; operator: PaymentO
 export function notifyCreditReceived(input: { userId: number; credits: number; requestId: string; source: PaymentOperator | "bonus"; automatic?: boolean }): void {
   if (!(input.credits > 0)) return;
   fireAndForget("crédit reçu", async () => {
-    const origin = input.source === "bonus" ? "un bonus de l’Administration" : `votre paiement ${OPERATOR_LABEL[input.source]}`;
     await notifyUser(input.userId, {
       type: "credit_received",
-      title: `Crédit reçu : ${creditsLabel(input.credits)}`,
-      body: `${creditsLabel(input.credits)} ont été ajoutés à votre solde grâce à ${origin}.`,
+      ...MEMBER_NOTIFICATION_TEXT.creditReceived(input.credits, input.source),
       data: { route: "/credits", source: input.source, requestId: input.requestId },
       dedupeKey: `credit:${input.source}:${input.requestId}`,
     });
@@ -321,8 +353,7 @@ export function notifyPaymentReviewed(input: { operator: PaymentOperator; reques
     if (request.status !== "rejected") return;
     await notifyUser(request.userId, {
       type: "payment_rejected",
-      title: "Paiement refusé",
-      body: `Votre paiement ${OPERATOR_LABEL[input.operator]} n’a pas pu être validé. Vérifiez la preuve envoyée ou contactez l’Administration.`,
+      ...MEMBER_NOTIFICATION_TEXT.paymentRejected(input.operator),
       data: { route: "/credits", operator: input.operator, requestId: input.requestId },
       dedupeKey: `payment_rejected:${input.requestId}`,
     });
@@ -346,8 +377,7 @@ export function notifyProofWaitingForAdmin(input: { operator: PaymentOperator; r
 export function notifyGenerationStarted(input: { userId: number; jobId: string; projectId: string; kind: string; creditCost: number }): void {
   fireAndForget("génération lancée", () => notifyUser(input.userId, {
     type: "generation_started",
-    title: "Génération lancée",
-    body: `Votre ${KIND_LABEL[input.kind] ?? "création"} est en préparation${input.creditCost > 0 ? ` (${creditsLabel(input.creditCost)} réservés)` : ""}. Nous vous prévenons dès qu’elle est prête.`,
+    ...MEMBER_NOTIFICATION_TEXT.generationStarted(input.kind, input.creditCost),
     data: { route: "/(tabs)/projects", jobId: input.jobId, projectId: input.projectId, kind: input.kind },
     dedupeKey: `generation_started:${input.jobId}`,
   }));
@@ -357,15 +387,13 @@ export function notifyGenerationFinished(input: { userId: number; jobId: string;
   fireAndForget("génération terminée", () => notifyUser(input.userId, input.success
     ? {
       type: "generation_ready",
-      title: "Votre résultat est prêt",
-      body: `Votre ${KIND_LABEL[input.kind] ?? "création"} est terminée. Ouvrez vos projets pour la voir.`,
+      ...MEMBER_NOTIFICATION_TEXT.generationReady(input.kind),
       data: { route: "/(tabs)/projects", jobId: input.jobId, projectId: input.projectId, kind: input.kind },
       dedupeKey: `generation_done:${input.jobId}`,
     }
     : {
       type: "generation_failed",
-      title: "La génération a échoué",
-      body: `Votre ${KIND_LABEL[input.kind] ?? "création"} n’a pas abouti.${input.refundedCredits && input.refundedCredits > 0 ? ` ${creditsLabel(input.refundedCredits)} ont été remboursés.` : ""}`,
+      ...MEMBER_NOTIFICATION_TEXT.generationFailed(input.kind, input.refundedCredits),
       data: { route: "/(tabs)/projects", jobId: input.jobId, projectId: input.projectId, kind: input.kind },
       dedupeKey: `generation_done:${input.jobId}`,
     }));
@@ -387,8 +415,7 @@ export function notifyFeedPost(input: { postId: string; authorUserId: number; pr
     const preview = clip(input.preview, 140);
     await deliverToUsers(rows.map((row) => row.id), {
       type: "feed_post",
-      title: "Nouvelle publication sur le fil",
-      body: preview || "L’Administration a publié une nouveauté. Ouvrez le fil pour la voir.",
+      ...MEMBER_NOTIFICATION_TEXT.feedPost(preview),
       data: { route: "/(tabs)", postId: input.postId },
       dedupeKey: `feed:${input.postId}`,
     });
