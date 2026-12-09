@@ -22,6 +22,7 @@ export type FeatureReport = {
   cryptoAutoApprove: FeatureState;
   notifications: FeatureState;
   mediaWorker: FeatureState;
+  passkeys: FeatureState;
 };
 
 function off(reason: string): FeatureState {
@@ -144,6 +145,9 @@ export function describeFeatures(): FeatureReport {
     mediaWorker: ENV.mediaWorkerEnabled
       ? on()
       : off("KAM_FOCUS_MEDIA_WORKER_ENABLED=false : le worker de génération ne tourne pas dans ce processus."),
+    passkeys: /^[a-z0-9.-]+$/i.test(ENV.webauthnRpId) && ENV.webauthnOrigins.length > 0
+      ? on()
+      : off("KAM_FOCUS_WEBAUTHN_RP_ID ou KAM_FOCUS_WEBAUTHN_ORIGINS manquant : les Passkeys sont désactivées."),
   };
 }
 
