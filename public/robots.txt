@@ -2,6 +2,7 @@ User-agent: *
 Allow: /login
 Allow: /privacy
 Allow: /terms
+Allow: /data-deletion
 Disallow: /api/
 Disallow: /media/
 Disallow: /admin

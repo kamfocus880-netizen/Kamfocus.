@@ -43,6 +43,10 @@
     {
       "path": "/terms",
       "title": "Conditions d’utilisation"
+    },
+    {
+      "path": "/data-deletion",
+      "title": "Suppression de vos données"
     }
   ]
 }
