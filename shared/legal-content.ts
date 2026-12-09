@@ -399,3 +399,139 @@ export const TERMS_OF_SERVICE: LocalizedDocument = {
     ],
   },
 };
+
+/** Page publique de suppression des données (exigée par Meta pour Facebook Login). */
+export const DATA_DELETION: LocalizedDocument = {
+  fr: {
+    title: "Suppression de vos données",
+    updatedLabel: "Dernière mise à jour",
+    intro: "Cette page explique comment supprimer votre compte Kam Focus et les données qui y sont liées, y compris si vous vous connectez avec Facebook.",
+    sections: [
+      {
+        heading: "Depuis l’application",
+        paragraphs: [
+          "Connectez-vous à Kam Focus, ouvrez l’onglet Profil, puis touchez « Supprimer mon compte ». Confirmez en écrivant SUPPRIMER. La suppression est immédiate.",
+        ],
+      },
+      {
+        heading: "Par courriel",
+        paragraphs: [
+          "Si vous ne pouvez plus vous connecter, écrivez à " + LEGAL_CONTACT_EMAIL + " depuis l’adresse courriel de votre compte, ou en indiquant le compte Facebook ou Google utilisé pour vous connecter. Nous traitons la demande sous 30 jours.",
+        ],
+      },
+      {
+        heading: "Ce qui est supprimé",
+        paragraphs: [
+          "Votre nom, votre adresse courriel, votre photo de profil, vos projets, vos créations (photos, vidéos, musiques), vos Passkeys et votre identité de connexion (courriel, Google ou Facebook) sont supprimés.",
+          "Seules les écritures de paiement et de crédits nécessaires à la comptabilité sont conservées, rattachées à un numéro de compte anonyme, sans nom ni adresse courriel.",
+        ],
+      },
+      {
+        heading: "Connexion avec Facebook",
+        paragraphs: [
+          "Lors d’une connexion avec Facebook, nous recevons votre identifiant Facebook, votre nom et, si Facebook le fournit, votre adresse courriel. Supprimer votre compte Kam Focus supprime ces informations chez nous.",
+          "Vous pouvez aussi retirer l’accès de Kam Focus dans Facebook : Paramètres et confidentialité → Paramètres → Applications et sites web → Kam Focus → Supprimer.",
+        ],
+      },
+    ],
+  },
+  en: {
+    title: "Deleting your data",
+    updatedLabel: "Last updated",
+    intro: "This page explains how to delete your Kam Focus account and the data linked to it, including if you sign in with Facebook.",
+    sections: [
+      {
+        heading: "From the app",
+        paragraphs: [
+          "Sign in to Kam Focus, open the Profile tab, then tap “Delete my account”. Confirm by typing SUPPRIMER. Deletion is immediate.",
+        ],
+      },
+      {
+        heading: "By email",
+        paragraphs: [
+          "If you can no longer sign in, write to " + LEGAL_CONTACT_EMAIL + " from your account’s email address, or stating the Facebook or Google account you use to sign in. We handle the request within 30 days.",
+        ],
+      },
+      {
+        heading: "What is deleted",
+        paragraphs: [
+          "Your name, email address, profile picture, projects, creations (photos, videos, music), passkeys and sign-in identity (email, Google or Facebook) are deleted.",
+          "Only the payment and credit records needed for accounting are kept, linked to an anonymous account number, without a name or email address.",
+        ],
+      },
+      {
+        heading: "Signing in with Facebook",
+        paragraphs: [
+          "When you sign in with Facebook, we receive your Facebook ID, your name and, if Facebook provides it, your email address. Deleting your Kam Focus account deletes this information on our side.",
+          "You can also remove Kam Focus access in Facebook: Settings & privacy → Settings → Apps and websites → Kam Focus → Remove.",
+        ],
+      },
+    ],
+  },
+  ar: {
+    title: "حذف بياناتك",
+    updatedLabel: "آخر تحديث",
+    intro: "تشرح هذه الصفحة كيفية حذف حسابك في Kam Focus والبيانات المرتبطة به، بما في ذلك إذا كنت تسجّل الدخول عبر Facebook.",
+    sections: [
+      {
+        heading: "من التطبيق",
+        paragraphs: [
+          "سجّل الدخول إلى Kam Focus، وافتح تبويب الملف الشخصي، ثم اضغط «حذف حسابي». أكّد بكتابة SUPPRIMER. يتم الحذف فورًا.",
+        ],
+      },
+      {
+        heading: "عبر البريد الإلكتروني",
+        paragraphs: [
+          "إذا لم يعد بإمكانك تسجيل الدخول، راسلنا على " + LEGAL_CONTACT_EMAIL + " من عنوان البريد الإلكتروني لحسابك، أو مع ذكر حساب Facebook أو Google الذي تستخدمه لتسجيل الدخول. نعالج الطلب خلال 30 يومًا.",
+        ],
+      },
+      {
+        heading: "ما الذي يُحذف",
+        paragraphs: [
+          "يُحذف اسمك وعنوان بريدك الإلكتروني وصورة ملفك الشخصي ومشاريعك وإبداعاتك (الصور والفيديوهات والموسيقى) ومفاتيح المرور (Passkeys) وهوية تسجيل الدخول (البريد الإلكتروني أو Google أو Facebook).",
+          "لا نحتفظ إلا بسجلات الدفع والأرصدة اللازمة للمحاسبة، مرتبطة برقم حساب مجهول، دون اسم أو عنوان بريد إلكتروني.",
+        ],
+      },
+      {
+        heading: "تسجيل الدخول عبر Facebook",
+        paragraphs: [
+          "عند تسجيل الدخول عبر Facebook، نتلقى معرّف Facebook الخاص بك واسمك، وعنوان بريدك الإلكتروني إذا وفّره Facebook. حذف حسابك في Kam Focus يحذف هذه المعلومات لدينا.",
+          "يمكنك أيضًا إزالة وصول Kam Focus من Facebook: الإعدادات والخصوصية ← الإعدادات ← التطبيقات ومواقع الويب ← Kam Focus ← إزالة.",
+        ],
+      },
+    ],
+  },
+  bn: {
+    title: "আপনার ডেটা মুছে ফেলা",
+    updatedLabel: "সর্বশেষ হালনাগাদ",
+    intro: "এই পাতায় ব্যাখ্যা করা হয়েছে কীভাবে আপনার Kam Focus অ্যাকাউন্ট এবং এর সঙ্গে যুক্ত ডেটা মুছবেন, Facebook দিয়ে সাইন ইন করলেও।",
+    sections: [
+      {
+        heading: "অ্যাপ থেকে",
+        paragraphs: [
+          "Kam Focus-এ সাইন ইন করুন, প্রোফাইল ট্যাব খুলুন, তারপর «আমার অ্যাকাউন্ট মুছুন»-এ চাপুন। SUPPRIMER লিখে নিশ্চিত করুন। মুছে ফেলা সঙ্গে সঙ্গেই হয়।",
+        ],
+      },
+      {
+        heading: "ইমেইলের মাধ্যমে",
+        paragraphs: [
+          "আপনি আর সাইন ইন করতে না পারলে, আপনার অ্যাকাউন্টের ইমেইল ঠিকানা থেকে " + LEGAL_CONTACT_EMAIL + "-এ লিখুন, অথবা সাইন ইন করতে যে Facebook বা Google অ্যাকাউন্ট ব্যবহার করেন তা জানান। আমরা ৩০ দিনের মধ্যে অনুরোধটি সম্পন্ন করি।",
+        ],
+      },
+      {
+        heading: "কী মুছে যায়",
+        paragraphs: [
+          "আপনার নাম, ইমেইল ঠিকানা, প্রোফাইল ছবি, প্রকল্প, সৃষ্টি (ছবি, ভিডিও, সঙ্গীত), Passkey এবং সাইন-ইন পরিচয় (ইমেইল, Google বা Facebook) মুছে ফেলা হয়।",
+          "শুধু হিসাবরক্ষণের জন্য প্রয়োজনীয় পেমেন্ট ও ক্রেডিটের রেকর্ড রাখা হয়, একটি বেনামি অ্যাকাউন্ট নম্বরের সঙ্গে যুক্ত, নাম বা ইমেইল ঠিকানা ছাড়াই।",
+        ],
+      },
+      {
+        heading: "Facebook দিয়ে সাইন ইন",
+        paragraphs: [
+          "Facebook দিয়ে সাইন ইন করলে আমরা আপনার Facebook আইডি, নাম এবং Facebook দিলে আপনার ইমেইল ঠিকানা পাই। আপনার Kam Focus অ্যাকাউন্ট মুছলে আমাদের কাছে থাকা এই তথ্য মুছে যায়।",
+          "আপনি Facebook-এও Kam Focus-এর অ্যাক্সেস সরাতে পারেন: সেটিংস ও গোপনীয়তা → সেটিংস → অ্যাপ ও ওয়েবসাইট → Kam Focus → সরান।",
+        ],
+      },
+    ],
+  },
+};

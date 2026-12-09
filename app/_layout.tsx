@@ -131,6 +131,7 @@ export default function RootLayout() {
               <Stack.Screen name="notifications" />
               <Stack.Screen name="privacy" />
               <Stack.Screen name="terms" />
+              <Stack.Screen name="data-deletion" />
             </Stack>
             <StatusBar style="dark" />
           </QueryClientProvider>
