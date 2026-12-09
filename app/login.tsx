@@ -324,7 +324,7 @@ export default function EmailLoginScreen() {
   );
 
   const signInWithPasskey = async () => {
-    if (operationInFlight.current || Platform.OS === "web" || !providers.data?.passkeys || !isPasskeyAvailable()) return;
+    if (operationInFlight.current || !isPasskeyAvailable(providers.data?.passkeys === true)) return;
     operationInFlight.current = true;
     setBusy(true);
     setNotice(null);
@@ -399,7 +399,7 @@ export default function EmailLoginScreen() {
             setSetupRestoreAttempt((attempt) => attempt + 1);
           }} disabled={busy}>Réessayer la vérification</TextAction>}
           <PrimaryButton title={busy ? "Connexion en cours…" : "Se connecter"} onPress={() => void signIn()} disabled={busy || !email.trim() || !password} />
-          {Platform.OS !== "web" && providers.data?.passkeys === true && isPasskeyAvailable() ? <PrimaryButton
+          {isPasskeyAvailable(providers.data?.passkeys === true) ? <PrimaryButton
             title={busy ? t("Vérification…") : t("Se connecter avec une Passkey")}
             icon="finger-print-outline"
             secondary

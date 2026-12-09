@@ -9,7 +9,7 @@ import { LegalLinks } from "@/components/legal-links";
 import { useThemeContext } from "@/lib/theme-provider";
 import { useAuth } from "@/hooks/use-auth";
 import { changeSignedInPassword } from "@/lib/supabase-auth";
-import { registerPasskey, isNativePasskeyAssociationVerified, isPasskeyAvailable, isPasskeySupported } from "@/lib/passkey-auth";
+import { registerPasskey, isPasskeyAvailable } from "@/lib/passkey-auth";
 import { trpc } from "@/lib/trpc";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, validateNewPassword } from "@/shared/account-auth";
 import type { AppLocale } from "@/lib/localization/core";
@@ -28,7 +28,7 @@ const themeChoices = [
 
 export default function SettingsScreen() {
   const navigation = useNavigation();
-  const { t, number, locale, languagePreference, setLanguagePreference } = useLocalization();
+  const { t, number, date, locale, languagePreference, setLanguagePreference } = useLocalization();
   const { theme, setTheme } = useThemeContext();
   const { serverUser, serverAuthenticated, serverAuthLoading, logout } = useAuth();
   const queryClient = useQueryClient();
@@ -49,6 +49,24 @@ export default function SettingsScreen() {
       await setLanguagePreference(value);
     } catch {
       setNotice(t("Le choix de langue n’a pas pu être enregistré."));
+    }
+  };
+
+  const deletePasskey = trpc.auth.deletePasskey.useMutation();
+  const [removingId, setRemovingId] = useState<string | null>(null);
+
+  const removePasskey = async (id: string) => {
+    if (removingId) return;
+    setRemovingId(id);
+    setNotice(null);
+    try {
+      await deletePasskey.mutateAsync({ id });
+      await passkeys.refetch();
+      setNotice(t("Passkey supprimée."));
+    } catch {
+      setNotice(t("La Passkey n’a pas pu être supprimée. Réessayez plus tard."));
+    } finally {
+      setRemovingId(null);
     }
   };
 
@@ -195,11 +213,22 @@ export default function SettingsScreen() {
           <GlassCard style={{ backgroundColor: KAM.surfaceStrong }}>
             <Text style={ui.cardTitle}>Passkey</Text>
             <Text style={ui.body}>{t("Passkeys enregistrées : {0}.", number(passkeys.data?.length ?? 0))}</Text>
-            {Platform.OS === "web" && providers.data?.passkeys === true ? <InlineNotice>{t("Les Passkeys ne sont pas disponibles sur le Web.")}</InlineNotice> : null}
+            {(passkeys.data ?? []).map((item, index) => <View key={item.id} style={ui.spread}>
+              <Text style={ui.body}>{t("Passkey {0} · {1}", number(index + 1), date(new Date(item.createdAt)))}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("Supprimer la Passkey {0}", number(index + 1))}
+                disabled={removingId !== null}
+                onPress={() => void removePasskey(item.id)}
+                style={{ paddingHorizontal: 10, paddingVertical: 8, opacity: removingId !== null ? 0.55 : 1 }}
+              >
+                <Text style={{ color: KAM.violet, fontSize: 13, fontWeight: "700" }}>{removingId === item.id ? "…" : t("Supprimer")}</Text>
+              </Pressable>
+            </View>)}
             {providers.data?.passkeys === false ? <InlineNotice>{t("Passkey indisponible pour le moment. Utilisez votre adresse courriel.")}</InlineNotice> : null}
-            {Platform.OS !== "web" && providers.data?.passkeys === true && !isNativePasskeyAssociationVerified() ? <InlineNotice>{t("Passkey indisponible pour le moment. Utilisez votre adresse courriel.")}</InlineNotice> : null}
-            {Platform.OS !== "web" && providers.data?.passkeys === true && isNativePasskeyAssociationVerified() && !isPasskeySupported() ? <InlineNotice>{t("Cet appareil ne prend pas en charge la Passkey.")}</InlineNotice> : null}
-            {Platform.OS !== "web" && providers.data?.passkeys === true && isPasskeyAvailable() ? <PrimaryButton
+            {providers.data?.passkeys === true && !isPasskeyAvailable(true) && !(Platform.OS === "web") ? <InlineNotice>{t("Passkey indisponible pour le moment. Utilisez votre adresse courriel.")}</InlineNotice> : null}
+            {providers.data?.passkeys === true && Platform.OS === "web" && !isPasskeyAvailable(true) ? <InlineNotice>{t("Cet appareil ne prend pas en charge la Passkey.")}</InlineNotice> : null}
+            {isPasskeyAvailable(providers.data?.passkeys === true) ? <PrimaryButton
               title={busy ? t("Enregistrement…") : t("Ajouter une Passkey")}
               icon="finger-print-outline"
               onPress={() => void addPasskey()}

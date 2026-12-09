@@ -8,8 +8,13 @@ describe("disponibilité des Passkeys natives", () => {
     expect(isPasskeyReady("ios", false, true)).toBe(false);
   });
 
-  it("ne propose pas les Passkeys sur le Web ni sur un appareil non compatible", () => {
-    expect(isPasskeyReady("web", true, true)).toBe(false);
+  it("propose les Passkeys sur le Web sans association native, si le navigateur et le serveur sont prêts", () => {
+    expect(isPasskeyReady("web", false, true, true)).toBe(true);
+    expect(isPasskeyReady("web", false, false, true)).toBe(false);
+    expect(isPasskeyReady("web", false, true, false)).toBe(false);
+  });
+
+  it("ne propose pas les Passkeys sur un appareil non compatible", () => {
     expect(isPasskeyReady("android", true, false)).toBe(false);
   });
 
