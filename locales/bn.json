@@ -115,7 +115,6 @@
   "Mot de passe oublié": "পাসওয়ার্ড ভুলে গেছেন",
   "Après confirmation, votre session sera conservée sur cet appareil.": "নিশ্চিত করার পর এই ডিভাইসে আপনি সাইন ইন অবস্থায় থাকবেন।",
   "Saisissez le code à {0} chiffres envoyé à {1}.": "{1}-এ পাঠানো {0} সংখ্যার কোডটি লিখুন।",
-  "Retrouvez votre compte et vos données avec votre adresse courriel et votre mot de passe.": "আপনার ইমেইল ঠিকানা ও পাসওয়ার্ড দিয়ে অ্যাকাউন্ট এবং ডেটায় প্রবেশ করুন।",
   "Confirmez votre adresse par code, puis choisissez un mot de passe. Aucun numéro de téléphone n’est requis.": "কোড দিয়ে ইমেইল নিশ্চিত করুন, তারপর পাসওয়ার্ড বেছে নিন। ফোন নম্বরের প্রয়োজন নেই।",
   "Un code courriel vous permettra de définir un nouveau mot de passe pour votre compte existant.": "ইমেইলে পাঠানো কোড দিয়ে বিদ্যমান অ্যাকাউন্টের জন্য নতুন পাসওয়ার্ড সেট করতে পারবেন।",
   "ACCÈS SÉCURISÉ": "নিরাপদ প্রবেশ",
@@ -1117,5 +1116,6 @@
   "Cet email est déjà utilisé par un autre compte Kam Focus. Choisissez une autre adresse.": "এই ইমেলটি অন্য একটি Kam Focus অ্যাকাউন্টে ব্যবহৃত হচ্ছে। অন্য ঠিকানা বেছে নিন।",
   "Un email est déjà lié à ce compte.": "এই অ্যাকাউন্টে আগে থেকেই একটি ইমেল যুক্ত আছে।",
   "C’est la seule façon d’accéder à votre compte. Ajoutez d’abord un email dans Profil, ou une autre Passkey.": "এটিই আপনার অ্যাকাউন্টে ঢোকার একমাত্র উপায়। আগে প্রোফাইলে একটি ইমেল বা আরেকটি পাসকি যোগ করুন।",
-  "Retour à l’accueil": "হোমে ফিরে যান"
+  "Retour à l’accueil": "হোমে ফিরে যান",
+  "Créez facilement vos photos, vidéos et musiques grâce à l’IA, et retrouvez toutes vos créations en un seul endroit.": "এআই-এর সাহায্যে সহজেই আপনার ছবি, ভিডিও ও সঙ্গীত তৈরি করুন এবং আপনার সব সৃষ্টি এক জায়গায় খুঁজে নিন।"
 }
