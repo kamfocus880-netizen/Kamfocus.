@@ -13,11 +13,27 @@ import { startCryptoConfirmationWorker } from "../services/crypto-confirmation-w
 import { startMediaWorker } from "../services/media-service";
 import { registerWebAssets } from "./web-assets";
 import { ENV } from "./env";
+import path from "node:path";
+import { closeDb } from "../db";
+import {
+  buildContentSecurityPolicy,
+  collectInlineScriptHashes,
+  createApiRateLimit,
+  createSecurityHeaders,
+  RateLimiter,
+  redactForLog,
+  withTimeout,
+} from "./security";
 
 function safeError(error: unknown): string {
   const message = error instanceof Error ? error.message : "erreur inconnue";
-  return message.replace(/postgres(?:ql)?:\/\/\S+/gi, "postgresql://***").slice(0, 300);
+  return redactForLog(message).slice(0, 300);
 }
+
+/** Tailles maximales des corps JSON : les envois de fichiers (base64) passent par quelques procédures seulement. */
+const LARGE_BODY_PROCEDURE = /(^|,)(media\.|wallet\.submit\w*(Proof)|profile\.uploadAvatar|community\.)/;
+export const LARGE_JSON_LIMIT = "20mb";
+export const DEFAULT_JSON_LIMIT = "1mb";
 
 async function liveFeatures(): Promise<{ features: FeatureReport; settings: Record<string, string> }> {
   const features = describeFeatures();
@@ -32,9 +48,9 @@ async function liveFeatures(): Promise<{ features: FeatureReport; settings: Reco
       };
       return { features, settings };
     }
-    await db.execute(sql`select 1`);
+    await withTimeout(db.execute(sql`select 1`), 5_000, "Postgres ne répond pas (5 s)");
     try {
-      settings = await readAppSettings();
+      settings = await withTimeout(readAppSettings(), 5_000, "app_settings ne répond pas (5 s)");
     } catch (error) {
       features.database = {
         enabled: true,
@@ -54,9 +70,20 @@ async function startServer() {
   const app = express();
   const server = createServer(app);
 
+  app.disable("x-powered-by");
+  const webRoot = path.resolve(process.cwd(), "web-dist");
+  app.use(createSecurityHeaders(buildContentSecurityPolicy(collectInlineScriptHashes(webRoot))));
   app.use(createCorsMiddleware());
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  app.use("/api", createApiRateLimit());
+  app.use("/media", createApiRateLimit({ global: new RateLimiter(300, 5 * 60_000), rules: [] }));
+  const largeJson = express.json({ limit: LARGE_JSON_LIMIT });
+  const smallJson = express.json({ limit: DEFAULT_JSON_LIMIT });
+  app.use((req, res, next) => {
+    let procedures = req.path.startsWith("/api/trpc/") ? req.path.slice("/api/trpc/".length) : "";
+    try { procedures = decodeURIComponent(procedures); } catch { /* valeur brute */ }
+    return (LARGE_BODY_PROCEDURE.test(procedures) ? largeJson : smallJson)(req, res, next);
+  });
+  app.use(express.urlencoded({ limit: "100kb", extended: false }));
   registerStorageProxy(app);
 
   app.get("/api/health", async (_req, res) => {
@@ -67,8 +94,7 @@ async function startServer() {
       console.error(`[api] health check failed: ${safeError(error)}`);
       res.status(500).json({
         ok: false,
-        error: safeError(error),
-        features: describeFeatures(),
+        error: "Vérification de santé impossible.",
       });
     }
   });
@@ -78,9 +104,14 @@ async function startServer() {
     createExpressMiddleware({
       router: appRouter,
       createContext,
+      onError({ error, path: procedure }) {
+        if (error.code === "INTERNAL_SERVER_ERROR") {
+          console.error(`[trpc] ${procedure ?? "?"} : ${redactForLog(error.cause ?? error)}`);
+        }
+      },
     }),
   );
-  const webReady = registerWebAssets(app);
+  const webReady = registerWebAssets(app, webRoot);
   if (process.env.NODE_ENV === "production" && !webReady) {
     throw new Error("Les pages de l’application sont absentes (web-dist). Lancez pnpm web:build avant le démarrage en production.");
   }
@@ -91,6 +122,11 @@ async function startServer() {
   if (!Number.isInteger(port) || port <= 0) {
     throw new Error(`PORT invalide (${process.env.PORT ?? ""}). Indiquez un numéro de port, par exemple 3000.`);
   }
+  // Délais HTTP : en-têtes 60 s, requête complète 5 min (envois lents en 3G), keep-alive > proxy Render.
+  server.headersTimeout = 60_000;
+  server.requestTimeout = 5 * 60_000;
+  server.keepAliveTimeout = 65_000;
+  registerProcessHandlers(server);
   server.listen(port, () => {
     console.log(`[api] server listening on port ${port}`);
     logFeatureReport();
@@ -99,6 +135,41 @@ async function startServer() {
     }).catch((error: unknown) => {
       console.error(`[api] impossible d’écrire app_settings : ${safeError(error)}. Exécutez supabase/migrations si la table n’existe pas. Le serveur reste démarré.`);
     });
+  });
+}
+
+let shuttingDown = false;
+
+/** Arrêt propre (SIGTERM de Render) : plus de nouvelles connexions, on laisse finir, puis on ferme Postgres. */
+function gracefulShutdown(server: ReturnType<typeof createServer>, reason: string, exitCode = 0): void {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[api] arrêt demandé (${reason}).`);
+  const force = setTimeout(() => {
+    console.error("[api] arrêt forcé après 10 s.");
+    process.exit(exitCode || 1);
+  }, 10_000);
+  force.unref();
+  server.close(() => {
+    void closeDb().finally(() => {
+      clearTimeout(force);
+      process.exit(exitCode);
+    });
+  });
+  server.closeIdleConnections?.();
+}
+
+function registerProcessHandlers(server: ReturnType<typeof createServer>): void {
+  process.on("SIGTERM", () => gracefulShutdown(server, "SIGTERM"));
+  process.on("SIGINT", () => gracefulShutdown(server, "SIGINT"));
+  process.on("unhandledRejection", (reason) => {
+    // Journalisé sans arrêter le serveur : une promesse oubliée ne doit pas couper l’app pour tout le monde.
+    console.error(`[api] promesse rejetée non gérée : ${redactForLog(reason)}`);
+  });
+  process.on("uncaughtException", (error) => {
+    // État incertain : on journalise puis on redémarre proprement (Render relance le conteneur).
+    console.error(`[api] exception non gérée : ${redactForLog(error)}`);
+    gracefulShutdown(server, "uncaughtException", 1);
   });
 }
 

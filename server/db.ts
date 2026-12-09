@@ -50,6 +50,19 @@ export async function getDb() {
   }
 }
 
+/** Ferme le pool Postgres (arrêt propre). */
+export async function closeDb(): Promise<void> {
+  const current = client;
+  client = null;
+  _db = null;
+  if (!current) return;
+  try {
+    await current.end({ timeout: 5 });
+  } catch {
+    // Arrêt en cours : rien d’autre à faire.
+  }
+}
+
 export class InsufficientCreditsError extends Error {
   constructor() {
     super("Solde de crédits insuffisant pour cette génération.");
