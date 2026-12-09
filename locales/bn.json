@@ -1081,5 +1081,10 @@
   "La suppression n’est pas disponible pour le moment. Réessayez plus tard.": "এই মুহূর্তে মুছে ফেলা সম্ভব নয়। পরে আবার চেষ্টা করুন।",
   "La suppression du compte n’a pas pu aboutir. Réessayez plus tard.": "অ্যাকাউন্ট মোছা যায়নি। পরে আবার চেষ্টা করুন।",
   "Compte introuvable.": "অ্যাকাউন্ট পাওয়া যায়নি।",
-  "Format": "অনুপাত"
+  "Format": "অনুপাত",
+  "Passkey supprimée.": "পাসকি মুছে ফেলা হয়েছে।",
+  "La Passkey n’a pas pu être supprimée. Réessayez plus tard.": "পাসকি মুছে ফেলা যায়নি। পরে আবার চেষ্টা করুন।",
+  "Passkey {0} · {1}": "পাসকি {0} · {1}",
+  "Supprimer la Passkey {0}": "পাসকি {0} মুছুন",
+  "Supprimer": "মুছুন"
 }

@@ -1081,5 +1081,10 @@
   "La suppression n’est pas disponible pour le moment. Réessayez plus tard.": "الحذف غير متاح حالياً. حاول لاحقاً.",
   "La suppression du compte n’a pas pu aboutir. Réessayez plus tard.": "تعذر حذف الحساب. حاول لاحقاً.",
   "Compte introuvable.": "الحساب غير موجود.",
-  "Format": "النسبة"
+  "Format": "النسبة",
+  "Passkey supprimée.": "تم حذف مفتاح المرور.",
+  "La Passkey n’a pas pu être supprimée. Réessayez plus tard.": "تعذر حذف مفتاح المرور. حاول لاحقًا.",
+  "Passkey {0} · {1}": "مفتاح المرور {0} · {1}",
+  "Supprimer la Passkey {0}": "حذف مفتاح المرور {0}",
+  "Supprimer": "حذف"
 }

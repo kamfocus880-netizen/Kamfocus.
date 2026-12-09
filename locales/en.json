@@ -1081,5 +1081,10 @@
   "La suppression n’est pas disponible pour le moment. Réessayez plus tard.": "Deletion is not available right now. Try again later.",
   "La suppression du compte n’a pas pu aboutir. Réessayez plus tard.": "The account could not be deleted. Try again later.",
   "Compte introuvable.": "Account not found.",
-  "Format": "Format"
+  "Format": "Format",
+  "Passkey supprimée.": "Passkey removed.",
+  "La Passkey n’a pas pu être supprimée. Réessayez plus tard.": "The passkey could not be removed. Try again later.",
+  "Passkey {0} · {1}": "Passkey {0} · {1}",
+  "Supprimer la Passkey {0}": "Remove passkey {0}",
+  "Supprimer": "Delete"
 }
