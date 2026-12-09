@@ -1116,5 +1116,6 @@
   "Saisissez votre nom (1 à 60 caractères).": "Enter your name (1 to 60 characters).",
   "Cet email est déjà utilisé par un autre compte Kam Focus. Choisissez une autre adresse.": "This email is already used by another Kam Focus account. Choose another address.",
   "Un email est déjà lié à ce compte.": "An email is already linked to this account.",
-  "C’est la seule façon d’accéder à votre compte. Ajoutez d’abord un email dans Profil, ou une autre Passkey.": "This is the only way to access your account. First add an email in Profile, or another passkey."
+  "C’est la seule façon d’accéder à votre compte. Ajoutez d’abord un email dans Profil, ou une autre Passkey.": "This is the only way to access your account. First add an email in Profile, or another passkey.",
+  "Retour à l’accueil": "Back to home"
 }
