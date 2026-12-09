@@ -1,4 +1,5 @@
 import { useThemeContext } from "@/lib/theme-provider";
+import { PublicPageHead } from "@/components/public-page-head";
 import {
   FocusMark, InlineNotice, KAM, PrimaryButton, Screen, ScreenHeader, Field, ui,
 } from "@/components/kam-focus-ui";
@@ -346,6 +347,7 @@ export default function EmailLoginScreen() {
   if (serverAuthLoading || !setupRestored) {
     return (
       <Screen>
+        <PublicPageHead page="login" />
         <View className="items-center gap-3 py-12">
           <ActivityIndicator color={KAM.violet} />
           <Text style={ui.body}>Vérification de votre connexion…</Text>
@@ -375,6 +377,7 @@ export default function EmailLoginScreen() {
 
   return (
     <Screen>
+      <PublicPageHead page="login" />
       <View style={{ alignItems: "center", gap: 12, paddingTop: 18, paddingBottom: 4 }}>
         <FocusMark size={70} />
         <Text style={{ color: KAM.text, fontSize: 22, fontWeight: "800" }}>Kam Focus</Text>
