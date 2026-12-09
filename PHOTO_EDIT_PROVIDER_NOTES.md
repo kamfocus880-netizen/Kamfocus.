@@ -1,6 +1,6 @@
 # Photos : fournisseur Hugging Face
 
-Depuis décembre 2026, la création et la retouche de photos passent par **Hugging Face Inference Providers** (le routeur `https://router.huggingface.co`). Free.ai n’est plus utilisé. Gemini n’est jamais appelé pour les photos de l’application.
+Depuis décembre 2026, la création et la retouche de photos passent par **Hugging Face Inference Providers** (le routeur `https://router.huggingface.co`). Free.ai n’est plus utilisé. Gemini n’est appelé pour les photos qu’en secours, quand Hugging Face échoue (voir ci-dessous).
 
 ## Variables d’environnement
 
@@ -25,3 +25,11 @@ Depuis décembre 2026, la création et la retouche de photos passent par **Huggi
 - Aucun test live n’a été fait pendant le développement (pas de jeton disponible).
 
 Sources : https://huggingface.co/docs/inference-providers/tasks/text-to-image, https://huggingface.co/docs/inference-providers/tasks/image-to-image
+
+## Secours Gemini (9 décembre 2026)
+
+Si Hugging Face échoue (crédits épuisés 402, jeton refusé, quota 429, modèle indisponible, délai dépassé), le worker essaie ensuite `gemini-3.1-flash-lite-image`, puis `gemini-2.5-flash-image`, avec `GEMINI_API_KEY` (création et retouche). Aucun secours après un refus de sécurité.
+
+- Coût Gemini (payant, pas de palier gratuit pour l’image) : environ 0,034 USD par image 1K (Flash Lite Image) ; 0,039 USD pour 2.5 Flash Image. Hugging Face reste le premier choix.
+- Plafond quotidien du secours : `GEMINI_IMAGE_FALLBACK_DAILY_CAP` (défaut 100 images par jour et par instance ; `0` désactive le secours).
+- Les journaux affichent `[Photos] … Hugging Face indisponible (HTTP xxx) : bascule sur Gemini.`

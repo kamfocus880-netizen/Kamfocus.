@@ -272,9 +272,10 @@ describe("approved media prices (mocked tRPC and database)", () => {
     expect(mocks.wallet).not.toHaveBeenCalled();
   });
 
-  it("refuse les modes photo si Hugging Face est indisponible, sans basculer vers Gemini", async () => {
+  it("refuse les modes photo si aucun fournisseur d’images (Hugging Face ou Gemini) n’est configuré", async () => {
     mocks.env.mediaWorkerEnabled = true;
     mocks.env.huggingFaceToken = "";
+    mocks.env.geminiApiKey = "";
     const caller = appRouter.createCaller(makeContext());
     await expect(caller.media.editPhoto({
       requestKey: "00000000-0000-4000-8000-000000000321",
