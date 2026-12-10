@@ -1,13 +1,12 @@
 import { useState } from "react";
-import { ActivityIndicator, Linking, Platform, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
-import * as FileSystem from "expo-file-system/legacy";
-import * as Sharing from "expo-sharing";
 import { LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import { trpc } from "@/lib/trpc";
 import { GlassCard, InlineNotice, KAM, PrimaryButton, ui } from "@/components/kam-focus-ui";
 import { SaveMediaButton } from "@/components/save-media-button";
+import { ShareLinkButtons } from "@/components/share-link-buttons";
 import type { SaveMediaInput } from "@/lib/save-media-types";
 
 type GeneratedMediaKind = "video" | "music";
@@ -51,25 +50,14 @@ function AudioPreview({ uri }: { uri: string }) {
   );
 }
 
-async function downloadToCache(info: DownloadInfo, projectId: string): Promise<string> {
-  if (!FileSystem.cacheDirectory) throw new Error("Le dossier temporaire de l’application est indisponible.");
-  const filename = info.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const target = `${FileSystem.cacheDirectory}${projectId}-${filename}`;
-  const result = await FileSystem.downloadAsync(info.url, target);
-  return result.uri;
-}
-
 export function GeneratedMediaActions({ projectId, kind }: { projectId: string; kind: GeneratedMediaKind }) {
   const { t } = useLocalization();
   const [mediaUri, setMediaUri] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"preview" | "share" | null>(null);
+  const [busy, setBusy] = useState<"preview" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const getDownloadInfo = trpc.projects.downloadUrl.useMutation();
 
   const getInfo = () => getDownloadInfo.mutateAsync({ projectId }) as Promise<DownloadInfo>;
-  const cleanup = async (uri: string) => {
-    await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
-  };
 
   const togglePreview = async () => {
     if (mediaUri) {
@@ -94,47 +82,6 @@ export function GeneratedMediaActions({ projectId, kind }: { projectId: string; 
     return { url: info.url, downloadPath: info.downloadPath, fileName: info.fileName, contentType: info.contentType, kind: kind === "video" ? "video" : "music" };
   };
 
-  const shareMedia = async () => {
-    setBusy("share");
-    setNotice(null);
-    let cachedUri: string | null = null;
-    try {
-      const info = await getInfo();
-      if (Platform.OS === "web") {
-        const share = typeof navigator !== "undefined" ? navigator.share : undefined;
-        if (share) {
-          await share.call(navigator, { title: "Kam Focus", url: info.url });
-          setNotice(t("Le lien de partage expire après une heure."));
-          return;
-        }
-        const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
-        if (clipboard?.writeText) {
-          await clipboard.writeText(info.url);
-          setNotice(t("Le lien signé a été copié; il expire après une heure."));
-          return;
-        }
-        await Linking.openURL(info.url);
-        setNotice(t("Le lien de partage expire après une heure."));
-        return;
-      }
-
-      cachedUri = await downloadToCache(info, projectId);
-      const available = await Sharing.isAvailableAsync();
-      if (!available) throw new Error("Le partage de fichier n’est pas disponible sur cet appareil.");
-      await Sharing.shareAsync(cachedUri, {
-        mimeType: info.contentType,
-        UTI: kind === "video" ? "public.movie" : "public.audio",
-        dialogTitle: t("Partager la création"),
-      });
-      setNotice(t("Le menu propose les applications compatibles installées sur votre appareil."));
-    } catch {
-      setNotice(t("La création ne peut pas être partagée pour le moment. Réessayez."));
-    } finally {
-      if (cachedUri) await cleanup(cachedUri);
-      setBusy(null);
-    }
-  };
-
   return (
     <GlassCard style={{ gap: 12 }}>
       <View style={ui.spread}>
@@ -151,17 +98,10 @@ export function GeneratedMediaActions({ projectId, kind }: { projectId: string; 
           disabled={Boolean(busy)}
           style={{ flex: 1 }}
         />
-        <PrimaryButton
-          title={busy === "share" ? "Préparation…" : "Partager"}
-          icon="share-social-outline"
-          secondary
-          onPress={() => void shareMedia()}
-          disabled={Boolean(busy)}
-          style={{ flex: 1 }}
-        />
       </View>
+      <ShareLinkButtons source="project" id={projectId} disabled={Boolean(busy)} />
       <SaveMediaButton getSource={getSaveSource} disabled={Boolean(busy)} />
-      <Text style={ui.body}>{t("Le partage ouvre les applications installées compatibles; la publication directe n’est pas automatique.")}</Text>
+      <Text style={ui.body}>{t("Le partage envoie un lien kamfocus.com permanent avec un aperçu de votre création.")}</Text>
       {notice ? <InlineNotice tone="muted">{notice}</InlineNotice> : null}
     </GlassCard>
   );

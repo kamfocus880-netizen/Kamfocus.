@@ -9,6 +9,7 @@ import { COMMUNITY_REACTIONS } from "@/shared/community";
 import { Field, GlassCard, InlineNotice, KAM, PrimaryButton, ui } from "@/components/kam-focus-ui";
 import { trpc } from "@/lib/trpc";
 import { SaveMediaButton } from "@/components/save-media-button";
+import { ShareLinkButtons } from "@/components/share-link-buttons";
 import { SocialEmbed } from "@/components/social-embed";
 import { openExternal, SocialLinkCard } from "@/components/social-link-card";
 import { isAllowedEmbedUrl, isSocialPlatform, parseSocialLink } from "@/shared/social-links";
@@ -106,6 +107,7 @@ export function CommunityPostCard({ post, isAdmin, canInteract, onNeedLogin }: {
       {post.kind === "photo" ? post.mediaUrl ? <Image source={{ uri: post.mediaUrl }} style={{ width: "100%", height: 250, borderRadius: 16, backgroundColor: KAM.surfaceStrong }} contentFit="cover" /> : <InlineNotice tone="warning">La photo n’est pas disponible pour le moment.</InlineNotice> : null}
       {post.kind === "video" ? post.mediaUrl ? <CommunityVideo uri={post.mediaUrl} /> : <InlineNotice tone="warning">La vidéo n’est pas disponible pour le moment.</InlineNotice> : null}
       {post.kind === "link" && post.linkUrl ? <LinkPost post={post} /> : null}
+      {(post.kind === "photo" || post.kind === "video") && post.mediaUrl && !post.isHidden && canInteract ? <ShareLinkButtons source="post" id={post.id} /> : null}
       {(post.kind === "photo" || post.kind === "video") && post.mediaUrl && post.downloadFileName && post.downloadContentType ? (
         <SaveMediaButton getSource={async () => ({ url: post.mediaUrl!, downloadPath: post.downloadPath, fileName: post.downloadFileName!, contentType: post.downloadContentType!, kind: post.kind === "video" ? "video" : "image" })} />
       ) : null}
