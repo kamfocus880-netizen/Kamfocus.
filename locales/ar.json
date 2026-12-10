@@ -1281,5 +1281,16 @@
   "Créer un compte avec Face ID / Touch ID (Passkey)": "إنشاء حساب باستخدام Face ID / Touch ID (Passkey)",
   "Continuer sans mot de passe": "المتابعة بدون كلمة مرور",
   "Mot de passe (facultatif)": "كلمة المرور (اختيارية)",
-  "Ouvrir dans Chrome": "فتح في Chrome"
+  "Ouvrir dans Chrome": "فتح في Chrome",
+  "Le téléchargement a commencé. Retrouvez le fichier dans les téléchargements de votre appareil.": "بدأ التنزيل. ستجد الملف في التنزيلات على جهازك.",
+  "Dans le menu, touchez « Enregistrer la vidéo », « Enregistrer l’image » ou « Enregistrer dans Fichiers ».": "في القائمة، اضغط على «حفظ الفيديو» أو «حفظ الصورة» أو «حفظ في الملفات».",
+  "Enregistré dans votre galerie.": "تم الحفظ في معرض الصور لديك.",
+  "Le fichier a été enregistré sur votre téléphone.": "تم حفظ الملف على هاتفك.",
+  "Autorisez l’accès à la galerie dans les réglages pour enregistrer directement.": "اسمح بالوصول إلى معرض الصور من الإعدادات للحفظ مباشرة.",
+  "Fichier prêt. Touchez « Enregistrer » pour le garder sur votre appareil.": "الملف جاهز. اضغط «حفظ» للاحتفاظ به على جهازك.",
+  "Ouvrir sur {0}": "فتح على {0}",
+  "Lien du réseau social ou de la page": "رابط الشبكة الاجتماعية أو الصفحة",
+  "Collez ici un lien YouTube, TikTok, Instagram, Facebook ou Snapchat…": "الصق هنا رابط يوتيوب أو تيك توك أو إنستغرام أو فيسبوك أو سناب شات…",
+  "Détecté : {0}. Le fil le lira automatiquement, sans le son.": "تم الكشف عن: {0}. سيشغّله الموجز تلقائيًا دون صوت.",
+  "Lien non reconnu : le fil affichera une carte avec un aperçu.": "الرابط غير معروف: سيعرض الموجز بطاقة مع معاينة."
 }

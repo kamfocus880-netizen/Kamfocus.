@@ -1281,5 +1281,16 @@
   "Créer un compte avec Face ID / Touch ID (Passkey)": "Face ID / Touch ID (Passkey) দিয়ে অ্যাকাউন্ট খুলুন",
   "Continuer sans mot de passe": "পাসওয়ার্ড ছাড়াই চালিয়ে যান",
   "Mot de passe (facultatif)": "পাসওয়ার্ড (ঐচ্ছিক)",
-  "Ouvrir dans Chrome": "Chrome-এ খুলুন"
+  "Ouvrir dans Chrome": "Chrome-এ খুলুন",
+  "Le téléchargement a commencé. Retrouvez le fichier dans les téléchargements de votre appareil.": "ডাউনলোড শুরু হয়েছে। ফাইলটি আপনার ডিভাইসের ডাউনলোডে পাবেন।",
+  "Dans le menu, touchez « Enregistrer la vidéo », « Enregistrer l’image » ou « Enregistrer dans Fichiers ».": "মেনুতে “ভিডিও সংরক্ষণ”, “ছবি সংরক্ষণ” বা “ফাইলে সংরক্ষণ” চাপুন।",
+  "Enregistré dans votre galerie.": "আপনার গ্যালারিতে সংরক্ষিত হয়েছে।",
+  "Le fichier a été enregistré sur votre téléphone.": "ফাইলটি আপনার ফোনে সংরক্ষিত হয়েছে।",
+  "Autorisez l’accès à la galerie dans les réglages pour enregistrer directement.": "সরাসরি সংরক্ষণ করতে সেটিংসে গ্যালারির অনুমতি দিন।",
+  "Fichier prêt. Touchez « Enregistrer » pour le garder sur votre appareil.": "ফাইল প্রস্তুত। ডিভাইসে রাখতে “সংরক্ষণ” চাপুন।",
+  "Ouvrir sur {0}": "{0}-এ খুলুন",
+  "Lien du réseau social ou de la page": "সোশ্যাল নেটওয়ার্ক বা পেজের লিংক",
+  "Collez ici un lien YouTube, TikTok, Instagram, Facebook ou Snapchat…": "এখানে YouTube, TikTok, Instagram, Facebook বা Snapchat লিংক পেস্ট করুন…",
+  "Détecté : {0}. Le fil le lira automatiquement, sans le son.": "শনাক্ত হয়েছে: {0}। ফিড এটি স্বয়ংক্রিয়ভাবে, শব্দ ছাড়া চালাবে।",
+  "Lien non reconnu : le fil affichera une carte avec un aperçu.": "লিংক চেনা যায়নি: ফিডে প্রিভিউসহ একটি কার্ড দেখানো হবে।"
 }

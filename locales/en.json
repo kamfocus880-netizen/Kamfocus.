@@ -1281,5 +1281,16 @@
   "Créer un compte avec Face ID / Touch ID (Passkey)": "Create an account with Face ID / Touch ID (Passkey)",
   "Continuer sans mot de passe": "Continue without a password",
   "Mot de passe (facultatif)": "Password (optional)",
-  "Ouvrir dans Chrome": "Open in Chrome"
+  "Ouvrir dans Chrome": "Open in Chrome",
+  "Le téléchargement a commencé. Retrouvez le fichier dans les téléchargements de votre appareil.": "Download started. Find the file in your device's downloads.",
+  "Dans le menu, touchez « Enregistrer la vidéo », « Enregistrer l’image » ou « Enregistrer dans Fichiers ».": "In the menu, tap “Save Video”, “Save Image” or “Save to Files”.",
+  "Enregistré dans votre galerie.": "Saved to your gallery.",
+  "Le fichier a été enregistré sur votre téléphone.": "The file was saved on your phone.",
+  "Autorisez l’accès à la galerie dans les réglages pour enregistrer directement.": "Allow gallery access in Settings to save directly.",
+  "Fichier prêt. Touchez « Enregistrer » pour le garder sur votre appareil.": "File ready. Tap “Save” to keep it on your device.",
+  "Ouvrir sur {0}": "Open on {0}",
+  "Lien du réseau social ou de la page": "Social network or page link",
+  "Collez ici un lien YouTube, TikTok, Instagram, Facebook ou Snapchat…": "Paste a YouTube, TikTok, Instagram, Facebook or Snapchat link here…",
+  "Détecté : {0}. Le fil le lira automatiquement, sans le son.": "Detected: {0}. The feed will play it automatically, without sound.",
+  "Lien non reconnu : le fil affichera une carte avec un aperçu.": "Link not recognized: the feed will show a card with a preview."
 }
