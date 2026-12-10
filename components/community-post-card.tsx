@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import { Image } from "expo-image";
 import { VideoView, useVideoPlayer } from "expo-video";
@@ -8,12 +8,48 @@ import type { AppRouter } from "@/server/routers";
 import { COMMUNITY_REACTIONS } from "@/shared/community";
 import { Field, GlassCard, InlineNotice, KAM, PrimaryButton, ui } from "@/components/kam-focus-ui";
 import { trpc } from "@/lib/trpc";
+import { SaveMediaButton } from "@/components/save-media-button";
+import { SocialEmbed } from "@/components/social-embed";
+import { openExternal, SocialLinkCard } from "@/components/social-link-card";
+import { isAllowedEmbedUrl, isSocialPlatform, parseSocialLink } from "@/shared/social-links";
 
 export type CommunityPost = inferRouterOutputs<AppRouter>["community"]["feed"][number];
 
-function CommunityVideo({ uri }: { uri: string }) {
-  const player = useVideoPlayer(uri, (instance) => { instance.loop = false; });
+function CommunityVideo({ uri, autoPlayMuted = false }: { uri: string; autoPlayMuted?: boolean }) {
+  const player = useVideoPlayer(uri, (instance) => {
+    instance.loop = autoPlayMuted;
+    if (autoPlayMuted) {
+      instance.muted = true;
+      instance.play();
+    }
+  });
   return <VideoView player={player} style={{ width: "100%", height: 220, borderRadius: 16, backgroundColor: "#08050C" }} nativeControls contentFit="contain" />;
+}
+
+/** Lien partagé par l’Admin : lecteur intégré (lecture auto, sans son) ou carte avec aperçu ; un toucher ouvre la plateforme. */
+function LinkPost({ post }: { post: CommunityPost }) {
+  const url = post.sourceUrl ?? post.linkUrl ?? "";
+  const parsed = parseSocialLink(url);
+  const card = { url, platform: post.platform, title: post.previewTitle, author: post.previewAuthor, imageUrl: post.previewImageUrl };
+  if (post.platform === "image" && post.previewImageUrl) {
+    return (
+      <Pressable accessibilityRole="link" onPress={() => openExternal(url)}>
+        <Image source={{ uri: post.previewImageUrl }} style={{ width: "100%", height: 250, borderRadius: 16, backgroundColor: KAM.surfaceStrong }} contentFit="cover" />
+      </Pressable>
+    );
+  }
+  if (post.platform === "video" && post.embedUrl) {
+    return (
+      <View style={{ gap: 8 }}>
+        <CommunityVideo uri={post.embedUrl} autoPlayMuted />
+        <Pressable accessibilityRole="link" onPress={() => openExternal(url)}><Text style={{ color: KAM.cyan, fontWeight: "700" }}>Ouvrir le lien</Text></Pressable>
+      </View>
+    );
+  }
+  if (isSocialPlatform(post.platform) && post.embedUrl && isAllowedEmbedUrl(post.embedUrl)) {
+    return <SocialEmbed {...card} embedUrl={post.embedUrl} autoplay={Boolean(parsed?.autoplay)} aspect={parsed?.aspect} />;
+  }
+  return <SocialLinkCard {...card} aspect={parsed?.aspect} />;
 }
 
 export function CommunityPostCard({ post, isAdmin, canInteract, onNeedLogin }: {
@@ -69,11 +105,9 @@ export function CommunityPostCard({ post, isAdmin, canInteract, onNeedLogin }: {
       {post.content ? <Text translate={false} style={{ color: KAM.text, fontSize: 15, lineHeight: 23 }}>{post.content}</Text> : null}
       {post.kind === "photo" ? post.mediaUrl ? <Image source={{ uri: post.mediaUrl }} style={{ width: "100%", height: 250, borderRadius: 16, backgroundColor: KAM.surfaceStrong }} contentFit="cover" /> : <InlineNotice tone="warning">La photo n’est pas disponible pour le moment.</InlineNotice> : null}
       {post.kind === "video" ? post.mediaUrl ? <CommunityVideo uri={post.mediaUrl} /> : <InlineNotice tone="warning">La vidéo n’est pas disponible pour le moment.</InlineNotice> : null}
-      {post.kind === "link" && post.linkUrl ? (
-        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(post.linkUrl!)} style={{ borderRadius: 14, backgroundColor: KAM.selection, borderWidth: 1, borderColor: KAM.border, padding: 13 }}>
-          <Text style={{ color: KAM.cyan, fontWeight: "700" }}>Ouvrir le lien</Text>
-          <Text translate={false} style={ui.body} numberOfLines={2}>{post.linkUrl}</Text>
-        </Pressable>
+      {post.kind === "link" && post.linkUrl ? <LinkPost post={post} /> : null}
+      {(post.kind === "photo" || post.kind === "video") && post.mediaUrl && post.downloadFileName && post.downloadContentType ? (
+        <SaveMediaButton getSource={async () => ({ url: post.mediaUrl!, downloadPath: post.downloadPath, fileName: post.downloadFileName!, contentType: post.downloadContentType!, kind: post.kind === "video" ? "video" : "image" })} />
       ) : null}
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
