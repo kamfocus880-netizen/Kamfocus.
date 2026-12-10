@@ -86,6 +86,8 @@ export function defaultRateRules(): RateRule[] {
       limiter: new RateLimiter(40, 10 * 60_000),
     },
     { name: "community", match: (p) => /^community\.(addComment|react)$/.test(p), limiter: new RateLimiter(120, 10 * 60_000) },
+    // Pages vues : un visiteur normal reste très en dessous ; au-delà, les vues sont simplement refusées.
+    { name: "visit", match: (p) => p === "analytics.trackVisit", limiter: new RateLimiter(150, 10 * 60_000) },
   ];
 }
 

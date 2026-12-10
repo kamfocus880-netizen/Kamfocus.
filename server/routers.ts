@@ -77,6 +77,8 @@ import { ProfileError, getProfile, getWalletHistory, removeAvatar, setAvatar, se
 import { countUnreadNotifications, listUserNotifications, markNotificationsRead, notifyCreditReceived, notifyFeedPost, notifyGenerationStarted, notifyPaymentReviewed, notifyPaymentStarted, notifyProofWaitingForAdmin, registerPushToken, removePushToken } from "./services/notifications";
 import { minimumVideoDurationForSource, VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE, videoSourceInputSchema, type VideoSourceClip } from "../shared/video-source";
 import { prepareVideoSource, storeVideoSource } from "./services/video-source";
+import { AdminDashboardError, getCreationMediaUrl, getDashboardCreations, getDashboardEvolution, getDashboardOverview, getDashboardUser, getDashboardVisits, listDashboardUsers } from "./services/admin-dashboard";
+import { recordVisit } from "./services/visit-tracking";
 import { photoEditRequestSchema, type PhotoEditMode, type PhotoEditReference } from "../shared/photo-edit";
 import { storePhotoEditReferences, validatePhotoEditReferences } from "./services/photo-edit";
 import { CryptoPaymentError, cryptoDepositOptions, getCryptoOptions, getCryptoPaymentProof, listAdminCryptoRequests, listUserCryptoRequests, reviewCryptoPayment, startCryptoPayment, submitCryptoPaymentProof, submitCryptoTransaction } from "./services/crypto-payments";
@@ -339,6 +341,19 @@ async function withProfileErrors<T>(run: () => Promise<T>): Promise<T> {
   } catch (error) {
     if (error instanceof ProfileError) {
       throw new TRPCError({ code: error.kind === "invalid" ? "BAD_REQUEST" : error.kind === "not_found" ? "NOT_FOUND" : "SERVICE_UNAVAILABLE", message: error.message });
+    }
+    throw error;
+  }
+}
+
+const dashboardRangeSchema = z.union([z.literal(7), z.literal(30), z.literal(90), z.literal(365)]).default(30);
+
+async function withDashboardErrors<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof AdminDashboardError) {
+      throw new TRPCError({ code: error.kind === "not_found" ? "NOT_FOUND" : "SERVICE_UNAVAILABLE", message: error.message });
     }
     throw error;
   }
@@ -848,7 +863,54 @@ export const appRouter = router({
     removePushToken: verifiedProcedure.input(z.object({ token: z.string().min(10).max(255) }))
       .mutation(({ ctx, input }) => removePushToken(ctx.user.id, input.token)),
   }),
+  analytics: router({
+    /** Page vue du site web (sans cookie ni IP stockée ; voir server/services/visit-tracking.ts). */
+    trackVisit: publicProcedure.input(z.object({
+      path: z.string().min(1).max(300),
+      referrer: z.string().max(500).nullish(),
+      timezone: z.string().max(64).nullish(),
+      language: z.string().max(35).nullish(),
+      screenWidth: z.number().int().min(0).max(20_000).nullish(),
+    })).mutation(async ({ ctx, input }) => {
+      try {
+        const recorded = await recordVisit({
+          ip: clientIp(ctx.req),
+          userAgent: typeof ctx.req.headers["user-agent"] === "string" ? ctx.req.headers["user-agent"] : undefined,
+          cfCountry: ctx.req.headers["cf-ipcountry"],
+          userId: ctx.user?.id ?? null,
+          input,
+        });
+        return { ok: true, recorded };
+      } catch {
+        return { ok: true, recorded: false };
+      }
+    }),
+  }),
   admin: router({
+    dashboardOverview: adminProcedure.query(() => withDashboardErrors(() => getDashboardOverview())),
+    dashboardUsers: adminProcedure.input(z.object({
+      search: z.string().trim().max(80).optional(),
+      sort: z.enum(["recent", "active", "creations", "credits"]).default("recent"),
+      limit: z.number().int().min(1).max(100).default(30),
+      offset: z.number().int().min(0).max(100_000).default(0),
+      includeDeleted: z.boolean().default(false),
+    })).query(({ input }) => withDashboardErrors(() => listDashboardUsers(input))),
+    dashboardUser: adminProcedure.input(z.object({ userId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }))
+      .query(({ input }) => withDashboardErrors(() => getDashboardUser(input.userId))),
+    dashboardVisits: adminProcedure.input(z.object({ days: dashboardRangeSchema }))
+      .query(({ input }) => withDashboardErrors(() => getDashboardVisits(input.days))),
+    dashboardCreations: adminProcedure.input(z.object({
+      days: dashboardRangeSchema,
+      kind: z.enum(["image", "video", "music"]).optional(),
+      status: z.enum(["completed", "failed", "in_progress"]).optional(),
+    })).query(({ input }) => withDashboardErrors(() => getDashboardCreations(input))),
+    dashboardEvolution: adminProcedure.input(z.object({ days: dashboardRangeSchema }))
+      .query(({ input }) => withDashboardErrors(() => getDashboardEvolution(input.days))),
+    creationMedia: adminProcedure.input(z.object({ projectId: z.string().uuid() })).mutation(({ ctx, input }) => withDashboardErrors(async () => {
+      const result = await getCreationMediaUrl(input.projectId);
+      await writeAuditLog({ actorUserId: ctx.user.id, action: "creation.media.view", targetType: "project", targetId: input.projectId, metadata: null });
+      return result;
+    })),
     cryptoProof: adminProcedure.input(z.object({ requestId: z.string().uuid() }))
       .query(({ input }) => withCryptoPaymentErrors(() => getCryptoPaymentProof({ userId: null, ...input }))),
     cryptoRequests: adminProcedure.input(z.object({

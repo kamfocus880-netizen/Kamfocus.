@@ -24,6 +24,7 @@
   "dependencies": {
     "@expo/metro-runtime": "~57.0.18",
     "@expo/vector-icons": "^15.0.2",
+    "@ip-location-db/dbip-city-mmdb": "2.3.2026060513",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@simplewebauthn/server": "^14.0.0",
     "@supabase/supabase-js": "^2.119.0",
