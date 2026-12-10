@@ -21,6 +21,8 @@ import { createFingerprint } from "./services/fingerprint";
 import { huggingFaceEditModel, huggingFaceImageModel, GEMINI_OMNI_FLASH_MODEL, LYRIA_MODEL } from "./services/media-providers";
 import { createVideoComposition } from "./services/media-service";
 import { downloadPathFor } from "./services/download-token";
+import { createShare, ShareUnavailableError } from "./services/share-links";
+import { shareUrl } from "../shared/share-links";
 import { longVideoProgress } from "./services/long-video";
 import type { MediaKind } from "./services/media-service";
 import { MANUAL_CODE_PATTERN } from "../shared/auth";
@@ -748,6 +750,21 @@ export const appRouter = router({
         };
       } catch {
         throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Le téléchargement du média est temporairement indisponible." });
+      }
+    }),
+  }),
+  shares: router({
+    /** Lien permanent kamfocus.com/s/<id> d’une création de l’utilisateur ou d’une publication du fil (créé seulement quand la personne partage). */
+    create: viewerProcedure.input(z.discriminatedUnion("source", [
+      z.object({ source: z.literal("project"), id: z.string().uuid() }),
+      z.object({ source: z.literal("post"), id: z.string().uuid() }),
+    ])).mutation(async ({ ctx, input }) => {
+      try {
+        const share = await createShare(ctx.user.id, input);
+        return { id: share.id, kind: share.kind, url: shareUrl(share.id, ENV.publicOrigin) };
+      } catch (error) {
+        if (error instanceof ShareUnavailableError) throw new TRPCError({ code: "NOT_FOUND", message: error.message });
+        throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Le lien de partage n’a pas pu être créé. Réessayez." });
       }
     }),
   }),

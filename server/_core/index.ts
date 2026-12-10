@@ -3,6 +3,7 @@ import express from "express";
 import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerStorageProxy } from "./storageProxy";
+import { registerShareRoutes } from "./share-routes";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { createCorsMiddleware } from "./cors";
@@ -78,6 +79,7 @@ async function startServer() {
   app.use(createCorsMiddleware());
   app.use("/api", createApiRateLimit());
   app.use("/media", createApiRateLimit({ global: new RateLimiter(300, 5 * 60_000), rules: [] }));
+  app.use("/s", createApiRateLimit({ global: new RateLimiter(600, 5 * 60_000), rules: [] }));
   const largeJson = express.json({ limit: LARGE_JSON_LIMIT });
   const smallJson = express.json({ limit: DEFAULT_JSON_LIMIT });
   app.use((req, res, next) => {
@@ -87,6 +89,7 @@ async function startServer() {
   });
   app.use(express.urlencoded({ limit: "100kb", extended: false }));
   registerStorageProxy(app);
+  registerShareRoutes(app);
 
   app.get("/api/health", async (_req, res) => {
     try {

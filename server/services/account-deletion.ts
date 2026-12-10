@@ -16,6 +16,7 @@ import {
   cryptoPaymentProofs,
   cryptoPaymentRequests,
   generationJobs,
+  mediaShares,
   guestGenerationUsage,
   moovPaymentProofs,
   moovPaymentRequests,
@@ -127,6 +128,8 @@ export async function deleteAccount(input: { userId: number; email: string | nul
       await tx.delete(communityComments).where(inArray(communityComments.postId, postIds));
       await tx.delete(communityPosts).where(inArray(communityPosts.id, postIds));
     }
+    await tx.delete(mediaShares).where(eq(mediaShares.userId, userId));
+    if (postIds.length) await tx.delete(mediaShares).where(inArray(mediaShares.postId, postIds));
     await tx.delete(generationJobs).where(eq(generationJobs.userId, userId));
     await tx.delete(projects).where(eq(projects.userId, userId));
     if (airtelIds.length) await tx.delete(airtelPaymentProofs).where(inArray(airtelPaymentProofs.requestId, airtelIds.map((r) => r.id)));
