@@ -16,7 +16,7 @@ import { ENV } from "./_core/env";
 import { clientIp } from "./_core/security";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, generationProcedure, publicProcedure, router, verifiedProcedure, viewerProcedure } from "./_core/trpc";
-import { storageGetSignedUrl } from "./storage";
+import { storageGetClientUrl } from "./storage";
 import { createFingerprint } from "./services/fingerprint";
 import { huggingFaceEditModel, huggingFaceImageModel, GEMINI_OMNI_FLASH_MODEL, LYRIA_MODEL } from "./services/media-providers";
 import { createVideoComposition } from "./services/media-service";
@@ -29,7 +29,7 @@ import { MANUAL_CODE_PATTERN } from "../shared/auth";
 import { AuthConfigurationError, hasPhoneIndexSecret, hasSessionSigningSecret } from "./services/auth-security";
 import { InvalidSessionError, revokeSession, rotateRefreshToken } from "./services/session-auth";
 import { issueManualVerificationCode, ManualAuthError, verifyManualCode } from "./services/manual-auth";
-import { exchangeSupabaseAccessToken, getSupabasePublicConfig, linkVerifiedEmailToAccount, SupabaseAuthError } from "./services/supabase-auth";
+import { exchangeSupabaseAccessToken, getGoogleIdentityClientId, getSupabasePublicConfig, linkVerifiedEmailToAccount, SupabaseAuthError } from "./services/supabase-auth";
 import { COMMUNITY_KINDS, COMMUNITY_REACTIONS } from "../shared/community";
 import { CREDIT_PACK_CREDITS, CREDIT_PACK_XAF, MUSIC_PRICE_CREDITS, PRICING_VERSION, VIDEO_PRICE_CREDITS, videoCreditsForDuration } from "../shared/pricing";
 import { DEFAULT_VIDEO_DURATION_SECONDS, isLongVideoDuration, videoRequestDurationSchema, type VideoRequestDurationSeconds } from "../shared/video-duration";
@@ -418,7 +418,7 @@ export const appRouter = router({
     } : null),
     publicConfig: publicProcedure.query(() => {
       const config = getSupabasePublicConfig();
-      return config ? { configured: true as const, ...config } : { configured: false as const, url: null, publishableKey: null };
+      return config ? { configured: true as const, ...config, googleClientId: getGoogleIdentityClientId() } : { configured: false as const, url: null, publishableKey: null, googleClientId: null };
     }),
     exchangeSupabase: publicProcedure.input(z.object({ accessToken: z.string().min(20).max(8_192) })).mutation(async ({ input }) => {
       try {
@@ -743,7 +743,7 @@ export const appRouter = router({
       try {
         const details = mediaDownloadDetails(project.kind, project.mediaKey, project.id);
         return {
-          url: await storageGetSignedUrl(project.mediaKey),
+          url: await storageGetClientUrl(project.mediaKey),
           expiresInSeconds: 3600,
           ...details,
           downloadPath: downloadPathFor({ key: project.mediaKey, ...details }),

@@ -13,6 +13,8 @@ export const ENV = {
   sessionJwtSecret: process.env.KAM_FOCUS_SESSION_JWT_SECRET ?? "",
   phoneIndexSecret: process.env.KAM_FOCUS_PHONE_INDEX_SECRET ?? "",
   adminEmails: process.env.KAM_FOCUS_ADMIN_EMAILS ?? "",
+  /** ID client Google (public). Défini seulement quand https://kamfocus.com est une origine JavaScript autorisée : active le bouton Google d’origine kamfocus.com. */
+  googleWebClientId: process.env.KAM_FOCUS_GOOGLE_CLIENT_ID ?? "",
   supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL ?? "",
   supabasePublishableKey: process.env.EXPO_PUBLIC_SUPABASE_KEY ?? "",
   supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",

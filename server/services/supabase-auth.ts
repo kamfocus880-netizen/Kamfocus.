@@ -75,6 +75,14 @@ export function diagnoseSupabasePublicConfig(): string | null {
   return null;
 }
 
+const GOOGLE_CLIENT_ID_PATTERN = /^[0-9]{6,}-[a-z0-9]{8,}\.apps\.googleusercontent\.com$/;
+
+/** ID client Google public pour « Se connecter avec Google » depuis kamfocus.com, ou null (repli : redirection Supabase). */
+export function getGoogleIdentityClientId(): string | null {
+  const value = ENV.googleWebClientId.trim();
+  return GOOGLE_CLIENT_ID_PATTERN.test(value) ? value : null;
+}
+
 export function getSupabasePublicConfig(): SupabasePublicConfig | null {
   if (diagnoseSupabasePublicConfig()) return null;
   const parsed = new URL(ENV.supabaseUrl.trim());

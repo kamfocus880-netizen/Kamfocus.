@@ -171,8 +171,9 @@ export function collectInlineScriptHashes(webRoot: string): string[] {
 export function buildContentSecurityPolicy(scriptHashes: string[]): string {
   return [
     "default-src 'self'",
-    `script-src 'self' ${scriptHashes.join(" ")}`.trim(),
-    "style-src 'self' 'unsafe-inline'",
+    // Google Identity Services (bouton « Continuer avec Google » d’origine kamfocus.com) : script, cadre et feuille de style de Google uniquement.
+    `script-src 'self' ${scriptHashes.join(" ")} https://accounts.google.com/gsi/client`.replace(/\s+/g, " "),
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
     "img-src 'self' data: blob: https:",
     "media-src 'self' data: blob: https:",
     "font-src 'self' data:",
@@ -180,7 +181,7 @@ export function buildContentSecurityPolicy(scriptHashes: string[]): string {
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     // Lecteurs intégrés du fil (liens partagés par l’Admin) : uniquement ces plateformes.
-    "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://www.tiktok.com https://www.instagram.com https://www.facebook.com https://web.facebook.com https://www.snapchat.com",
+    "frame-src 'self' https://accounts.google.com/gsi/ https://www.youtube-nocookie.com https://www.youtube.com https://www.tiktok.com https://www.instagram.com https://www.facebook.com https://web.facebook.com https://www.snapchat.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
