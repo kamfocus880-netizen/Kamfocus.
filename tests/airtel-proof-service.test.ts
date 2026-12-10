@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../server/db", () => ({ getDb: vi.fn() }));
 vi.mock("../server/_core/env", () => ({ ENV: { phoneIndexSecret: "test-only-index-key-not-production-01234567890123456789" } }));
 vi.mock("../server/services/auth-security", () => ({ hasPhoneIndexSecret: () => true }));
-vi.mock("../server/storage", () => ({ storagePut: vi.fn(), storageGetSignedUrl: vi.fn() }));
+vi.mock("../server/storage", () => ({ storagePut: vi.fn(), storageGetClientUrl: vi.fn() }));
 vi.mock("../server/services/airtel-receipt-vision", () => ({ readReceiptWithVision: vi.fn() }));
 import { getDb } from "../server/db";
-import { storagePut, storageGetSignedUrl } from "../server/storage";
+import { storagePut, storageGetClientUrl } from "../server/storage";
 import { readReceiptWithVision } from "../server/services/airtel-receipt-vision";
 import { decodeReceipt, getAirtelProof, submitAirtelProof } from "../server/services/airtel-receipts";
 import { airtelPaymentRequests, airtelPaymentProofs, wallets, transactions } from "../drizzle/schema";
@@ -38,7 +38,7 @@ function mockDb(selects: unknown[][]) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(storagePut).mockResolvedValue({ key: "private-stored-key", url: "/media/not-returned" });
-  vi.mocked(storageGetSignedUrl).mockResolvedValue("https://example.test/temporary-receipt");
+  vi.mocked(storageGetClientUrl).mockResolvedValue("https://example.test/temporary-receipt");
 });
 describe("bounded authenticated payment proof service (memory only)", () => {
   it("rejects plain text, wrong signatures and actual oversized bytes before storage or AI", () => {
@@ -51,7 +51,7 @@ describe("bounded authenticated payment proof service (memory only)", () => {
   it("does not issue any storage URL for an inaccessible request", async () => {
     mockDb([[]]);
     await expect(getAirtelProof({ userId: 8, requestId: id })).rejects.toMatchObject({ kind: "not_found" });
-    expect(storageGetSignedUrl).not.toHaveBeenCalled();
+    expect(storageGetClientUrl).not.toHaveBeenCalled();
   });
   it("reads a proof without analysis or ledger writes", async () => {
     const db = mockDb([[request], [proof]]);

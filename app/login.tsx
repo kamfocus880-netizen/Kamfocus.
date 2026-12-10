@@ -31,6 +31,8 @@ import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization
 import { LegalLinks } from "@/components/legal-links";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { googleSignInErrorMessage, signInWithGoogle } from "@/lib/google-auth";
+import { GoogleIdentityButton } from "@/components/google-identity-button";
+import { loadGoogleIdentityClientId, signInWithGoogleCredential } from "@/lib/google-identity";
 import { FacebookSignInButton } from "@/components/facebook-sign-in-button";
 import { facebookSignInErrorMessage, isFacebookProviderEnabled, signInWithFacebook } from "@/lib/facebook-auth";
 import { authenticateWithPasskey, isPasskeyAvailable } from "@/lib/passkey-auth";
@@ -69,7 +71,7 @@ function TextAction({
 export default function EmailLoginScreen() {
   useThemeContext();
   const router = useRouter();
-  const { t, number } = useLocalization();
+  const { t, number, locale } = useLocalization();
   const { serverAuthenticated, serverAuthLoading } = useAuth();
   const providers = trpc.auth.providers.useQuery();
   // ?mode=signup (ex. suggestion « Essayer » d’un visiteur) : ouvrir directement l’inscription.
@@ -94,6 +96,9 @@ export default function EmailLoginScreen() {
   const passkeysUsable = !browser.inApp && isPasskeyAvailable(providers.data?.passkeys === true);
   // Le bouton Facebook n’apparaît que si le fournisseur Facebook est activé dans Supabase.
   const [facebookEnabled, setFacebookEnabled] = useState(false);
+  // Bouton Google d’origine kamfocus.com (web) : actif seulement si le serveur fournit l’ID client ; sinon redirection classique.
+  const [googleClientId, setGoogleClientId] = useState<string | null>(null);
+  const [googleIdentityFailed, setGoogleIdentityFailed] = useState(false);
 
   useEffect(() => {
     if (!serverAuthLoading && serverAuthenticated) router.replace("/(tabs)" as never);
@@ -354,6 +359,30 @@ export default function EmailLoginScreen() {
 
   useEffect(() => {
     let active = true;
+    void loadGoogleIdentityClientId().then((id) => { if (active) setGoogleClientId(id); });
+    return () => { active = false; };
+  }, []);
+
+  const continueWithGoogleCredential = async (credential: string, rawNonce: string) => {
+    if (operationInFlight.current) return;
+    operationInFlight.current = true;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await signInWithGoogleCredential(credential, rawNonce);
+      // The shared auth hook observes the server-authenticated session and performs navigation.
+      setNotice("Connexion avec Google réussie. Redirection en cours…");
+      setNoticeTone("success");
+    } catch (error) {
+      setNotice(googleSignInErrorMessage(error));
+      setNoticeTone("warning");
+    }
+    operationInFlight.current = false;
+    setBusy(false);
+  };
+
+  useEffect(() => {
+    let active = true;
     void isFacebookProviderEnabled().then((enabled) => { if (active) setFacebookEnabled(enabled); });
     return () => { active = false; };
   }, []);
@@ -388,6 +417,15 @@ export default function EmailLoginScreen() {
         <InlineNotice tone="warning">
           La connexion avec Google n’est pas possible dans ce navigateur intégré. Ouvrez Kam Focus dans Safari ou Chrome, ou utilisez votre adresse courriel ci-dessous.
         </InlineNotice>
+      ) : googleClientId && Platform.OS === "web" && !googleIdentityFailed ? (
+        <GoogleIdentityButton
+          clientId={googleClientId}
+          signup={mode === "signup"}
+          locale={locale}
+          disabled={busy}
+          onCredential={(credential, rawNonce) => void continueWithGoogleCredential(credential, rawNonce)}
+          onError={() => setGoogleIdentityFailed(true)}
+        />
       ) : (
         <GoogleSignInButton
           title={mode === "signup" ? "S’inscrire avec Google" : "Continuer avec Google"}
