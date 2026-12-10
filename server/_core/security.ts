@@ -178,7 +178,8 @@ export function buildContentSecurityPolicy(scriptHashes: string[]): string {
     "connect-src 'self' https: wss:",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
-    "frame-src 'self'",
+    // Lecteurs intégrés du fil (liens partagés par l’Admin) : uniquement ces plateformes.
+    "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://www.tiktok.com https://www.instagram.com https://www.facebook.com https://web.facebook.com https://www.snapchat.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
