@@ -27,6 +27,7 @@ const SKIPPED_FILES = new Set([
   "components/admin-credit-bonus.tsx",
   "components/admin-crypto-payments.tsx",
   "app/admin.tsx",
+  // components/admin-dashboard/* : tableau de bord réservé à l’Admin (en français), exclu plus bas.
   "app/dev/theme-lab.tsx",
 ]);
 // Server and shared files: only the ones whose messages are returned to people.
@@ -77,7 +78,8 @@ function check(path: string, failures: string[]) {
 
 describe("tous les textes français pouvant s’afficher sont traduits", () => {
   it("écrans, composants, bibliothèques et hooks", () => {
-    const files = CLIENT_DIRS.flatMap((dir) => walk(join(root, dir))).filter((path) => !SKIPPED_FILES.has(relative(root, path)));
+    const files = CLIENT_DIRS.flatMap((dir) => walk(join(root, dir)))
+      .filter((path) => !SKIPPED_FILES.has(relative(root, path)) && !relative(root, path).startsWith("components/admin-dashboard/"));
     expect(files.length).toBeGreaterThan(60);
     const failures: string[] = [];
     for (const path of files) check(path, failures);
