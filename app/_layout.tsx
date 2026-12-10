@@ -21,6 +21,7 @@ import { trpc, createTRPCClient } from "@/lib/trpc";
 import { getCachedServerAuthUser, refreshServerAuth, subscribeServerAuth } from "@/lib/server-auth";
 import { SESSION_REFRESH_TOKEN_KEY, SESSION_TOKEN_KEY } from "@/constants/app";
 import { NotificationsBootstrap } from "@/components/notifications-bootstrap";
+import { VisitTracker } from "@/components/visit-tracker";
 import { AppErrorFallback } from "@/components/app-error-boundary";
 import { queryRetryDelay, shouldRetryQuery } from "@/lib/query-retry";
 
@@ -121,6 +122,7 @@ export default function RootLayout() {
           <QueryClientProvider client={queryClient}>
             <SessionQueryCacheGuard />
             <NotificationsBootstrap />
+            <VisitTracker />
             <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="admin" />
