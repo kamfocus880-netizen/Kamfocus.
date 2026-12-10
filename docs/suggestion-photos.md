@@ -4,7 +4,9 @@ Demande du propriétaire : « à chaque fois qu’un utilisateur ouvre [l’appl
 
 ## Ce que voit l’utilisateur
 - À chaque ouverture de l’application (nouveau lancement sur mobile, nouvelle session d’onglet sur le web), une feuille en bas de l’écran (mobile) ou une fenêtre centrée (ordinateur, ≥ 768 px) apparaît après environ 0,7 s.
-- Contenu : un exemple de photo créée avec Kam Focus (badge « Gratuit »), le titre **« Créez des photos gratuitement »**, le texte « Transformez vos idées en images ou retouchez vos photos, sans utiliser de crédits. », un bouton principal **« Essayer »** et **« Plus tard »**.
+- Contenu : un exemple de photo créée avec Kam Focus (badge « Gratuit »), le titre **« Créez des photos gratuitement »**, le texte « Transformez vos idées en images ou retouchez vos photos, sans utiliser de crédits. », une deuxième ligne « Les vidéos et la musique utilisent des crédits, qui servent à faire fonctionner nos serveurs. », un bouton principal **« Essayer »** et **« Plus tard »**.
+
+Ajout du 10 déc. 2026 (~23:30) : la deuxième ligne précise que les vidéos et la musique utilisent des crédits, qui servent à faire fonctionner les serveurs. Vérifié dans le code : vidéo = 300 crédits pour 8 s (`VIDEO_CREDITS_PER_8_SECONDS`, proportionnel à la durée), musique = 150 crédits (`MUSIC_PRICE_CREDITS`), tous deux réservés à la création du travail (`server/routers.ts`). Traduite en anglais, arabe et bengali.
 - « Essayer » ouvre le générateur de photos (`/(tabs)/photos`). « Plus tard », le fond sombre, la poignée ou le bouton retour ferment la suggestion.
 - Traduite en anglais, arabe (droite à gauche, badge et flèche inversés) et bengali.
 
