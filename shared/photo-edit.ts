@@ -39,10 +39,16 @@ export const photoEditRequestSchema = z.object({
   if (input.mode === "merge" && input.references.length < 2) context.addIssue({ code: "custom", message: "Choisissez au moins deux photos à fusionner." });
 });
 
+/**
+ * Identity lock sent with every photo edit (English: image models follow it best). The face is the
+ * highest priority; the requested operation only applies to everything around it.
+ */
+export const PHOTO_FACE_LOCK_INSTRUCTION = "IDENTITY LOCK (highest priority, overrides every other instruction): every person's face must stay exactly identical to the supplied photo. Keep the same face shape, forehead, eyebrows, eyes and eye spacing, nose, lips and mouth, teeth, jawline, chin, ears, skin tone and skin texture, freckles, moles, scars and marks, beard or facial hair, hairline, hairstyle, apparent age, gender and expression. Do not beautify, smooth, slim, whiten, lighten, darken, rejuvenate or restyle the face, do not redraw or regenerate it, and never blend or swap identities. Copy the face from the photo as faithfully as possible; change only what is explicitly requested outside the face. If a face is small or unclear, leave it as in the source instead of inventing details. Keep every face large, sharp, well lit and clearly visible in the result (do not crop it, hide it or make it tiny), and keep the person's head angle and gaze unless asked otherwise.";
+
 export function photoEditPrompt(mode: PhotoEditMode, prompt: string, count: number): string {
-  const preserve = "Préserver l’identité de chaque personne et les traits de chaque visage : forme du visage, yeux, nez, bouche, couleur de peau, âge apparent et caractéristiques distinctives. Ne pas mélanger les visages ni les transformer, garder la texture naturelle de la peau. Ne modifier que ce qui est demandé et ne pas inventer de détails de visage absents ou illisibles.";
   const operation = mode === "enhance"
-    ? "Améliorer la photo jointe avec retenue : éclairage et couleurs naturels, bruit réduit et netteté modérée. Garder le cadrage, les proportions, les sujets et le décor. Aucune embellissement ou modification de morphologie."
-    : `Fusionner les ${count} photos jointes dans une seule scène cohérente. Conserver les sujets et personnes des différentes photos comme individus distincts. Adapter la lumière, l’échelle et le placement pour une scène naturelle, pas un collage en panneaux ni une fusion d’identités. L’ordre des photos correspond à celui affiché à l’utilisateur.`;
-  return `${operation}\n${preserve}${prompt ? `\nDemande complémentaire de l’utilisateur : ${prompt}` : ""}`;
+    ? "Task: lightly enhance the supplied photo only: natural lighting and colors, reduced noise, moderate sharpness. Keep the framing, proportions, subjects, clothing and background. No beautification and no change of body shape or face."
+    : `Task: merge the ${count} supplied photos into one coherent, natural scene. Each photo shows a different person or subject (the photos are in the order shown to the user; they may arrive as separate images or as panels of one reference board). Every person appears exactly once, as a distinct individual, with the face from their own photo. Adapt lighting, scale and placement naturally; the result is one single scene, not a collage or a split-panel image, and never a fusion of identities. Frame the people so their faces stay prominent.`;
+  const user = prompt ? `\nUser request (apply it to the scene, clothing, background and style only, never to the faces): ${prompt}` : "";
+  return `${PHOTO_FACE_LOCK_INSTRUCTION}\n${operation}${user}\nReminder: the faces must be pixel-faithful to the supplied photo(s); never alter, redraw or restyle them.`;
 }

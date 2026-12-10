@@ -54,9 +54,18 @@ export const VIDEO_SUGGESTIONS: ReadonlyArray<VideoSuggestion> = [
   { id: "curious-fox", title: "Renard", icon: "paw-outline", prompt: "Un renard roux explore la forêt au lever du soleil." },
 ];
 
+/**
+ * Identity lock for any clip built from a person's photo (English: the video model follows it best).
+ * Shared by the reference-photo prompt and the source-video prompt.
+ */
+export const VIDEO_FACE_LOCK_INSTRUCTION = "\n\nFace identity lock (English, highest priority): the face of every referenced person must be the exact same face as in the reference photo, not a similar one: same face shape, forehead, eyebrows, eyes, nose, lips, teeth, jawline, ears, skin tone and texture, moles, scars, facial hair, hairline and hairstyle, apparent age and gender. Do not beautify, smooth, slim, whiten, darken, age, rejuvenate, restyle or re-imagine the face, and do not let it drift, morph or change between frames. If the description conflicts with keeping the face recognizable, keep the face.";
+
+/** Framing for a clip built from reference photos only (not used when an existing source clip fixes the framing). */
+export const VIDEO_FACE_FOCUS_INSTRUCTION = "\n\nFace focus and framing (English): the person's face is the priority of every shot. Open on a medium close-up or close-up (head and shoulders) that matches the reference photo's face, lighting and framing, then follow the described action. Unless the description explicitly asks for another framing, keep the face large in frame, sharp, well lit, mostly facing the camera and visible in every frame, including when the person moves or turns; avoid distant wide shots, tiny faces, long profile views, and shots where the face is hidden or blurred.";
+
 export function videoPromptWithReferences(prompt: string, count: number): string {
   const identityInstructions = count
-    ? `\n\nReference identity instructions (English): Use the ${count} attached image(s) as the canonical visual references for the subject(s) they depict. When image 1 contains the main character, use it as the primary identity anchor. Keep each character's face shape, eye spacing, nose, mouth, skin tone, hair, age cues, distinctive marks, proportions and clothing as consistent as possible across every frame. Associate each reference only with its matching subject; never merge, swap or invent identities. Do not paste a static face onto a moving body. Still images define appearance, not motion or opening/ending frames.`
+    ? `\n\nReference identity instructions (English): Use the ${count} attached image(s) as the canonical visual references for the subject(s) they depict. When image 1 contains the main character, use it as the primary identity anchor. Keep each character's face shape, eye spacing, nose, mouth, skin tone, hair, age cues, distinctive marks, proportions and clothing as consistent as possible across every frame. Associate each reference only with its matching subject; never merge, swap or invent identities. Do not paste a static face onto a moving body. Still images define appearance, not motion.${VIDEO_FACE_LOCK_INSTRUCTION}${VIDEO_FACE_FOCUS_INSTRUCTION}`
     : "";
   const motionInstructions = "\n\nTemporal motion instructions (English): Animate actions continuously and coherently from frame to frame. Follow the action order, direction, pose changes, speed and timing described above; keep subject movement consistent with camera movement. Avoid lag, temporal drift, jitter, teleporting, frozen or duplicated limbs, ghosting, motion trails and abrupt speed changes. Keep pacing consistent within the requested duration, with no added pauses unless requested. A fixed image guides appearance only; provide a source video when an existing movement or exact timing must be matched.";
   return `${prompt}${identityInstructions}${motionInstructions}`;
