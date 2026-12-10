@@ -1,11 +1,12 @@
 import { useThemeContext } from "@/lib/theme-provider";
 import { useState } from "react";
-import { ActivityIndicator } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import { LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import { router } from "expo-router";
 import { GenerationProgress } from "@/components/generation-progress";
 import { GeneratedMediaActions } from "@/components/generated-media-actions";
 import { SaveMediaButton } from "@/components/save-media-button";
+import { ShareLinkButtons } from "@/components/share-link-buttons";
 import { GlassCard, InlineNotice, KAM, Pill, PrimaryButton, Screen, ScreenHeader, ui } from "@/components/kam-focus-ui";
 import { useAuth } from "@/hooks/use-auth";
 import { trpc } from "@/lib/trpc";
@@ -57,10 +58,13 @@ export default function ProjectsScreen() {
           {inProgress ? <GenerationProgress status={project.status} progressPercent={project.progressPercent} progressLabel={project.progressLabel} createdAt={project.createdAt} /> : null}
           {project.status === "completed" && project.hasMedia ? project.kind === "video" || project.kind === "music"
             ? <GeneratedMediaActions projectId={project.id} kind={project.kind} />
-            : <SaveMediaButton getSource={async () => {
-              const result = await download.mutateAsync({ projectId: project.id });
-              return { url: result.url, downloadPath: result.downloadPath, fileName: result.fileName, contentType: result.contentType, kind: "image" as const };
-            }} /> : null}
+            : <View style={{ gap: 8 }}>
+              <ShareLinkButtons source="project" id={project.id} />
+              <SaveMediaButton getSource={async () => {
+                const result = await download.mutateAsync({ projectId: project.id });
+                return { url: result.url, downloadPath: result.downloadPath, fileName: result.fileName, contentType: result.contentType, kind: "image" as const };
+              }} />
+            </View> : null}
         </GlassCard>;
       }) : null}
     </Screen>

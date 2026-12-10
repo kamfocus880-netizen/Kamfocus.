@@ -5,6 +5,7 @@ import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization
 import type { ImagePickerAsset } from "expo-image-picker";
 import { router } from "expo-router";
 import { SaveMediaButton } from "@/components/save-media-button";
+import { ShareLinkButtons } from "@/components/share-link-buttons";
 import type { SaveMediaInput } from "@/lib/save-media-types";
 import { GenerationProgress } from "@/components/generation-progress";
 import { PhotoEditPicker } from "@/components/photo-edit-picker";
@@ -240,6 +241,7 @@ export default function PhotosScreen() {
           style={{ width: "100%", aspectRatio: previewAspect, borderRadius: 14, backgroundColor: KAM.surfaceStrong }}
         /> : null}
         {jobId && job.data?.status === "completed" ? <SaveMediaButton getSource={getImageSource} disabled={!projectId} /> : null}
+        {jobId && job.data?.status === "completed" && projectId ? <ShareLinkButtons source="project" id={projectId} /> : null}
         {job.error ? <InlineNotice tone="warning">Le résultat n’a pas pu être actualisé. Consultez vos projets.</InlineNotice> : null}
       </GlassCard>
     </Screen>
