@@ -5,7 +5,9 @@ import type { CommunityKind, CommunityReaction } from "../../shared/community";
 import { isSafeCommunityLink } from "../../shared/community";
 import { getDb, writeAuditLog } from "../db";
 import { COMMUNITY_CONTENT_TYPES, COMMUNITY_PHOTO_MAX_BYTES, COMMUNITY_VIDEO_MAX_BYTES, extensionForCommunityMedia } from "../../shared/community";
-import { storageCreateUploadUrl, storageGetSignedUrl } from "../storage";
+import { storageCreateUploadUrl, storageGetSignedUrl, storagePut } from "../storage";
+import { buildLinkPreview, fetchThumbnail } from "./link-preview";
+import { downloadPathFor } from "./download-token";
 
 export class CommunityRateLimitError extends Error {
   constructor() {
@@ -138,6 +140,16 @@ export async function listCommunityFeed(viewerUserId: number | null, includeHidd
     if (post.mediaKey) {
       try { mediaUrl = await storageGetSignedUrl(post.mediaKey); } catch { mediaUrl = null; }
     }
+    let previewImageUrl: string | null = post.previewImageUrl;
+    if (post.previewImageKey) {
+      try { previewImageUrl = await storageGetSignedUrl(post.previewImageKey); } catch { previewImageUrl = post.previewImageUrl; }
+    }
+    const mediaExtension = post.mediaKey ? /\.([a-z0-9]+)$/i.exec(post.mediaKey)?.[1]?.toLowerCase() ?? "" : "";
+    const mediaType = post.kind === "video" ? "video/mp4" : mediaExtension === "png" ? "image/png" : mediaExtension === "webp" ? "image/webp" : "image/jpeg";
+    const downloadFileName = `kam-focus-${post.kind === "video" ? "video" : "photo"}-${post.id.slice(0, 8)}.${post.kind === "video" ? "mp4" : mediaExtension || "jpg"}`;
+    const downloadPath = post.mediaKey && (post.kind === "photo" || post.kind === "video")
+      ? downloadPathFor({ key: post.mediaKey, fileName: downloadFileName, contentType: mediaType })
+      : null;
     const preview = (commentsByPost.get(post.id) ?? []).reverse().map((comment) => ({
       id: comment.id,
       content: comment.content,
@@ -150,7 +162,16 @@ export async function listCommunityFeed(viewerUserId: number | null, includeHidd
       kind: post.kind,
       content: post.content,
       mediaUrl,
+      downloadPath,
+      downloadFileName: downloadPath ? downloadFileName : null,
+      downloadContentType: downloadPath ? mediaType : null,
       linkUrl: post.linkUrl,
+      platform: post.platform,
+      sourceUrl: post.sourceUrl ?? post.linkUrl,
+      embedUrl: post.embedUrl,
+      previewTitle: post.previewTitle,
+      previewAuthor: post.previewAuthor,
+      previewImageUrl,
       createdAt: post.createdAt,
       isHidden: Boolean(post.hiddenAt),
       commentCount: countByPost.get(post.id) ?? 0,
@@ -185,6 +206,38 @@ export async function listCommunityComments(postId: string, viewerUserId: number
   }));
 }
 
+/**
+ * Lien partagé (YouTube, TikTok, Instagram, Facebook, Snapchat, image, page web) : reconnaît la plateforme,
+ * prépare le lecteur intégré et garde titre, auteur et miniature dans la publication.
+ * Ne bloque jamais la publication : sans aperçu, le fil affiche une carte avec le lien.
+ */
+export async function prepareLinkPost(postId: string, linkUrl: string) {
+  try {
+    const preview = await buildLinkPreview(linkUrl);
+    let previewImageKey: string | null = null;
+    if (preview.imageUrl) {
+      const thumbnail = await fetchThumbnail(preview.imageUrl);
+      if (thumbnail) {
+        try {
+          previewImageKey = (await storagePut(`kam-focus/community-previews/${postId}.${thumbnail.extension}`, thumbnail.bytes, thumbnail.contentType)).key;
+        } catch { previewImageKey = null; }
+      }
+    }
+    return {
+      platform: preview.platform,
+      sourceUrl: preview.sourceUrl,
+      embedUrl: preview.embedUrl,
+      previewTitle: preview.title,
+      previewAuthor: preview.author,
+      previewImageKey,
+      previewImageUrl: previewImageKey ? null : preview.imageUrl,
+    };
+  } catch (error) {
+    console.error(`[community] aperçu du lien indisponible : ${error instanceof Error ? error.message : "erreur"}`);
+    return null;
+  }
+}
+
 export async function publishCommunityPost(input: {
   authorUserId: number;
   kind: CommunityKind;
@@ -207,6 +260,7 @@ export async function publishCommunityPost(input: {
   }
   const id = randomUUID();
   const createdAt = new Date();
+  const social = input.kind === "link" && input.linkUrl ? await prepareLinkPost(id, input.linkUrl) : null;
   await db.insert(communityPosts).values({
     id,
     authorUserId: input.authorUserId,
@@ -214,6 +268,7 @@ export async function publishCommunityPost(input: {
     content,
     mediaKey: input.mediaKey ?? null,
     linkUrl: input.linkUrl ?? null,
+    ...(social ?? {}),
     createdAt,
     updatedAt: createdAt,
   });
