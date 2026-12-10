@@ -115,6 +115,7 @@ export function PhotoSuggestion() {
               </View>
               <Text accessibilityRole="header" style={[styles.title, wide && { textAlign: isRTL ? "right" : "left" }]}>{"Créez des photos gratuitement"}</Text>
               <Text style={[styles.body, wide && { textAlign: isRTL ? "right" : "left" }]}>{"Transformez vos idées en images ou retouchez vos photos, sans utiliser de crédits."}</Text>
+              <Text style={[styles.note, wide && { textAlign: isRTL ? "right" : "left" }]}>{"Les vidéos et la musique utilisent des crédits, qui servent à faire fonctionner nos serveurs."}</Text>
               <View style={[styles.actions, wide && styles.actionsWide]}>
                 <Pressable
                   accessibilityRole="button"
@@ -160,6 +161,7 @@ const styles = StyleSheet.create({
   iconCircle: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: KAM.selection },
   title: { color: KAM.text, fontSize: 22, lineHeight: 28, fontWeight: "800", textAlign: "center" },
   body: { color: KAM.muted, fontSize: 14, lineHeight: 20, textAlign: "center" },
+  note: { color: KAM.muted, fontSize: 12, lineHeight: 17, textAlign: "center", paddingHorizontal: 6 },
   actions: { gap: 8, marginTop: 8 },
   actionsWide: { marginTop: 14 },
   primary: { minHeight: 50, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: KAM.violet, paddingHorizontal: 18 },
