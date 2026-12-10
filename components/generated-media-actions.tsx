@@ -7,6 +7,8 @@ import * as Sharing from "expo-sharing";
 import { LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import { trpc } from "@/lib/trpc";
 import { GlassCard, InlineNotice, KAM, PrimaryButton, ui } from "@/components/kam-focus-ui";
+import { SaveMediaButton } from "@/components/save-media-button";
+import type { SaveMediaInput } from "@/lib/save-media-types";
 
 type GeneratedMediaKind = "video" | "music";
 type DownloadInfo = {
@@ -14,6 +16,7 @@ type DownloadInfo = {
   fileName: string;
   contentType: string;
   expiresInSeconds: number;
+  downloadPath?: string | null;
 };
 
 function VideoPreview({ uri }: { uri: string }) {
@@ -59,7 +62,7 @@ async function downloadToCache(info: DownloadInfo, projectId: string): Promise<s
 export function GeneratedMediaActions({ projectId, kind }: { projectId: string; kind: GeneratedMediaKind }) {
   const { t } = useLocalization();
   const [mediaUri, setMediaUri] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"preview" | "download" | "share" | null>(null);
+  const [busy, setBusy] = useState<"preview" | "share" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const getDownloadInfo = trpc.projects.downloadUrl.useMutation();
 
@@ -86,61 +89,9 @@ export function GeneratedMediaActions({ projectId, kind }: { projectId: string; 
     }
   };
 
-  const saveMedia = async () => {
-    setBusy("download");
-    setNotice(null);
-    let cachedUri: string | null = null;
-    try {
-      const info = await getInfo();
-      if (Platform.OS === "web") {
-        if (typeof document === "undefined") throw new Error("Le navigateur n’est pas disponible.");
-        const link = document.createElement("a");
-        link.href = info.url;
-        link.download = info.fileName;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setNotice(t("Le média est ouvert dans un nouvel onglet. Utilisez le contrôle de téléchargement du lecteur ou du navigateur."));
-        return;
-      }
-
-      cachedUri = await downloadToCache(info, projectId);
-      if (Platform.OS === "android") {
-        const access = FileSystem.StorageAccessFramework;
-        const startAt = access.getUriForDirectoryInRoot("Download");
-        const permission = await access.requestDirectoryPermissionsAsync(startAt);
-        if (!permission.granted || !permission.directoryUri) {
-          setNotice(t("Le téléchargement a été annulé."));
-          return;
-        }
-        const extension = /\.([^.]+)$/.exec(info.fileName)?.[1];
-        const baseName = extension ? info.fileName.slice(0, -(extension.length + 1)) : info.fileName;
-        const destination = await access.createFileAsync(permission.directoryUri, baseName, info.contentType);
-        await FileSystem.copyAsync({ from: cachedUri, to: destination });
-        setNotice(t("Le média a été enregistré dans le dossier choisi."));
-        return;
-      }
-
-      const available = await Sharing.isAvailableAsync();
-      if (!available) {
-        await Linking.openURL(info.url);
-        setNotice(t("Le média est ouvert dans un nouvel onglet. Utilisez le contrôle de téléchargement du lecteur ou du navigateur."));
-        return;
-      }
-      await Sharing.shareAsync(cachedUri, {
-        mimeType: info.contentType,
-        UTI: kind === "video" ? "public.movie" : "public.audio",
-        dialogTitle: t("Enregistrer la création"),
-      });
-      setNotice(t("Dans le menu qui s’ouvre, choisissez « Enregistrer dans Fichiers » pour garder le média."));
-    } catch {
-      setNotice(t("La création ne peut pas être téléchargée pour le moment. Réessayez."));
-    } finally {
-      if (cachedUri) await cleanup(cachedUri);
-      setBusy(null);
-    }
+  const getSaveSource = async (): Promise<SaveMediaInput> => {
+    const info = await getInfo();
+    return { url: info.url, downloadPath: info.downloadPath, fileName: info.fileName, contentType: info.contentType, kind: kind === "video" ? "video" : "music" };
   };
 
   const shareMedia = async () => {
@@ -201,14 +152,6 @@ export function GeneratedMediaActions({ projectId, kind }: { projectId: string; 
           style={{ flex: 1 }}
         />
         <PrimaryButton
-          title={busy === "download" ? "Téléchargement…" : "Télécharger"}
-          icon="download-outline"
-          secondary
-          onPress={() => void saveMedia()}
-          disabled={Boolean(busy)}
-          style={{ flex: 1 }}
-        />
-        <PrimaryButton
           title={busy === "share" ? "Préparation…" : "Partager"}
           icon="share-social-outline"
           secondary
@@ -217,6 +160,7 @@ export function GeneratedMediaActions({ projectId, kind }: { projectId: string; 
           style={{ flex: 1 }}
         />
       </View>
+      <SaveMediaButton getSource={getSaveSource} disabled={Boolean(busy)} />
       <Text style={ui.body}>{t("Le partage ouvre les applications installées compatibles; la publication directe n’est pas automatique.")}</Text>
       {notice ? <InlineNotice tone="muted">{notice}</InlineNotice> : null}
     </GlassCard>

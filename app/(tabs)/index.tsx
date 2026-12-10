@@ -11,6 +11,7 @@ import { Field, GlassCard, InlineNotice, KAM, Pill, PrimaryButton, Screen, Scree
 import { HomeRulesModal } from "@/components/home-rules-modal";
 import { useAuth } from "@/hooks/use-auth";
 import { trpc } from "@/lib/trpc";
+import { linkPlatformLabel, normalizeLinkUrl, parseSocialLink } from "@/shared/social-links";
 
 type PickedMedia = { uri: string; fileName: string; defaultName: boolean; contentType: string; size: number };
 
@@ -143,7 +144,7 @@ export default function HomeScreen() {
         kind: draftKind,
         content: draft.trim(),
         ...(mediaKey ? { mediaKey } : {}),
-        ...(draftKind === "link" ? { linkUrl: linkUrl.trim() } : {}),
+        ...(draftKind === "link" ? { linkUrl: normalizeLinkUrl(linkUrl)?.toString() ?? linkUrl.trim() } : {}),
       });
     } catch {
       setNotice("La publication n’a pas pu être envoyée. Vérifiez votre connexion et réessayez.");
@@ -151,6 +152,7 @@ export default function HomeScreen() {
   };
 
   const busy = uploadTarget.isPending || publish.isPending;
+  const detectedLabel = draftKind === "link" ? linkPlatformLabel(parseSocialLink(linkUrl)?.platform) : null;
 
   return (
     <Screen>
@@ -197,7 +199,8 @@ export default function HomeScreen() {
           </View>
           {draftKind !== "link" ? <Field label={draftKind === "text" ? "Votre message" : "Petit texte (facultatif)"} value={draft} onChangeText={setDraft} placeholder={draftKind === "text" ? "Écrivez votre annonce…" : "Ajoutez quelques mots…"} multiline maxLength={4_000} /> : <>
             <Field label="Petit texte (facultatif)" value={draft} onChangeText={setDraft} placeholder="Dites de quoi parle ce lien…" maxLength={1_000} />
-            <Field label="Lien sécurisé" value={linkUrl} onChangeText={setLinkUrl} placeholder="https://…" autoCapitalize="none" keyboardType="url" maxLength={2_048} />
+            <Field label="Lien du réseau social ou de la page" value={linkUrl} onChangeText={setLinkUrl} placeholder="Collez ici un lien YouTube, TikTok, Instagram, Facebook ou Snapchat…" autoCapitalize="none" keyboardType="url" maxLength={2_048} />
+            {linkUrl.trim() ? <Text style={ui.body}>{detectedLabel ? t("Détecté : {0}. Le fil le lira automatiquement, sans le son.", detectedLabel) : t("Lien non reconnu : le fil affichera une carte avec un aperçu.")}</Text> : null}
           </>}
           {draftKind === "photo" || draftKind === "video" ? <>
             <PrimaryButton title={pickedMedia ? "Changer le fichier choisi" : draftKind === "photo" ? "Choisir une photo" : "Choisir une vidéo"} icon={draftKind === "photo" ? "image-outline" : "videocam-outline"} secondary onPress={() => void selectMedia()} />

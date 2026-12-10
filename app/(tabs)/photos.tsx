@@ -1,9 +1,11 @@
 import { useThemeContext } from "@/lib/theme-provider";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, Linking, View } from "react-native";
+import { ActivityIndicator, Image, View } from "react-native";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import type { ImagePickerAsset } from "expo-image-picker";
 import { router } from "expo-router";
+import { SaveMediaButton } from "@/components/save-media-button";
+import type { SaveMediaInput } from "@/lib/save-media-types";
 import { GenerationProgress } from "@/components/generation-progress";
 import { PhotoEditPicker } from "@/components/photo-edit-picker";
 import { Field, GlassCard, InlineNotice, KAM, Pill, PrimaryButton, Screen, ScreenHeader, ui } from "@/components/kam-focus-ui";
@@ -132,15 +134,10 @@ export default function PhotosScreen() {
     }
   };
 
-  const openResult = async () => {
-    if (!projectId || !job.data?.hasResult) return;
-    try {
-      const result = await download.mutateAsync({ projectId });
-      await Linking.openURL(result.url);
-    } catch {
-      setNoticeTone("warning");
-      setNotice(t("L’image ne peut pas être ouverte pour le moment. Réessayez plus tard."));
-    }
+  const getImageSource = async (): Promise<SaveMediaInput> => {
+    if (!projectId) throw new Error("download-failed");
+    const result = await download.mutateAsync({ projectId });
+    return { url: result.url, downloadPath: result.downloadPath, fileName: result.fileName, contentType: result.contentType, kind: "image" };
   };
 
   const modes: { id: PhotoMode; label: string }[] = [
@@ -242,7 +239,7 @@ export default function PhotosScreen() {
           resizeMode="contain"
           style={{ width: "100%", aspectRatio: previewAspect, borderRadius: 14, backgroundColor: KAM.surfaceStrong }}
         /> : null}
-        {jobId && job.data?.status === "completed" ? <PrimaryButton title="Ouvrir l’image" icon="download-outline" secondary onPress={() => void openResult()} disabled={download.isPending} /> : null}
+        {jobId && job.data?.status === "completed" ? <SaveMediaButton getSource={getImageSource} disabled={!projectId} /> : null}
         {job.error ? <InlineNotice tone="warning">Le résultat n’a pas pu être actualisé. Consultez vos projets.</InlineNotice> : null}
       </GlassCard>
     </Screen>

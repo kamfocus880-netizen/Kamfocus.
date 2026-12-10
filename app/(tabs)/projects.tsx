@@ -1,10 +1,11 @@
 import { useThemeContext } from "@/lib/theme-provider";
 import { useState } from "react";
-import { ActivityIndicator, Linking } from "react-native";
+import { ActivityIndicator } from "react-native";
 import { LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import { router } from "expo-router";
 import { GenerationProgress } from "@/components/generation-progress";
 import { GeneratedMediaActions } from "@/components/generated-media-actions";
+import { SaveMediaButton } from "@/components/save-media-button";
 import { GlassCard, InlineNotice, KAM, Pill, PrimaryButton, Screen, ScreenHeader, ui } from "@/components/kam-focus-ui";
 import { useAuth } from "@/hooks/use-auth";
 import { trpc } from "@/lib/trpc";
@@ -25,26 +26,12 @@ export default function ProjectsScreen() {
   useThemeContext();
   const { serverAuthenticated, serverAuthLoading } = useAuth();
   const { t, number, date } = useLocalization();
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice] = useState<string | null>(null);
   const projects = trpc.projects.list.useQuery(undefined, {
     enabled: serverAuthenticated,
     refetchInterval: (query) => serverAuthenticated && query.state.data?.some((item) => ["queued", "processing", "retry_wait"].includes(item.status)) ? 5_000 : false,
   });
   const download = trpc.projects.downloadUrl.useMutation();
-
-  const openProject = async (projectId: string) => {
-    if (!serverAuthenticated) {
-      router.push("/login" as never);
-      return;
-    }
-    setNotice(null);
-    try {
-      const result = await download.mutateAsync({ projectId });
-      await Linking.openURL(result.url);
-    } catch {
-      setNotice("Le média ne peut pas être ouvert pour le moment. Réessayez plus tard.");
-    }
-  };
 
   return (
     <Screen>
@@ -70,7 +57,10 @@ export default function ProjectsScreen() {
           {inProgress ? <GenerationProgress status={project.status} progressPercent={project.progressPercent} progressLabel={project.progressLabel} createdAt={project.createdAt} /> : null}
           {project.status === "completed" && project.hasMedia ? project.kind === "video" || project.kind === "music"
             ? <GeneratedMediaActions projectId={project.id} kind={project.kind} />
-            : <PrimaryButton title="Ouvrir ma création" icon="download-outline" secondary onPress={() => void openProject(project.id)} disabled={download.isPending} /> : null}
+            : <SaveMediaButton getSource={async () => {
+              const result = await download.mutateAsync({ projectId: project.id });
+              return { url: result.url, downloadPath: result.downloadPath, fileName: result.fileName, contentType: result.contentType, kind: "image" as const };
+            }} /> : null}
         </GlassCard>;
       }) : null}
     </Screen>
