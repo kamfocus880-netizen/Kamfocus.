@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { ENV } from "./_core/env";
 import { storageConfigError } from "./_core/features";
+import { mediaLinkFor } from "./services/media-link";
 
 export const MEDIA_BUCKET = "media";
 export const MEDIA_PROXY_PREFIX = "/media";
@@ -107,6 +108,22 @@ export async function storageGetSignedUrl(relKey: string, signal?: AbortSignal):
     );
   }
   return data.signedUrl;
+}
+
+/**
+ * Adresse à donner à l’écran (lecture, aperçu, reçus) : lien kamfocus.com/m/<jeton> qui redirige vers un lien signé tout neuf.
+ * Sans domaine officiel configuré (tests, développement), retombe sur le lien signé Supabase.
+ */
+export async function storageGetClientUrl(relKey: string, signal?: AbortSignal): Promise<string> {
+  const key = normalizeStorageKey(relKey);
+  const link = mediaLinkFor(key);
+  if (link) {
+    throwIfAborted(signal);
+    const reason = storageConfigError();
+    if (reason) throw new StorageUnavailableError(reason);
+    return link;
+  }
+  return storageGetSignedUrl(key, signal);
 }
 
 /** Service-role Supabase client for admin operations (account deletion). Never expose it to clients. */

@@ -5,7 +5,7 @@ import { assessAirtelReceipt, parseAirtelTid, RECEIPT_CONTENT_TYPES, RECEIPT_ISS
 import { decideReceiptAutoApproval } from "../../shared/receipt-auto-approve";
 import { airtelMerchantNumber, receiptAutoApproveEnabled, tryAutoCredit } from "./payment-auto-approve";
 import { getDb } from "../db";
-import { storagePut, storageGetSignedUrl } from "../storage";
+import { storagePut, storageGetClientUrl } from "../storage";
 import { AirtelPaymentError, createAirtelReferenceDigest } from "./airtel-payments";
 import { ENV } from "../_core/env";
 import { readReceiptWithVision } from "./airtel-receipt-vision";
@@ -49,7 +49,7 @@ export async function getAirtelProof(input: { requestId: string; userId: number 
   const [proof] = await db.select().from(airtelPaymentProofs).where(eq(airtelPaymentProofs.requestId, input.requestId)).limit(1);
   if (!proof) return null;
   const view = toView(proof);
-  try { view.mediaUrl = await storageGetSignedUrl(proof.mediaKey); } catch { view.mediaUrl = null; }
+  try { view.mediaUrl = await storageGetClientUrl(proof.mediaKey); } catch { view.mediaUrl = null; }
   return view;
 }
 

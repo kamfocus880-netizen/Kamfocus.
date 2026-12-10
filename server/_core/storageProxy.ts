@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { Readable } from "node:stream";
 import { StorageUnavailableError, storageGetSignedUrl } from "../storage";
 import { contentDisposition, verifyDownloadToken } from "../services/download-token";
+import { verifyMediaLinkToken } from "../services/media-link";
 
 /**
  * Seules les photos de profil passent par ce lien public (balise <Image> sans jeton).
@@ -52,6 +53,24 @@ export function registerStorageProxy(app: Express) {
       const message = error instanceof StorageUnavailableError ? error.message : "Le stockage des médias est indisponible.";
       console.error(`[storage] téléchargement refusé : ${message}`);
       if (!res.headersSent) res.status(503).type("text/plain").send(message);
+    }
+  });
+
+  // Lien média kamfocus.com/m/<jeton> : valide le jeton, puis redirige vers un lien signé Supabase frais (rien ne transite par le serveur).
+  app.get("/m/:token", async (req, res) => {
+    const key = verifyMediaLinkToken(String(req.params.token ?? ""));
+    if (!key) {
+      res.status(404).type("text/plain").send("Ce lien a expiré. Rouvrez le contenu depuis Kam Focus.");
+      return;
+    }
+    try {
+      const url = await storageGetSignedUrl(key);
+      res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex" });
+      res.redirect(307, url);
+    } catch (error) {
+      const message = error instanceof StorageUnavailableError ? error.message : "Le stockage des médias est indisponible.";
+      console.error(`[storage] lien média refusé : ${message}`);
+      res.status(503).type("text/plain").send(message);
     }
   });
 
