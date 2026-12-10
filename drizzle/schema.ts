@@ -593,3 +593,24 @@ export const pageVisits = pgTable("page_visits", {
   index("page_visits_user_created_idx").on(table.userId, table.createdAt),
   index("page_visits_visitor_created_idx").on(table.visitorHash, table.createdAt),
 ]);
+
+/**
+ * Liens de partage permanents (https://kamfocus.com/s/<id>). L’identifiant est aléatoire (12 caractères,
+ * ~71 bits) : seul ce que la personne a choisi de partager est accessible. Aucun lien du stockage n’est gardé ici :
+ * le fichier est relu à chaque visite depuis la création ou la publication d’origine.
+ */
+export const mediaShares = pgTable("media_shares", {
+  id: varchar("id", { length: 16 }).primaryKey(),
+  /** "project" (création de l’utilisateur) ou "post" (publication du fil). */
+  source: varchar("source", { length: 8 }).notNull(),
+  projectId: varchar("projectId", { length: 36 }),
+  postId: varchar("postId", { length: 36 }),
+  /** Propriétaire de la création, ou personne ayant créé le lien pour une publication. */
+  userId: integer("userId").notNull(),
+  createdAt: createdAt(),
+  revokedAt: timestamp("revokedAt", tz),
+}, (table) => [
+  uniqueIndex("media_shares_project_uq").on(table.projectId),
+  uniqueIndex("media_shares_post_uq").on(table.postId),
+  index("media_shares_user_idx").on(table.userId),
+]);
