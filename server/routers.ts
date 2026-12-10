@@ -20,6 +20,7 @@ import { storageGetSignedUrl } from "./storage";
 import { createFingerprint } from "./services/fingerprint";
 import { huggingFaceEditModel, huggingFaceImageModel, GEMINI_OMNI_FLASH_MODEL, LYRIA_MODEL } from "./services/media-providers";
 import { createVideoComposition } from "./services/media-service";
+import { downloadPathFor } from "./services/download-token";
 import { longVideoProgress } from "./services/long-video";
 import type { MediaKind } from "./services/media-service";
 import { MANUAL_CODE_PATTERN } from "../shared/auth";
@@ -738,10 +739,12 @@ export const appRouter = router({
         throw new TRPCError({ code: "NOT_FOUND", message: "Le média terminé est introuvable dans votre compte." });
       }
       try {
+        const details = mediaDownloadDetails(project.kind, project.mediaKey, project.id);
         return {
           url: await storageGetSignedUrl(project.mediaKey),
           expiresInSeconds: 3600,
-          ...mediaDownloadDetails(project.kind, project.mediaKey, project.id),
+          ...details,
+          downloadPath: downloadPathFor({ key: project.mediaKey, ...details }),
         };
       } catch {
         throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Le téléchargement du média est temporairement indisponible." });

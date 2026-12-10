@@ -120,6 +120,15 @@ const config: ExpoConfig = {
         defaultChannel: "default",
       },
     ],
+    [
+      "expo-media-library",
+      {
+        photosPermission: "Kam Focus accède uniquement aux photos et vidéos que vous choisissez pour vos créations et publications.",
+        savePhotosPermission: "Kam Focus peut enregistrer vos créations dans votre galerie avec votre accord.",
+        isAccessMediaLocationEnabled: false,
+        granularPermissions: ["photo", "video", "audio"],
+      },
+    ],
     "expo-secure-store",
     "expo-sharing",
     [
