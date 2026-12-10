@@ -562,3 +562,26 @@ export const userProfiles = pgTable("user_profiles", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/** Pages vues du site web (statistiques Admin). Pas d’adresse IP : empreinte HMAC quotidienne + lieu déduit côté serveur. */
+export const pageVisits = pgTable("page_visits", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  createdAt: createdAt(),
+  path: varchar("path", { length: 160 }).notNull(),
+  referrerHost: varchar("referrerHost", { length: 120 }),
+  visitorHash: varchar("visitorHash", { length: 32 }).notNull(),
+  userId: integer("userId"),
+  country: varchar("country", { length: 2 }),
+  region: varchar("region", { length: 80 }),
+  city: varchar("city", { length: 80 }),
+  clientTimezone: varchar("clientTimezone", { length: 64 }),
+  deviceType: varchar("deviceType", { length: 12 }),
+  browser: varchar("browser", { length: 32 }),
+  os: varchar("os", { length: 32 }),
+  language: varchar("language", { length: 16 }),
+  screenWidth: integer("screenWidth"),
+}, (table) => [
+  index("page_visits_created_idx").on(table.createdAt),
+  index("page_visits_user_created_idx").on(table.userId, table.createdAt),
+  index("page_visits_visitor_created_idx").on(table.visitorHash, table.createdAt),
+]);
