@@ -10,6 +10,23 @@ import { AdminCryptoPayments } from "@/components/crypto-payments";
 import { AdminCreditBonus } from "@/components/admin-credit-bonus";
 import { useAuth } from "@/hooks/use-auth";
 import { trpc } from "@/lib/trpc";
+import { Chips } from "@/components/admin-dashboard/ui";
+import { AdminOverview } from "@/components/admin-dashboard/overview";
+import { AdminUsers } from "@/components/admin-dashboard/users";
+import { AdminVisits } from "@/components/admin-dashboard/visits";
+import { AdminCreations } from "@/components/admin-dashboard/creations";
+import { AdminEvolution } from "@/components/admin-dashboard/evolution";
+
+type AdminTab = "overview" | "users" | "visits" | "creations" | "evolution" | "payments" | "tools";
+const ADMIN_TABS: Array<{ value: AdminTab; label: string }> = [
+  { value: "overview", label: "Vue d’ensemble" },
+  { value: "users", label: "Utilisateurs" },
+  { value: "visits", label: "Visites" },
+  { value: "creations", label: "Créations" },
+  { value: "evolution", label: "Évolution" },
+  { value: "payments", label: "Paiements" },
+  { value: "tools", label: "Outils" },
+];
 
 function ServiceStatus({ label, ready, detail }: { label: string; ready?: boolean; detail: string }) {
   const tone = ready === undefined ? "violet" : ready ? "success" : "warning";
@@ -30,8 +47,11 @@ export default function AdminDashboardScreen() {
   const { t, date } = useLocalization();
   const { serverUser, serverAuthenticated, serverAuthLoading } = useAuth();
   const allowed = serverAuthenticated && serverUser?.isVerified === true && serverUser?.role === "admin";
-  const projects = trpc.admin.auditProjects.useQuery({ limit: 50 }, { enabled: allowed });
-  const availability = trpc.providers.availability.useQuery(undefined, { enabled: allowed });
+  const [tab, setTab] = useState<AdminTab>("overview");
+  const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
+  const openUser = (userId: number | null) => { setSelectedUserId(userId); if (userId != null) setTab("users"); };
+  const projects = trpc.admin.auditProjects.useQuery({ limit: 50 }, { enabled: allowed && tab === "tools" });
+  const availability = trpc.providers.availability.useQuery(undefined, { enabled: allowed && tab === "tools" });
   const issueCode = trpc.admin.issueManualCode.useMutation();
   const searchFingerprint = trpc.admin.searchFingerprint.useMutation();
   const [targetPhone, setTargetPhone] = useState("");
@@ -81,11 +101,31 @@ export default function AdminDashboardScreen() {
 
   return (
     <Screen>
-      <ScreenHeader eyebrow="ACCÈS RÉSERVÉ" title="Espace Admin" subtitle="Gérez les accès, les publications et le suivi des créations Kam Focus." />
+      <ScreenHeader eyebrow="ACCÈS RÉSERVÉ" title="Espace Admin" subtitle="Utilisateurs, visites, créations, évolution, paiements et outils de Kam Focus." />
       <PrimaryButton title="Retour au profil" icon="arrow-back-outline" secondary onPress={() => router.replace("/(tabs)/profile" as never)} />
       {!allowed ? <InlineNotice tone="error">Cette page est réservée au compte d’administration confirmé.</InlineNotice> : null}
 
       {allowed ? (
+        <View style={{ gap: 6 }}>
+          <Chips<AdminTab> options={ADMIN_TABS} value={tab} onChange={(value) => { setTab(value); if (value !== "users") setSelectedUserId(null); }} />
+        </View>
+      ) : null}
+
+      {allowed && tab === "overview" ? <AdminOverview onOpen={(value) => { setSelectedUserId(null); setTab(value); }} /> : null}
+      {allowed && tab === "users" ? <AdminUsers selectedUserId={selectedUserId} onSelectUser={setSelectedUserId} /> : null}
+      {allowed && tab === "visits" ? <AdminVisits onOpenUser={openUser} /> : null}
+      {allowed && tab === "creations" ? <AdminCreations onOpenUser={openUser} /> : null}
+      {allowed && tab === "evolution" ? <AdminEvolution /> : null}
+      {allowed && tab === "payments" ? (
+        <>
+          <AdminAirtelPayments allowed={allowed} />
+          <AdminMoovPayments allowed={allowed} />
+          <AdminCryptoPayments allowed={allowed} />
+          <AdminCreditBonus allowed={allowed} />
+        </>
+      ) : null}
+
+      {allowed && tab === "tools" ? (
         <>
           <GlassCard>
             <View style={ui.spread}>
@@ -106,11 +146,6 @@ export default function AdminDashboardScreen() {
             <ServiceStatus label="USDT (TRC20, BEP20 ou Binance Pay)" ready={availability.data?.crypto} detail="TxID vérifié, puis crédits ajoutés une seule fois par l’Admin. Masqué si aucune adresse n’est configurée." />
             <ServiceStatus label="Moov Money" ready={availability.data?.moovMoney} detail={availability.data?.moovRecipient ? `Destinataire ${availability.data.moovRecipient}; référence et réception vérifiées manuellement avant crédit.` : "Désactivé ou numéro non configuré (KAM_FOCUS_MOOV_RECIPIENT)."} />
           </GlassCard>
-
-          <AdminAirtelPayments allowed={allowed} />
-          <AdminMoovPayments allowed={allowed} />
-          <AdminCryptoPayments allowed={allowed} />
-          <AdminCreditBonus allowed={allowed} />
 
           <GlassCard>
             <Text style={ui.cardTitle}>Codes WhatsApp facultatifs</Text>

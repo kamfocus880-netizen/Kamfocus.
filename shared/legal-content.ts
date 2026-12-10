@@ -2,10 +2,10 @@ import type { AppLocale } from "../lib/localization/core";
 
 export const LEGAL_CONTACT_EMAIL = "kamfocus880@gmail.com";
 export const LEGAL_UPDATED_ON: Record<AppLocale, string> = {
-  fr: "8 décembre 2026",
-  en: "8 December 2026",
-  ar: "8 ديسمبر 2026",
-  bn: "৮ ডিসেম্বর ২০২৬",
+  fr: "10 décembre 2026",
+  en: "10 December 2026",
+  ar: "10 ديسمبر 2026",
+  bn: "১০ ডিসেম্বর ২০২৬",
 };
 
 export type LegalSection = { heading: string; paragraphs: string[] };
@@ -47,6 +47,13 @@ export const PRIVACY_POLICY: LocalizedDocument = {
       {
         heading: "Notifications",
         paragraphs: ["Si vous autorisez les notifications sur votre téléphone, nous enregistrons le jeton de notification Expo de votre appareil afin de vous prévenir (paiement, crédits, génération terminée, nouvelle publication)."],
+      },
+      {
+        heading: "Statistiques de visite",
+        paragraphs: [
+          "Pour mesurer la fréquentation du site, nous enregistrons chaque page vue : la page, la date et l’heure, le type d’appareil, le navigateur, la langue, le site d’origine et, si vous êtes connecté, votre numéro de compte. Aucun cookie publicitaire n’est utilisé.",
+          "Le pays et la ville sont estimés à partir de votre adresse IP au moment de la visite (base « IP to City Lite » de DB-IP). L’adresse IP elle-même n’est pas conservée : nous gardons seulement une empreinte chiffrée qui change chaque jour. Ces statistiques sont visibles uniquement par l’administrateur et sont supprimées après 400 jours.",
+        ],
       },
       {
         heading: "Utilisation et partage",
@@ -103,6 +110,13 @@ export const PRIVACY_POLICY: LocalizedDocument = {
         paragraphs: ["If you allow notifications on your phone, we store your device’s Expo push token to notify you (payment, credits, finished generation, new post)."],
       },
       {
+        heading: "Visit statistics",
+        paragraphs: [
+          "To measure site traffic, we record each page view: the page, the date and time, the device type, the browser, the language, the referring site and, if you are signed in, your account number. No advertising cookies are used.",
+          "Country and city are estimated from your IP address at the time of the visit (DB-IP “IP to City Lite” database). The IP address itself is not kept: we only store an encrypted fingerprint that changes every day. These statistics are visible only to the administrator and are deleted after 400 days.",
+        ],
+      },
+      {
         heading: "Use and sharing",
         paragraphs: [
           "Your data is used to run the service, verify payments, keep the service secure and support you. We do not sell your data.",
@@ -155,6 +169,13 @@ export const PRIVACY_POLICY: LocalizedDocument = {
         paragraphs: ["إذا سمحت بالإشعارات على هاتفك، نسجل رمز إشعارات Expo الخاص بجهازك لإبلاغك (الدفع، الأرصدة، اكتمال الإنشاء، منشور جديد)."],
       },
       {
+        heading: "إحصاءات الزيارات",
+        paragraphs: [
+          "لقياس عدد زوار الموقع، نسجّل كل صفحة تتم زيارتها: الصفحة والتاريخ والوقت ونوع الجهاز والمتصفح واللغة والموقع الذي أتيت منه، ورقم حسابك إذا كنت مسجّل الدخول. لا نستخدم أي ملفات تعريف ارتباط إعلانية.",
+          "يُقدَّر البلد والمدينة من عنوان IP الخاص بك وقت الزيارة (قاعدة بيانات «IP to City Lite» من DB-IP). لا نحتفظ بعنوان IP نفسه، بل ببصمة مشفّرة تتغيّر كل يوم فقط. هذه الإحصاءات لا يراها إلا المسؤول، وتُحذف بعد 400 يوم.",
+        ],
+      },
+      {
         heading: "الاستخدام والمشاركة",
         paragraphs: [
           "تُستخدم بياناتك لتشغيل الخدمة والتحقق من المدفوعات وضمان الأمان ومساعدتك. نحن لا نبيع بياناتك.",
@@ -205,6 +226,13 @@ export const PRIVACY_POLICY: LocalizedDocument = {
       {
         heading: "নোটিফিকেশন",
         paragraphs: ["আপনি ফোনে নোটিফিকেশনের অনুমতি দিলে আমরা আপনার ডিভাইসের Expo পুশ টোকেন সংরক্ষণ করি, যাতে আপনাকে জানানো যায় (পেমেন্ট, ক্রেডিট, তৈরি সম্পন্ন, নতুন পোস্ট)।"],
+      },
+      {
+        heading: "ভিজিটের পরিসংখ্যান",
+        paragraphs: [
+          "সাইটে কত মানুষ আসে তা মাপতে আমরা প্রতিটি পেজ ভিউ রেকর্ড করি: পেজ, তারিখ ও সময়, ডিভাইসের ধরন, ব্রাউজার, ভাষা, কোন সাইট থেকে এসেছেন এবং লগ ইন থাকলে আপনার অ্যাকাউন্ট নম্বর। কোনো বিজ্ঞাপনী কুকি ব্যবহার করা হয় না।",
+          "ভিজিটের সময় আপনার IP ঠিকানা থেকে দেশ ও শহর অনুমান করা হয় (DB-IP-এর “IP to City Lite” ডেটাবেস)। IP ঠিকানাটি নিজে সংরক্ষণ করা হয় না: আমরা শুধু একটি এনক্রিপ্ট করা ছাপ রাখি, যা প্রতিদিন বদলে যায়। এই পরিসংখ্যান শুধু অ্যাডমিন দেখতে পান এবং ৪০০ দিন পরে মুছে ফেলা হয়।",
+        ],
       },
       {
         heading: "ব্যবহার ও শেয়ারিং",
