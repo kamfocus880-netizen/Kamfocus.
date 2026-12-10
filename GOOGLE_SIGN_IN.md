@@ -19,3 +19,6 @@ Le bouton « Continuer avec Google » (connexion) et « S’inscrire avec Google
 3. Supabase (projet uobhydbjafycccreplkr) → Authentication → Sign In / Providers → Google : activer, coller Client ID et Client Secret.
 4. Authentication → URL Configuration : Site URL `https://kam-focus.onrender.com`; Redirect URLs `https://kam-focus.onrender.com/auth/callback` et `kamfocus://auth/callback` (déjà en place).
 5. Publier l’écran de consentement (« In production ») pour que tout utilisateur puisse se connecter.
+
+## Écran Google « kamfocus.com » (web)
+Voir `docs/domaine-kamfocus.md`. Avec `KAM_FOCUS_GOOGLE_CLIENT_ID` défini (et l’origine `https://kamfocus.com` autorisée dans Google Cloud), la page de connexion web affiche le bouton officiel Google Identity Services ; le jeton d’identité est échangé par `signInWithIdToken` (nonce SHA-256 côté Google, valeur brute côté Supabase). Sinon, redirection Supabase comme avant. Mobile : inchangé.
