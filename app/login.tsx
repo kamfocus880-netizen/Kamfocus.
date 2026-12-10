@@ -7,6 +7,7 @@ import {
   getEmailResendSeconds,
   requestAccountEmailCode,
   saveConfirmedPassword,
+  finishWithoutPassword,
   signInWithEmailPassword,
   verifyAccountEmailCode,
   restorePasswordSetup,
@@ -35,6 +36,8 @@ import { facebookSignInErrorMessage, isFacebookProviderEnabled, signInWithFacebo
 import { authenticateWithPasskey, isPasskeyAvailable } from "@/lib/passkey-auth";
 import { PasskeySignupSheet } from "@/components/passkey-signup-sheet";
 import { trpc } from "@/lib/trpc";
+import { InAppBrowserNotice } from "@/components/in-app-browser-notice";
+import { useBrowserEnvironment } from "@/lib/browser-environment";
 
 type AuthMode = "signin" | "signup" | "recovery";
 type FlowStep = "form" | "code" | "password";
@@ -83,7 +86,10 @@ export default function EmailLoginScreen() {
   const [setupRestoreFailed, setSetupRestoreFailed] = useState(false);
   const [setupRestoreAttempt, setSetupRestoreAttempt] = useState(0);
   const operationInFlight = useRef(false);
+  const browser = useBrowserEnvironment();
   const [passkeySignupOpen, setPasskeySignupOpen] = useState(false);
+  // Dans WhatsApp, Facebook, Instagram… les Passkeys sont peu fiables : on guide vers Safari / Chrome.
+  const passkeysUsable = !browser.inApp && isPasskeyAvailable(providers.data?.passkeys === true);
   // Le bouton Facebook n’apparaît que si le fournisseur Facebook est activé dans Supabase.
   const [facebookEnabled, setFacebookEnabled] = useState(false);
 
@@ -189,7 +195,7 @@ export default function EmailLoginScreen() {
       await requestAccountEmailCode(address, mode === "signup" ? "signup" : "recovery");
       setEmail(address);
       setStep("code");
-      setNotice("La demande de code a été acceptée; cela ne garantit pas sa livraison. Vérifiez votre boîte de réception et les courriers indésirables.");
+      setNotice("Code envoyé. Vérifiez votre boîte de réception et vos courriers indésirables.");
       setNoticeTone("muted");
     } catch (error) {
       setNotice(accountAuthErrorMessage(error));
@@ -223,7 +229,7 @@ export default function EmailLoginScreen() {
       setPassword("");
       setConfirmation("");
       setStep("password");
-      setNotice("Adresse confirmée. Choisissez un mot de passe pour ouvrir votre compte.");
+      setNotice("Adresse confirmée. Choisissez un mot de passe, ou continuez sans.");
       setNoticeTone("success");
     } catch (error) {
       setNotice(accountAuthErrorMessage(error));
@@ -264,6 +270,31 @@ export default function EmailLoginScreen() {
       setBusy(false);
     }
   };
+
+  const skipPassword = async () => {
+    if (operationInFlight.current) return;
+    operationInFlight.current = true;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await finishWithoutPassword();
+      // The shared auth hook observes the server-authenticated session and performs navigation.
+      setNotice("Votre compte est ouvert. Redirection en cours…");
+      setNoticeTone("success");
+    } catch (error) {
+      setNotice(accountAuthErrorMessage(error));
+      setNoticeTone("warning");
+    } finally {
+      operationInFlight.current = false;
+      setBusy(false);
+    }
+  };
+
+  // Le code complet est vérifié tout seul : une étape de moins (le clavier iPhone propose le code reçu).
+  useEffect(() => {
+    if (step === "code" && code.length === EMAIL_OTP_LENGTH && !operationInFlight.current) void verifyCode();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code, step]);
 
   const signIn = async () => {
     if (operationInFlight.current) return;
@@ -351,11 +382,17 @@ export default function EmailLoginScreen() {
 
   const googleBlock = (
     <>
-      <GoogleSignInButton
-        title={mode === "signup" ? "S’inscrire avec Google" : "Continuer avec Google"}
-        onPress={() => void continueWithGoogle()}
-        disabled={busy}
-      />
+      {browser.inApp ? (
+        <InlineNotice tone="warning">
+          La connexion avec Google n’est pas possible dans ce navigateur intégré. Ouvrez Kam Focus dans Safari ou Chrome, ou utilisez votre adresse courriel ci-dessous.
+        </InlineNotice>
+      ) : (
+        <GoogleSignInButton
+          title={mode === "signup" ? "S’inscrire avec Google" : "Continuer avec Google"}
+          onPress={() => void continueWithGoogle()}
+          disabled={busy}
+        />
+      )}
       {facebookEnabled ? (
         <FacebookSignInButton
           title={mode === "signup" ? "S’inscrire avec Facebook" : "Continuer avec Facebook"}
@@ -368,7 +405,7 @@ export default function EmailLoginScreen() {
   );
 
   const signInWithPasskey = async () => {
-    if (operationInFlight.current || !isPasskeyAvailable(providers.data?.passkeys === true)) return;
+    if (operationInFlight.current || !passkeysUsable) return;
     operationInFlight.current = true;
     setBusy(true);
     setNotice(null);
@@ -398,7 +435,7 @@ export default function EmailLoginScreen() {
   }
 
   const screenTitle = step === "password"
-    ? "Choisir un mot de passe"
+    ? "Mot de passe (facultatif)"
     : step === "code"
       ? "Vérifier votre adresse"
       : mode === "signin"
@@ -413,7 +450,7 @@ export default function EmailLoginScreen() {
       : mode === "signin"
         ? "Créez facilement vos photos, vidéos et musiques grâce à l’IA, et retrouvez toutes vos créations en un seul endroit."
         : mode === "signup"
-          ? "Confirmez votre adresse par code, puis choisissez un mot de passe. Aucun numéro de téléphone n’est requis."
+          ? "Confirmez votre adresse avec un code reçu par courriel. Le mot de passe est facultatif et aucun numéro de téléphone n’est requis."
           : "Un code courriel vous permettra de définir un nouveau mot de passe pour votre compte existant.";
 
   return (
@@ -425,6 +462,8 @@ export default function EmailLoginScreen() {
       </View>
       <ScreenHeader eyebrow="ACCÈS SÉCURISÉ" title={screenTitle} subtitle={screenSubtitle} />
 
+      {browser.inApp && step === "form" ? <InAppBrowserNotice environment={browser} /> : null}
+
       {step === "form" && mode === "signin" && (
         <>
           {googleBlock}
@@ -432,11 +471,13 @@ export default function EmailLoginScreen() {
             label="Adresse courriel" value={email}
             onChangeText={(value) => { setEmail(value); setNotice(null); }}
             placeholder="vous@exemple.com" keyboardType="email-address" autoCapitalize="none" maxLength={254}
+            autoComplete="email" textContentType="emailAddress" inputMode="email" autoCorrect={false}
           />
           <Field
             label="Mot de passe" value={password}
             onChangeText={(value) => { setPassword(value); setNotice(null); }}
             placeholder="Votre mot de passe" autoCapitalize="none" maxLength={PASSWORD_MAX_LENGTH} secureTextEntry
+            autoComplete="current-password" textContentType="password"
           />
           {notice && <InlineNotice tone={noticeTone}>{notice}</InlineNotice>}
           {setupRestoreFailed && <TextAction onPress={() => {
@@ -445,15 +486,14 @@ export default function EmailLoginScreen() {
             setSetupRestoreAttempt((attempt) => attempt + 1);
           }} disabled={busy}>Réessayer la vérification</TextAction>}
           <PrimaryButton title={busy ? "Connexion en cours…" : "Se connecter"} onPress={() => void signIn()} disabled={busy || !email.trim() || !password} />
-          {isPasskeyAvailable(providers.data?.passkeys === true) ? <PrimaryButton
+          {passkeysUsable ? <PrimaryButton
             title={busy ? t("Vérification…") : t("Se connecter avec une Passkey")}
             icon="finger-print-outline"
             secondary
             onPress={() => void signInWithPasskey()}
             disabled={busy}
           /> : null}
-          <TextAction onPress={() => void chooseMode("signup")} disabled={busy}>Créer un compte</TextAction>
-          {isPasskeyAvailable(providers.data?.passkeys === true) ? <TextAction onPress={() => setPasskeySignupOpen(true)} disabled={busy}>Créer un compte avec une Passkey</TextAction> : null}
+          <PrimaryButton title="Créer un compte" icon="person-add-outline" secondary onPress={() => void chooseMode("signup")} disabled={busy} />
           <TextAction onPress={() => void chooseMode("recovery")} disabled={busy}>Mot de passe oublié ?</TextAction>
           <InlineNotice tone="muted">Votre compte et vos projets restent liés; aucune session invitée ou locale n’est créée.</InlineNotice>
         </>
@@ -461,25 +501,29 @@ export default function EmailLoginScreen() {
 
       {step === "form" && (mode === "signup" || mode === "recovery") && (
         <>
+          {mode === "signup" && passkeysUsable ? <>
+            <PrimaryButton
+              title={browser.ios ? "Créer un compte avec Face ID / Touch ID (Passkey)" : "Créer un compte avec une Passkey"}
+              icon="finger-print-outline"
+              onPress={() => setPasskeySignupOpen(true)}
+              disabled={busy}
+            />
+            <Text style={{ color: KAM.muted, fontSize: 12, textAlign: "center" }}>La façon la plus rapide : sans mot de passe ni code à recopier.</Text>
+          </> : null}
           {mode === "signup" ? googleBlock : null}
           <Field
             label="Adresse courriel" value={email}
             onChangeText={(value) => { setEmail(value); setNotice(null); }}
             placeholder="vous@exemple.com" keyboardType="email-address" autoCapitalize="none" maxLength={254}
+            autoComplete="email" textContentType="emailAddress" inputMode="email" autoCorrect={false}
           />
           {notice && <InlineNotice tone={noticeTone}>{notice}</InlineNotice>}
           <PrimaryButton
             title={busy ? "Envoi en cours…" : remaining > 0 ? t("Réessayez dans {0} s", number(remaining)) : mode === "signup" ? "Recevoir mon code" : "Recevoir un code de réinitialisation"}
             onPress={() => void requestCode()}
             disabled={busy || remaining > 0 || !email.trim()}
+            secondary={mode === "signup" && passkeysUsable}
           />
-          {mode === "signup" && isPasskeyAvailable(providers.data?.passkeys === true) ? <PrimaryButton
-            title="Créer un compte avec une Passkey"
-            icon="finger-print-outline"
-            secondary
-            onPress={() => setPasskeySignupOpen(true)}
-            disabled={busy}
-          /> : null}
           <TextAction onPress={() => void chooseMode("signin")} disabled={busy}>Retour à la connexion</TextAction>
           {mode === "signup" && <InlineNotice tone="muted">Un téléphone est facultatif; il n’est pas nécessaire pour créer le compte.</InlineNotice>}
           <InlineNotice tone="muted">Pour protéger les comptes, la réponse ne confirme pas si une adresse est déjà inscrite.</InlineNotice>
@@ -495,6 +539,8 @@ export default function EmailLoginScreen() {
               setNotice(null);
             }}
             placeholder="12345678" keyboardType="number-pad" autoCapitalize="none" maxLength={32}
+            autoComplete="one-time-code" textContentType="oneTimeCode" inputMode="numeric" autoCorrect={false} large
+            onSubmitEditing={() => void verifyCode()}
           />
           {notice && <InlineNotice tone={noticeTone}>{notice}</InlineNotice>}
           <PrimaryButton
@@ -520,11 +566,13 @@ export default function EmailLoginScreen() {
             label={t("Nouveau mot de passe ({0} à {1} caractères)", number(PASSWORD_MIN_LENGTH), number(PASSWORD_MAX_LENGTH))} value={password}
             onChangeText={(value) => { setPassword(value); setNotice(null); }}
             placeholder="Créer un mot de passe" autoCapitalize="none" maxLength={PASSWORD_MAX_LENGTH} secureTextEntry
+            autoComplete="new-password" textContentType="newPassword"
           />
           <Field
             label="Confirmer le mot de passe" value={confirmation}
             onChangeText={(value) => { setConfirmation(value); setNotice(null); }}
             placeholder="Saisir à nouveau le mot de passe" autoCapitalize="none" maxLength={PASSWORD_MAX_LENGTH} secureTextEntry
+            autoComplete="new-password" textContentType="newPassword"
           />
           {notice && <InlineNotice tone={noticeTone}>{notice}</InlineNotice>}
           <PrimaryButton
@@ -532,6 +580,13 @@ export default function EmailLoginScreen() {
             onPress={() => void submitPassword()}
             disabled={busy || !password || !confirmation}
           />
+          <PrimaryButton
+            title={busy ? "Ouverture du compte…" : mode === "signup" ? "Continuer sans mot de passe" : "Me connecter sans changer le mot de passe"}
+            onPress={() => void skipPassword()}
+            disabled={busy}
+            secondary
+          />
+          <InlineNotice tone="muted">Vous pourrez définir un mot de passe plus tard dans Paramètres.</InlineNotice>
           <TextAction onPress={() => void cancelSetupAndReturn("form")} disabled={busy}>Changer l’adresse courriel</TextAction>
           <TextAction onPress={() => void cancelSetupAndReturn("signin")} disabled={busy}>Retour à la connexion</TextAction>
         </>

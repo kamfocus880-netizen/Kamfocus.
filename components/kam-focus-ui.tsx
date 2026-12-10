@@ -167,12 +167,23 @@ export function Field({
   maxLength,
   secureTextEntry,
   editable,
+  autoComplete,
+  textContentType,
+  inputMode,
+  autoCorrect,
+  enterKeyHint,
+  onSubmitEditing,
+  large,
+  testID,
 }: {
   label: string;
   value: string;
   onChangeText: (text: string) => void;
   placeholder: string;
-} & Pick<TextInputProps, "multiline" | "keyboardType" | "autoCapitalize" | "maxLength" | "secureTextEntry" | "editable">) {
+  /** Grande saisie centrée (code de vérification) : cible tactile confortable sur téléphone. */
+  large?: boolean;
+  testID?: string;
+} & Pick<TextInputProps, "multiline" | "keyboardType" | "autoCapitalize" | "maxLength" | "secureTextEntry" | "editable" | "autoComplete" | "textContentType" | "inputMode" | "autoCorrect" | "enterKeyHint" | "onSubmitEditing">) {
   useThemeContext();
   const styles = makeStyles();
   return (
@@ -189,8 +200,15 @@ export function Field({
         maxLength={maxLength}
         secureTextEntry={secureTextEntry}
         editable={editable}
+        autoComplete={autoComplete}
+        textContentType={textContentType}
+        inputMode={inputMode}
+        autoCorrect={autoCorrect}
+        enterKeyHint={enterKeyHint}
+        onSubmitEditing={onSubmitEditing}
+        testID={testID}
         selectionColor={KAM.violet}
-        style={[styles.input, multiline && styles.inputMultiline]}
+        style={[styles.input, multiline && styles.inputMultiline, large && styles.inputLarge]}
       />
     </View>
   );
@@ -270,7 +288,8 @@ function makeStyles() {
     pillText: { fontSize: 11, fontWeight: "700" },
     fieldWrap: { gap: 8 },
     fieldLabel: { color: KAM.muted, fontSize: 12, fontWeight: "700" },
-    input: { backgroundColor: KAM.surface, borderWidth: 1, borderColor: KAM.border, borderRadius: 14, minHeight: 50, paddingHorizontal: 14, color: KAM.text, fontSize: 15 },
+    input: { backgroundColor: KAM.surface, borderWidth: 1, borderColor: KAM.border, borderRadius: 14, minHeight: 52, paddingHorizontal: 14, color: KAM.text, fontSize: 16 },
+    inputLarge: { minHeight: 64, fontSize: 28, fontWeight: "800", letterSpacing: 6, textAlign: "center" },
     inputMultiline: { minHeight: 124, paddingTop: 13, textAlignVertical: "top" },
     markWrap: { backgroundColor: KAM.selection, borderWidth: 1, borderColor: KAM.border, alignItems: "center", justifyContent: "center" },
     notice: { fontSize: 12, lineHeight: 18 },

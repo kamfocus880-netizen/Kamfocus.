@@ -279,6 +279,29 @@ export async function saveConfirmedPassword(password: string): Promise<ServerAut
   }
 }
 
+/**
+ * Termine l’inscription (ou la connexion par code) sans choisir de mot de passe : l’adresse est déjà
+ * confirmée par le code, la session est ouverte comme avec un mot de passe. Le mot de passe pourra être
+ * défini plus tard dans Paramètres (changeSignedInPassword) ou via « Mot de passe oublié ».
+ */
+export async function finishWithoutPassword(): Promise<ServerAuthUser> {
+  try {
+    const setup = await readPasswordSetup();
+    if (!setup) throw new AccountAuthError("setup_expired");
+    const client = await getSupabaseAuthClient();
+    const { data, error } = await client.auth.getUser();
+    const user = data.user as ConfirmedEmailUser | null;
+    if (error || user?.email?.trim().toLowerCase() !== setup.email || !(user.email_confirmed_at || user.confirmed_at)) {
+      throw new AccountAuthError("setup_expired");
+    }
+    const signedInUser = await completeExistingEmailSession();
+    await writePasswordSetup(null);
+    return signedInUser;
+  } catch (error) {
+    throw classifyAccountAuthError(error);
+  }
+}
+
 export async function signInWithEmailPassword(email: string, password: string): Promise<ServerAuthUser> {
   try {
     const address = email.trim();
