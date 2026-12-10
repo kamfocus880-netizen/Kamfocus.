@@ -1,6 +1,6 @@
 name: Keep-alive Render
 
-# Réveille https://kam-focus.onrender.com toutes les 10 minutes pour éviter la mise en
+# Réveille https://kamfocus.com toutes les 10 minutes pour éviter la mise en
 # veille du plan gratuit Render (15 minutes d’inactivité). Dépôt public : minutes Actions gratuites.
 on:
   schedule:
@@ -21,7 +21,7 @@ jobs:
       - name: GET /api/health
         run: |
           for attempt in 1 2 3; do
-            code=$(curl -s -o /tmp/health.json -w "%{http_code}" --max-time 60 https://kam-focus.onrender.com/api/health || echo 000)
+            code=$(curl -s -o /tmp/health.json -w "%{http_code}" --max-time 60 https://kamfocus.com/api/health || echo 000)
             echo "attempt $attempt: HTTP $code"
             if [ "$code" = "200" ] && grep -q '"ok":true' /tmp/health.json; then
               echo "Service awake."
