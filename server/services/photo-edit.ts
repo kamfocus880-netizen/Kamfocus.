@@ -161,6 +161,30 @@ async function writeSafeInputs(directory: string, images: PhotoEditImage[]): Pro
   }));
 }
 
+/**
+ * One individual photo for providers that accept several images (merge). Same cleaning as the
+ * single-photo path (no EXIF/location), capped at 2048 px so six faces stay well under request limits.
+ */
+export async function preparePhotoEditOriginal(image: PhotoEditImage): Promise<PhotoEditImage> {
+  const validated = validatePhotoEditImage(image.data, image.contentType);
+  const directory = await mkdtemp(path.join(tmpdir(), "kam-focus-photo-original-"));
+  try {
+    const [input] = await writeSafeInputs(directory, [validated]);
+    const output = path.join(directory, "clean.jpg");
+    await runFfmpeg([
+      "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-threads", "1", "-i", input,
+      "-map", "0:v:0", "-frames:v", "1", "-map_metadata", "-1",
+      "-vf", "scale='min(2048,iw)':'min(2048,ih)':force_original_aspect_ratio=decrease,setsar=1",
+      "-an", "-sn", "-dn", "-c:v", "mjpeg", "-q:v", "3", output,
+    ]);
+    const clean = await readFile(output);
+    if (!clean.length || clean.length > MAX_PROVIDER_IMAGE_BYTES) throw new Error("La photo préparée dépasse la limite du service de retouche.");
+    return validatePhotoEditImage(clean, "image/jpeg", MAX_PROVIDER_IMAGE_BYTES);
+  } finally {
+    await rm(directory, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
 export async function preparePhotoEditInput(mode: PhotoEditMode, images: PhotoEditImage[]): Promise<PhotoEditImage> {
   validateModeReferenceCount(mode, images.length);
   const validated = images.map((image) => validatePhotoEditImage(image.data, image.contentType));

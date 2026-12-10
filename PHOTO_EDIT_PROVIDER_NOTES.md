@@ -20,7 +20,7 @@ Depuis décembre 2026, la création et la retouche de photos passent par **Huggi
 
 - Fin 2026, `black-forest-labs/FLUX.1-schnell` et les modèles de retouche (FLUX.1-Kontext, FLUX.2, Qwen-Image-Edit) sont servis via `fal-ai`, facturés sur les crédits Hugging Face du compte (un petit crédit mensuel gratuit est inclus; au-delà, il faut un abonnement ou des crédits). Erreur affichée : « Les crédits gratuits Hugging Face de ce mois sont épuisés. »
 - Aucun modèle image-vers-image n’est servi par `hf-inference` : la retouche exige un fournisseur tiers via le routeur.
-- La fusion de 2 à 6 photos reste une planche de référence assemblée localement puis retouchée avec une seule image; les visages peuvent ne pas être préservés à l’identique.
+- La fusion de 2 à 6 photos avec Hugging Face reste une planche de référence assemblée localement puis retouchée avec une seule image; les visages peuvent ne pas être préservés à l’identique. Avec Gemini (secours), chaque photo est envoyée en plus comme image séparée (2048 px max, métadonnées retirées), ce qui conserve bien mieux les visages.
 - Les identifiants de modèles sont vérifiés à l’exécution; si un modèle n’est plus servi, l’erreur nomme `HF_IMAGE_MODEL` / `HF_IMAGE_EDIT_MODEL`.
 - Aucun test live n’a été fait pendant le développement (pas de jeton disponible).
 
@@ -33,3 +33,9 @@ Si Hugging Face échoue (crédits épuisés 402, jeton refusé, quota 429, modè
 - Coût Gemini (payant, pas de palier gratuit pour l’image) : environ 0,034 USD par image 1K (Flash Lite Image) ; 0,039 USD pour 2.5 Flash Image. Hugging Face reste le premier choix.
 - Plafond quotidien du secours : `GEMINI_IMAGE_FALLBACK_DAILY_CAP` (défaut 100 images par jour et par instance ; `0` désactive le secours).
 - Les journaux affichent `[Photos] … Hugging Face indisponible (HTTP xxx) : bascule sur Gemini.`
+
+## Conservation des visages (10 décembre 2026)
+
+- Amélioration et fusion envoient un « verrou d’identité » en anglais (`PHOTO_FACE_LOCK_INSTRUCTION`, shared/photo-edit.ts) : mêmes traits, teint, peau, grains de beauté, barbe, coiffure, âge, expression ; pas d’embellissement ; visages grands, nets et visibles. La demande de l’utilisateur ne s’applique qu’à la scène, jamais aux visages.
+- Vidéos avec photo(s) (shared/video-inspiration.ts) : verrou d’identité + cadrage centré sur le visage (plan rapproché, visage de face, jamais minuscule) ; avec une vidéo source, seul le verrou est ajouté (le cadrage vient du clip).
+- Aucun nouveau modèle ni service payant. Garanties impossibles : le résultat reste une génération IA.

@@ -14,7 +14,7 @@ import { loadVideoSource } from "./video-source";
 import type { StoredVideoSource } from "../../shared/video-source";
 import { isLongVideoDuration, type VideoRequestDurationSeconds } from "../../shared/video-duration";
 import { processLongVideoJob } from "./long-video";
-import { preparePhotoEditInput, loadPhotoEditImages } from "./photo-edit";
+import { preparePhotoEditInput, preparePhotoEditOriginal, loadPhotoEditImages } from "./photo-edit";
 import type { PhotoEditMode, StoredPhotoEditReference } from "../../shared/photo-edit";
 import { photoEditPrompt } from "../../shared/photo-edit";
 import {
@@ -259,6 +259,8 @@ export async function processClaimedJob(job: typeof generationJobs.$inferSelect)
         }
         const references = await loadPhotoEditImages(job.userId, job.id, request.photoEdit.references);
         const image = await preparePhotoEditInput(request.photoEdit.mode, references);
+        // Merge: every face also goes to Gemini as its own image (the board panels are small).
+        const originals = request.photoEdit.mode === "merge" ? await Promise.all(references.map((item) => preparePhotoEditOriginal(item))) : undefined;
         // Persist a no-retry marker before calling the credit-billed edit service.
         await db.update(generationJobs).set({ providerJobId: PHOTO_EDIT_START_PENDING }).where(eq(generationJobs.id, job.id));
         try {
@@ -272,6 +274,7 @@ export async function processClaimedJob(job: typeof generationJobs.$inferSelect)
             image,
             photoEditPrompt(request.photoEdit!.mode, request.photoEdit!.prompt, references.length),
             report,
+            originals,
           ));
           await saveCompletedMedia(job.id, project.id, project.fingerprint, project.userId, result.data, result.contentType, result.usage);
         } catch {

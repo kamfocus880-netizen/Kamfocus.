@@ -408,6 +408,11 @@ export async function editImageWithFallback(
   image: PhotoEditImage,
   prompt: string,
   reportProgress?: (percent: number, label: string) => Promise<void>,
+  /**
+   * Merge only: the individual photos behind the reference board. Gemini accepts several images,
+   * so each face is sent as its own full-resolution image instead of a tiny panel of one board.
+   */
+  originals?: PhotoEditImage[],
 ) {
   let hfFailure: unknown;
   if (ENV.huggingFaceToken) {
@@ -419,7 +424,13 @@ export async function editImageWithFallback(
   if (!takeGeminiImageFallbackSlot()) throw hfFailure;
   logImageFallback("Retouche", hfFailure);
   try {
-    return await geminiImageWithModels([{ text: prompt }, { inlineData: { mimeType: image.contentType, data: image.data.toString("base64") } }], null, reportProgress);
+    const sources = mode === "merge" && originals && originals.length > 1 && originals.length <= 6
+      && originals.every((item) => item.data.length > 0 && ["image/jpeg", "image/png", "image/webp"].includes(item.contentType))
+      ? originals : [image];
+    return await geminiImageWithModels([
+      { text: prompt },
+      ...sources.map((item) => ({ inlineData: { mimeType: item.contentType, data: item.data.toString("base64") } })),
+    ], null, reportProgress);
   } catch (geminiFailure) {
     if (geminiFailure instanceof Error && /sécurité/i.test(geminiFailure.message)) throw geminiFailure;
     throw hfFailure;
