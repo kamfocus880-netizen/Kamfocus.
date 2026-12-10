@@ -1299,5 +1299,21 @@
   "Plus tard": "পরে",
   "Gratuit": "বিনামূল্যে",
   "Exemple de photo créée avec Kam Focus": "Kam Focus দিয়ে তৈরি একটি ছবির উদাহরণ",
-  "Les vidéos et la musique utilisent des crédits, qui servent à faire fonctionner nos serveurs.": "ভিডিও ও সঙ্গীতে ক্রেডিট খরচ হয়, আর এই ক্রেডিট আমাদের সার্ভার চালু রাখতে সাহায্য করে।"
+  "Les vidéos et la musique utilisent des crédits, qui servent à faire fonctionner nos serveurs.": "ভিডিও ও সঙ্গীতে ক্রেডিট খরচ হয়, আর এই ক্রেডিট আমাদের সার্ভার চালু রাখতে সাহায্য করে।",
+  "Lien copié. Collez-le dans une conversation.": "লিংক কপি হয়েছে। কোনো কথোপকথনে পেস্ট করুন।",
+  "Le lien n’a pas pu être copié. Réessayez.": "লিংক কপি করা যায়নি। আবার চেষ্টা করুন।",
+  "Le lien n’a pas pu être partagé. Réessayez.": "লিংক শেয়ার করা যায়নি। আবার চেষ্টা করুন।",
+  "Le partage envoie un lien kamfocus.com permanent avec un aperçu de votre création.": "শেয়ার করলে আপনার তৈরি কাজের প্রিভিউসহ kamfocus.com-এর একটি স্থায়ী লিংক যায়।",
+  "Le lien de partage n’a pas pu être créé. Réessayez.": "শেয়ার লিংক তৈরি করা যায়নি। আবার চেষ্টা করুন।",
+  "Le lien de partage n’a pas pu être créé.": "শেয়ার লিংক তৈরি করা যায়নি।",
+  "Le partage est indisponible pour le moment.": "এই মুহূর্তে শেয়ার করা যাচ্ছে না।",
+  "Ce contenu ne peut pas être partagé.": "এই কনটেন্ট শেয়ার করা যাবে না।",
+  "La base de données est indisponible.": "ডাটাবেস পাওয়া যাচ্ছে না।",
+  "Regardez cette vidéo sur Kam Focus": "Kam Focus-এ এই ভিডিওটি দেখুন",
+  "Écoutez cette musique sur Kam Focus": "Kam Focus-এ এই সঙ্গীতটি শুনুন",
+  "Regardez cette photo sur Kam Focus": "Kam Focus-এ এই ছবিটি দেখুন",
+  "Créez vos photos, vidéos et musiques avec Kam Focus.": "Kam Focus দিয়ে আপনার ছবি, ভিডিও ও সঙ্গীত তৈরি করুন।",
+  "Lire": "চালান",
+  "Créer le vôtre sur Kam Focus": "Kam Focus-এ নিজের কনটেন্ট তৈরি করুন",
+  "Ce lien de partage n’est plus disponible.": "এই শেয়ার লিংকটি আর পাওয়া যাচ্ছে না।"
 }

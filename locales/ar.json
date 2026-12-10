@@ -1299,5 +1299,21 @@
   "Plus tard": "لاحقًا",
   "Gratuit": "مجاني",
   "Exemple de photo créée avec Kam Focus": "مثال على صورة تم إنشاؤها باستخدام Kam Focus",
-  "Les vidéos et la musique utilisent des crédits, qui servent à faire fonctionner nos serveurs.": "يستخدم الفيديو والموسيقى رصيدًا، وهذا الرصيد يساعد في تشغيل خوادمنا."
+  "Les vidéos et la musique utilisent des crédits, qui servent à faire fonctionner nos serveurs.": "يستخدم الفيديو والموسيقى رصيدًا، وهذا الرصيد يساعد في تشغيل خوادمنا.",
+  "Lien copié. Collez-le dans une conversation.": "تم نسخ الرابط. الصقه في محادثة.",
+  "Le lien n’a pas pu être copié. Réessayez.": "تعذّر نسخ الرابط. حاول مرة أخرى.",
+  "Le lien n’a pas pu être partagé. Réessayez.": "تعذّرت مشاركة الرابط. حاول مرة أخرى.",
+  "Le partage envoie un lien kamfocus.com permanent avec un aperçu de votre création.": "تُرسل المشاركة رابطًا دائمًا على kamfocus.com مع معاينة لعملك.",
+  "Le lien de partage n’a pas pu être créé. Réessayez.": "تعذّر إنشاء رابط المشاركة. حاول مرة أخرى.",
+  "Le lien de partage n’a pas pu être créé.": "تعذّر إنشاء رابط المشاركة.",
+  "Le partage est indisponible pour le moment.": "المشاركة غير متاحة حاليًا.",
+  "Ce contenu ne peut pas être partagé.": "لا يمكن مشاركة هذا المحتوى.",
+  "La base de données est indisponible.": "قاعدة البيانات غير متاحة.",
+  "Regardez cette vidéo sur Kam Focus": "شاهد هذا الفيديو على Kam Focus",
+  "Écoutez cette musique sur Kam Focus": "استمع إلى هذه الموسيقى على Kam Focus",
+  "Regardez cette photo sur Kam Focus": "شاهد هذه الصورة على Kam Focus",
+  "Créez vos photos, vidéos et musiques avec Kam Focus.": "أنشئ صورك ومقاطع الفيديو والموسيقى مع Kam Focus.",
+  "Lire": "تشغيل",
+  "Créer le vôtre sur Kam Focus": "أنشئ عملك الخاص على Kam Focus",
+  "Ce lien de partage n’est plus disponible.": "رابط المشاركة هذا لم يعد متاحًا."
 }

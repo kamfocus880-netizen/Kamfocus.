@@ -36,6 +36,8 @@ const SERVER_USER_FILES = [
   "server/_core/security.ts",
   "server/_core/trpc.ts",
   "server/services/community.ts",
+  "server/services/share-links.ts",
+  "server/services/share-page.ts",
   "server/services/profile.ts",
   "server/services/manual-auth.ts",
   "server/services/webauthn.ts",
