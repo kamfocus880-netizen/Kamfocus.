@@ -6,6 +6,7 @@ import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { createCorsMiddleware } from "./cors";
+import { createCanonicalHostRedirect } from "./canonical-host";
 import { describeFeatures, logFeatureReport, type FeatureReport } from "./features";
 import { sql } from "drizzle-orm";
 import { ensureAppSettings, getDb, readAppSettings } from "../db";
@@ -72,6 +73,7 @@ async function startServer() {
 
   app.disable("x-powered-by");
   const webRoot = path.resolve(process.cwd(), "web-dist");
+  app.use(createCanonicalHostRedirect());
   app.use(createSecurityHeaders(buildContentSecurityPolicy(collectInlineScriptHashes(webRoot))));
   app.use(createCorsMiddleware());
   app.use("/api", createApiRateLimit());

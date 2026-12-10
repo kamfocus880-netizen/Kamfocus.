@@ -85,13 +85,13 @@ export function accountAuthErrorMessage(value: unknown): string {
 
 function accountAuthErrorText(kind: AccountAuthErrorKind): string {
   switch (kind) {
-    case "invalid_credentials": return "L’adresse e-mail ou le mot de passe est incorrect. Si votre compte utilisait un lien, choisissez « Mot de passe oublié » pour définir votre mot de passe par code.";
-    case "email_unverified": return "Votre adresse e-mail doit être confirmée. Choisissez « Créer un compte » et vérifiez le code reçu.";
-    case "invalid_code": return "Ce code est incorrect, expiré ou déjà utilisé. Saisissez uniquement le code du courriel le plus récent.";
-    case "weak_password": return "Ce mot de passe ne respecte pas les règles de sécurité. Choisissez un mot de passe plus long et difficile à deviner.";
-    case "setup_expired": return "La vérification a expiré. Revenez à la saisie de l’e-mail et demandez un nouveau code.";
-    case "network": return "La connexion a été interrompue. Vérifiez votre accès Internet puis réessayez, sans renvoyer de code.";
-    case "rate_limited": return "Trop de tentatives rapprochées. Patientez avant de réessayer; vos données sont conservées.";
+    case "invalid_credentials": return "L’adresse e-mail ou le mot de passe est incorrect. Si vous n’avez pas de mot de passe, choisissez « Mot de passe oublié » : un code reçu par courriel suffit.";
+    case "email_unverified": return "Votre adresse e-mail doit être confirmée. Choisissez « Créer un compte » et saisissez le code reçu.";
+    case "invalid_code": return "Ce code est incorrect ou expiré. Saisissez le code du courriel le plus récent, ou demandez-en un nouveau.";
+    case "weak_password": return "Ce mot de passe est trop facile à deviner. Choisissez-en un plus long.";
+    case "setup_expired": return "La vérification a expiré. Demandez simplement un nouveau code.";
+    case "network": return "La connexion Internet semble coupée. Vérifiez votre accès Internet puis réessayez.";
+    case "rate_limited": return "Trop d’essais d’affilée. Patientez un instant avant de réessayer; rien n’est perdu.";
     case "identity_conflict": return "Cette adresse e-mail est déjà associée à une identité différente. Ne créez pas un nouveau compte; contactez l’assistance pour rétablir l’accès sans modifier vos données.";
     case "session_exchange": return "Le fournisseur a accepté la connexion, mais Kam Focus n’a pas pu confirmer la session. Réessayez sans créer un autre compte; vos données sont conservées.";
     case "configuration": return "Le service de connexion n’est pas correctement configuré. Réessayez plus tard ou contactez l’assistance; vos données ne sont pas supprimées.";
