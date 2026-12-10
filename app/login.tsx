@@ -24,7 +24,7 @@ import {
   accountAuthErrorMessage,
   validateNewPassword,
 } from "@/shared/account-auth";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
@@ -72,7 +72,9 @@ export default function EmailLoginScreen() {
   const { t, number } = useLocalization();
   const { serverAuthenticated, serverAuthLoading } = useAuth();
   const providers = trpc.auth.providers.useQuery();
-  const [mode, setMode] = useState<AuthMode>("signin");
+  // ?mode=signup (ex. suggestion « Essayer » d’un visiteur) : ouvrir directement l’inscription.
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const [mode, setMode] = useState<AuthMode>(params.mode === "signup" ? "signup" : "signin");
   const [step, setStep] = useState<FlowStep>("form");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");

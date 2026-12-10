@@ -22,6 +22,7 @@ import { getCachedServerAuthUser, refreshServerAuth, subscribeServerAuth } from 
 import { SESSION_REFRESH_TOKEN_KEY, SESSION_TOKEN_KEY } from "@/constants/app";
 import { NotificationsBootstrap } from "@/components/notifications-bootstrap";
 import { VisitTracker } from "@/components/visit-tracker";
+import { PhotoSuggestion } from "@/components/photo-suggestion";
 import { AppErrorFallback } from "@/components/app-error-boundary";
 import { queryRetryDelay, shouldRetryQuery } from "@/lib/query-retry";
 
@@ -135,6 +136,7 @@ export default function RootLayout() {
               <Stack.Screen name="terms" />
               <Stack.Screen name="data-deletion" />
             </Stack>
+            <PhotoSuggestion />
             <StatusBar style="dark" />
           </QueryClientProvider>
         </trpc.Provider>

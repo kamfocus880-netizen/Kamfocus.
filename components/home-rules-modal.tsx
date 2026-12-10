@@ -6,8 +6,9 @@ import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
 import { KAM } from "@/components/kam-focus-ui";
+import { HOME_RULES_ACCEPTANCE_KEY, setHomeRulesAccepted } from "@/lib/home-rules-acceptance";
 
-const ACCEPTANCE_KEY = "kam-focus.home-rules.accepted.v2";
+const ACCEPTANCE_KEY = HOME_RULES_ACCEPTANCE_KEY;
 
 /** Short rules shown once. Each line keeps one point of the former long notice. */
 export const HOME_RULES_LINES = [
@@ -45,8 +46,10 @@ export function HomeRulesModal() {
     let active = true;
     void readAcceptance().then((value) => {
       if (active) setAccepted(Boolean(value));
+      setHomeRulesAccepted(Boolean(value));
     }).catch(() => {
       if (active) setAccepted(false);
+      setHomeRulesAccepted(false);
     }).finally(() => {
       if (active) setReady(true);
     });
@@ -59,6 +62,7 @@ export function HomeRulesModal() {
     try {
       await saveAcceptance();
       setAccepted(true);
+      setHomeRulesAccepted(true);
     } catch {
       setError("L’accord n’a pas pu être enregistré. Vérifiez le stockage de l’appareil et réessayez.");
     } finally {
