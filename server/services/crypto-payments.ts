@@ -7,7 +7,7 @@ import { CRYPTO_CONFIRMATION_WAIT_MS, cryptoPaidAtIsAcceptable, inspectUsdtTrans
 import { tryAutoCreditCrypto } from "./payment-auto-approve";
 import { ENV } from "../_core/env";
 import { getDb } from "../db";
-import { storageGetSignedUrl, storagePut } from "../storage";
+import { storageGetClientUrl, storagePut } from "../storage";
 
 const MAX_DAILY_REQUESTS = 10;
 const INT32_MAX = 2_147_483_647;
@@ -390,7 +390,7 @@ export async function getCryptoPaymentProof(input: { requestId: string; userId: 
   const [proof] = await db.select().from(cryptoPaymentProofs).where(eq(cryptoPaymentProofs.requestId, input.requestId)).limit(1);
   if (!proof) return null;
   let mediaUrl: string | null = null;
-  try { mediaUrl = await storageGetSignedUrl(proof.mediaKey); } catch { mediaUrl = null; }
+  try { mediaUrl = await storageGetClientUrl(proof.mediaKey); } catch { mediaUrl = null; }
   return { imageHash: proof.imageHash, contentType: proof.contentType, sizeBytes: proof.sizeBytes, mediaUrl };
 }
 

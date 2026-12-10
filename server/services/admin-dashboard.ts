@@ -4,7 +4,7 @@
  */
 import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "../db";
-import { mediaProxyPath, storageGetSignedUrl } from "../storage";
+import { mediaProxyPath, storageGetClientUrl } from "../storage";
 
 export const DASHBOARD_TIMEZONE = "Africa/Ndjamena";
 const DB_UNAVAILABLE = "La base de données n’est pas disponible.";
@@ -405,7 +405,7 @@ export async function getDashboardCreations(input: { days: DashboardRange; kind?
 export async function getCreationMediaUrl(projectId: string): Promise<{ url: string; kind: string }> {
   const [row] = await query(sql`select "mediaKey", kind from projects where id = ${projectId}`);
   if (!row?.mediaKey) throw new AdminDashboardError("not_found", "Aucun fichier pour cette création.");
-  return { url: await storageGetSignedUrl(String(row.mediaKey)), kind: String(row.kind) };
+  return { url: await storageGetClientUrl(String(row.mediaKey)), kind: String(row.kind) };
 }
 
 // ---------------------------------------------------------------- Évolution

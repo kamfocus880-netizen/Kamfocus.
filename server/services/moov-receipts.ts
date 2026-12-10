@@ -7,7 +7,7 @@ import { getMoovConfig, MoovPaymentError } from "./moov-payments";
 import { readMoovReceipt } from "./moov-receipt-vision";
 import { ENV } from "../_core/env";
 import { getDb } from "../db";
-import { storagePut, storageGetSignedUrl } from "../storage";
+import { storagePut, storageGetClientUrl } from "../storage";
 import { receiptAutoApproveEnabled, tryAutoCredit } from "./payment-auto-approve";
 
 export async function submitMoovProof(input: {
@@ -102,6 +102,6 @@ export async function getMoovProof(input: { requestId: string; userId: number | 
   const [proof] = await db.select().from(moovPaymentProofs).where(eq(moovPaymentProofs.requestId, input.requestId)).limit(1);
   if (!proof) return null;
   let mediaUrl: string | null = null;
-  try { mediaUrl = await storageGetSignedUrl(proof.mediaKey); } catch { mediaUrl = null; }
+  try { mediaUrl = await storageGetClientUrl(proof.mediaKey); } catch { mediaUrl = null; }
   return { imageHash: proof.imageHash, issues: proof.issues, mediaUrl, reference: proof.extractedReference };
 }

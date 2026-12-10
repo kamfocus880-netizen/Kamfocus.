@@ -5,7 +5,7 @@ import type { CommunityKind, CommunityReaction } from "../../shared/community";
 import { isSafeCommunityLink } from "../../shared/community";
 import { getDb, writeAuditLog } from "../db";
 import { COMMUNITY_CONTENT_TYPES, COMMUNITY_PHOTO_MAX_BYTES, COMMUNITY_VIDEO_MAX_BYTES, extensionForCommunityMedia } from "../../shared/community";
-import { storageCreateUploadUrl, storageGetSignedUrl, storagePut } from "../storage";
+import { storageCreateUploadUrl, storageGetClientUrl, storageGetSignedUrl, storagePut } from "../storage";
 import { buildLinkPreview, fetchThumbnail } from "./link-preview";
 import { downloadPathFor } from "./download-token";
 
@@ -138,11 +138,11 @@ export async function listCommunityFeed(viewerUserId: number | null, includeHidd
   return Promise.all(posts.map(async (post) => {
     let mediaUrl: string | null = null;
     if (post.mediaKey) {
-      try { mediaUrl = await storageGetSignedUrl(post.mediaKey); } catch { mediaUrl = null; }
+      try { mediaUrl = await storageGetClientUrl(post.mediaKey); } catch { mediaUrl = null; }
     }
     let previewImageUrl: string | null = post.previewImageUrl;
     if (post.previewImageKey) {
-      try { previewImageUrl = await storageGetSignedUrl(post.previewImageKey); } catch { previewImageUrl = post.previewImageUrl; }
+      try { previewImageUrl = await storageGetClientUrl(post.previewImageKey); } catch { previewImageUrl = post.previewImageUrl; }
     }
     const mediaExtension = post.mediaKey ? /\.([a-z0-9]+)$/i.exec(post.mediaKey)?.[1]?.toLowerCase() ?? "" : "";
     const mediaType = post.kind === "video" ? "video/mp4" : mediaExtension === "png" ? "image/png" : mediaExtension === "webp" ? "image/webp" : "image/jpeg";
