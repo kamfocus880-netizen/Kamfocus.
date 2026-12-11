@@ -110,4 +110,32 @@ describe("Références et suggestions vidéo", () => {
     await expect(loadVideoReferences(7, "job", [{ kind: "upload", key: "kam-focus/video-reference/7/other/image.jpg" }])).rejects.toThrow("n’appartient");
     expect(mocks.signed).not.toHaveBeenCalled();
   });
+  it("propose « Publicité de produit » et « Faire un film » avec leur image de référence, en tête de liste", async () => {
+    expect(VIDEO_SUGGESTIONS.slice(0, 2).map((item) => item.id)).toEqual(["product-ad", "make-a-film"]);
+    expect(VIDEO_SUGGESTIONS[0]).toMatchObject({ title: "Publicité de produit", imageId: "publicite-produit", referenceId: "publicite-produit" });
+    expect(VIDEO_SUGGESTIONS[1]).toMatchObject({ title: "Faire un film", imageId: "faire-un-film", referenceId: "faire-un-film" });
+    for (const id of ["publicite-produit", "faire-un-film"] as const) {
+      expect(VIDEO_SUGGESTED_IDS).toContain(id);
+      expect(videoReferencesSchema.safeParse([{ kind: "suggested", id }]).success).toBe(true);
+      const [image] = await loadVideoReferences(7, "job", [{ kind: "suggested", id }]);
+      expect(image.contentType).toBe("image/jpeg");
+      expect(image.data.length).toBeGreaterThan(20_000);
+      expect(image.data.length).toBeLessThan(250 * 1024);
+      // The GitHub copy stores the image as base64: restore-binary-assets.mjs must rebuild the same bytes.
+      const restored = Buffer.from(readFileSync(`binary-assets/assets/video-characters/${id}.jpg.b64`, "utf8").replace(/\s+/g, ""), "base64");
+      expect(restored.equals(image.data)).toBe(true);
+    }
+  });
+
+  it("traduit les deux nouvelles idées (titre et description) en anglais, arabe et bengali", () => {
+    for (const lang of ["en", "ar", "bn"]) {
+      const catalog = JSON.parse(readFileSync(`locales/${lang}.json`, "utf8")) as Record<string, string>;
+      for (const item of VIDEO_SUGGESTIONS.slice(0, 2)) {
+        for (const key of [item.title, item.prompt]) {
+          expect(catalog[key], `${lang}: ${key}`).toBeTruthy();
+          expect(catalog[key]).not.toBe(key);
+        }
+      }
+    }
+  });
 });
