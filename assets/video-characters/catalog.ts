@@ -25,6 +25,18 @@ export const VIDEO_CHARACTER_CATALOG = [
     description: "Rikole et son ami en tenues de mission.",
     image: require("./rikole-mission.jpg") as ImageSourcePropType,
   },
+  {
+    id: "publicite-produit",
+    title: "Publicité de produit",
+    description: "Un flacon doré élégant sur une pierre chaude, éclairé comme dans une publicité.",
+    image: require("./publicite-produit.jpg") as ImageSourcePropType,
+  },
+  {
+    id: "faire-un-film",
+    title: "Faire un film",
+    description: "Un héros souriant au coucher du soleil, plan de cinéma au visage net.",
+    image: require("./faire-un-film.jpg") as ImageSourcePropType,
+  },
 ] as const;
 
 export type VideoCharacterId = (typeof VIDEO_CHARACTER_CATALOG)[number]["id"];

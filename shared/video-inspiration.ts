@@ -6,7 +6,7 @@ export const VIDEO_REFERENCE_TOTAL_MAX_BYTES = 3 * 1024 * 1024;
 export const VIDEO_PROJECT_REFERENCE_MAX_BYTES = 4 * 1024 * 1024;
 export const VIDEO_REFERENCE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export const VIDEO_REFERENCE_NOTICE = "Photos = apparence; un clip source guide le mouvement. Visage et timing peuvent varier.";
-export const VIDEO_SUGGESTED_IDS = ["forest-sprites", "rikole", "rikole-gorilla", "rikole-mission"] as const;
+export const VIDEO_SUGGESTED_IDS = ["forest-sprites", "rikole", "rikole-gorilla", "rikole-mission", "publicite-produit", "faire-un-film"] as const;
 export type VideoSuggestedId = (typeof VIDEO_SUGGESTED_IDS)[number];
 
 export const videoReferenceInputSchema = z.discriminatedUnion("kind", [
@@ -46,6 +46,8 @@ export type VideoSuggestion = {
 };
 
 export const VIDEO_SUGGESTIONS: ReadonlyArray<VideoSuggestion> = [
+  { id: "product-ad", title: "Publicité de produit", imageId: "publicite-produit", referenceId: "publicite-produit", prompt: "Publicité élégante pour ce produit : la caméra tourne lentement autour du flacon doré posé sur la pierre chaude, des reflets de lumière glissent sur le verre, puis un gros plan met en valeur le bouchon doré et les fleurs." },
+  { id: "make-a-film", title: "Faire un film", imageId: "faire-un-film", referenceId: "faire-un-film", prompt: "Scène de film : le héros sourit à la caméra puis regarde l’horizon, le vent bouge ses cheveux, et la caméra avance lentement vers son visage dans la lumière dorée du coucher du soleil." },
   { id: "sprites-dance", title: "Petites fées", imageId: "forest-sprites", referenceId: "forest-sprites", prompt: "Les deux petites fées dansent dans une forêt miniature." },
   { id: "rikole-intro", title: "Rikole", imageId: "rikole", referenceId: "rikole", prompt: "Rikole salue la caméra dans une cour ensoleillée." },
   { id: "rikole-duo", title: "Rikole & gorille", imageId: "rikole-gorilla", referenceId: "rikole-gorilla", prompt: "Rikole et le gorille discutent autour d’une petite table." },

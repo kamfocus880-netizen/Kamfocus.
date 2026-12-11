@@ -84,6 +84,8 @@ export async function loadVideoReferences(userId: number, jobId: string, referen
     images.push(image);
   };
   const suggestedAssets: Record<VideoSuggestedId, string> = {
+    "publicite-produit": "publicite-produit.jpg",
+    "faire-un-film": "faire-un-film.jpg",
     "forest-sprites": "forest-sprites.jpg",
     rikole: "rikole.jpg",
     "rikole-gorilla": "rikole-gorilla.jpg",

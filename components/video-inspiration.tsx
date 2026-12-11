@@ -132,7 +132,7 @@ export function VideoInspiration({
               ) : (
                 <View style={styles.iconImage}><Ionicons name={suggestion.icon ?? "sparkles-outline"} size={29} color={KAM.cyan} /></View>
               )}
-              <Text translate={false} numberOfLines={1} style={styles.suggestionTitle}>{title}</Text>
+              <Text translate={false} numberOfLines={2} style={styles.suggestionTitle}>{title}</Text>
               {active ? <View style={styles.selectedMark}><Ionicons name="checkmark" size={12} color="#FFFFFF" /></View> : null}
             </Pressable>
           );
@@ -209,7 +209,7 @@ function makeStyles() {
   suggestionActive: { borderColor: KAM.violet },
   suggestionImage: { width: 82, height: 78, borderRadius: 9, backgroundColor: KAM.surfaceStrong },
   iconImage: { width: 82, height: 78, borderRadius: 9, backgroundColor: KAM.surfaceStrong, alignItems: "center", justifyContent: "center" },
-  suggestionTitle: { color: KAM.text, fontSize: 11, fontWeight: "700", paddingHorizontal: 2 },
+  suggestionTitle: { color: KAM.text, fontSize: 11, fontWeight: "700", paddingHorizontal: 2, minHeight: 28 },
   selectedMark: { position: "absolute", top: 9, right: 9, width: 19, height: 19, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: KAM.violet },
   actions: { flexDirection: "row", gap: 8 },
   actionButton: { flex: 1, minHeight: 42, paddingVertical: 9, paddingHorizontal: 10 },
