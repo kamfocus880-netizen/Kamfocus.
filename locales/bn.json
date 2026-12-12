@@ -1335,5 +1335,7 @@
   "Montant trop élevé : le maximum est de 50 000 FCFA.": "পরিমাণ খুব বেশি: সর্বোচ্চ ৫০,০০০ FCFA।",
   "Montant trop élevé : le maximum est de 50 000 crédits.": "পরিমাণ খুব বেশি: সর্বোচ্চ ৫০,০০০ ক্রেডিট।",
   "Demande Moov en cours : {0} FCFA. Vous pouvez garder ce montant ou en saisir un autre.": "Moov অনুরোধ চলছে: {0} FCFA। আপনি এই পরিমাণ রাখতে পারেন বা অন্য পরিমাণ লিখতে পারেন।",
-  "Demande Moov en cours de {0} FCFA : elle sera remplacée par {1} FCFA. Si vous avez déjà payé les {0} FCFA, gardez ce montant et envoyez sa capture.": "{0} FCFA-এর Moov অনুরোধ চলছে: এটি {1} FCFA দিয়ে প্রতিস্থাপিত হবে। আপনি যদি ইতিমধ্যে {0} FCFA পরিশোধ করে থাকেন, তবে সেই পরিমাণ রাখুন এবং তার স্ক্রিনশট পাঠান।"
+  "Demande Moov en cours de {0} FCFA : elle sera remplacée par {1} FCFA. Si vous avez déjà payé les {0} FCFA, gardez ce montant et envoyez sa capture.": "{0} FCFA-এর Moov অনুরোধ চলছে: এটি {1} FCFA দিয়ে প্রতিস্থাপিত হবে। আপনি যদি ইতিমধ্যে {0} FCFA পরিশোধ করে থাকেন, তবে সেই পরিমাণ রাখুন এবং তার স্ক্রিনশট পাঠান।",
+  "Télécharger l’application Kam Focus": "Kam Focus অ্যাপ ডাউনলোড করুন",
+  "Téléchargez l’application Kam Focus pour vous connecter facilement à vos projets et vivre une meilleure expérience avec Kam Focus.": "আপনার প্রজেক্টের সাথে সহজে সংযুক্ত হতে এবং Kam Focus-এর সাথে আরও ভালো অভিজ্ঞতা পেতে Kam Focus অ্যাপটি ডাউনলোড করুন।"
 }

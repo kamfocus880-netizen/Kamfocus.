@@ -1335,5 +1335,7 @@
   "Montant trop élevé : le maximum est de 50 000 FCFA.": "المبلغ مرتفع جدًا: الحد الأقصى 50 000 فرنك CFA.",
   "Montant trop élevé : le maximum est de 50 000 crédits.": "المبلغ مرتفع جدًا: الحد الأقصى 50 000 رصيد.",
   "Demande Moov en cours : {0} FCFA. Vous pouvez garder ce montant ou en saisir un autre.": "طلب Moov قيد التنفيذ: {0} فرنك CFA. يمكنك الاحتفاظ بهذا المبلغ أو إدخال مبلغ آخر.",
-  "Demande Moov en cours de {0} FCFA : elle sera remplacée par {1} FCFA. Si vous avez déjà payé les {0} FCFA, gardez ce montant et envoyez sa capture.": "طلب Moov قيد التنفيذ بمبلغ {0} فرنك CFA: سيتم استبداله بمبلغ {1} فرنك CFA. إذا كنت قد دفعت {0} فرنك CFA بالفعل، فاحتفظ بهذا المبلغ وأرسل صورة الإيصال."
+  "Demande Moov en cours de {0} FCFA : elle sera remplacée par {1} FCFA. Si vous avez déjà payé les {0} FCFA, gardez ce montant et envoyez sa capture.": "طلب Moov قيد التنفيذ بمبلغ {0} فرنك CFA: سيتم استبداله بمبلغ {1} فرنك CFA. إذا كنت قد دفعت {0} فرنك CFA بالفعل، فاحتفظ بهذا المبلغ وأرسل صورة الإيصال.",
+  "Télécharger l’application Kam Focus": "تنزيل تطبيق Kam Focus",
+  "Téléchargez l’application Kam Focus pour vous connecter facilement à vos projets et vivre une meilleure expérience avec Kam Focus.": "نزّل تطبيق Kam Focus للاتصال بمشاريعك بسهولة والاستمتاع بتجربة أفضل مع Kam Focus."
 }
