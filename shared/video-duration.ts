@@ -26,7 +26,7 @@ export type VideoDurationSeconds = (typeof VIDEO_DURATION_OPTIONS)[number];
 export const DEFAULT_VIDEO_DURATION_SECONDS: VideoDurationSeconds = 8;
 
 /** Longer durations: generated as consecutive segments, then assembled (see shared/video-segments.ts). */
-export const LONG_VIDEO_DURATION_OPTIONS = [30, 45, 60, 90, 120] as const;
+export const LONG_VIDEO_DURATION_OPTIONS = [30, 45, 60, 90, 105, 120] as const;
 export type LongVideoDurationSeconds = (typeof LONG_VIDEO_DURATION_OPTIONS)[number];
 export const VIDEO_REQUEST_DURATION_OPTIONS = [...VIDEO_DURATION_OPTIONS, ...LONG_VIDEO_DURATION_OPTIONS] as const;
 export type VideoRequestDurationSeconds = (typeof VIDEO_REQUEST_DURATION_OPTIONS)[number];
@@ -46,6 +46,7 @@ export const videoRequestDurationSchema = z.union([
   z.literal(45),
   z.literal(60),
   z.literal(90),
+  z.literal(105),
   z.literal(120),
 ]);
 

@@ -109,6 +109,34 @@ describe("orchestration des vidéos longues (fournisseur simulé)", () => {
     expect(longVideoProgress(h.row.requestPayload)).toEqual({ segmentsDone: 2, segmentCount: 2 });
   });
 
+  it("30 s : la partie 1 commence directement par le prompt à la seconde 0 et la partie 2 ne rejoue pas le début", async () => {
+    const h = harness();
+    const starts: Record<string, unknown>[] = [];
+    let polls = 0;
+    vi.stubGlobal("fetch", vi.fn<MockFetch>(async (_input, init) => {
+      if (init?.method === "POST") {
+        starts.push(JSON.parse(String(init.body)));
+        return json({ id: `v1_seg${starts.length}`, status: "in_progress" });
+      }
+      polls += 1;
+      if (polls % 2 === 1) return json({ status: "in_progress" });
+      return json({ status: "completed", steps: [{ type: "model_output", content: [{ type: "video", mime_type: "video/mp4", data: video(`s${starts.length}`) }] }] });
+    }));
+
+    for (let i = 0; i < 10 && h.deps.saveCompletedMedia.mock.calls.length === 0; i += 1) await h.tick();
+
+    const first = starts[0].input as string;
+    expect(first.startsWith("Lever de soleil\n\nOpening rule (English, highest priority)")).toBe(true);
+    expect(first).toContain("This part covers seconds 0 to 15 of the 30-second video");
+    expect(first).toContain("starts at second 0 exactly on the first action of the description");
+    expect(first).not.toContain("Open the scene directly");
+    const second = (starts[1].input as { text?: string }[]).at(-1)?.text ?? "";
+    expect(second.startsWith("Lever de soleil\n\n")).toBe(true);
+    expect(second).not.toContain("Opening rule");
+    expect(second).toContain("This part covers seconds 15 to 30 of the 30-second video");
+    expect(second).toContain("Do not restart the description from its beginning");
+  });
+
   it("15 s + photo de référence : le segment suivant n’envoie pas la dernière image (interpolation limitée à 10 s)", async () => {
     const { loadVideoReferences } = await import("../server/services/video-references");
     vi.mocked(loadVideoReferences).mockResolvedValue([{ data: Buffer.from("ref-jpeg"), contentType: "image/jpeg" }]);

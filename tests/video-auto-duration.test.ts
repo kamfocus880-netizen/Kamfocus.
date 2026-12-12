@@ -50,6 +50,8 @@ describe("durée vidéo automatique selon le prompt et les séquences", () => {
   it.each([
     ["Une vidéo de 30 secondes sur la mer", 30],
     ["Fais un clip de 2 minutes", 120],
+    ["Fais un clip de 1 min 45", 105],
+    ["Fais un clip de 105 secondes", 105],
     ["Une publicité de 1 min 30", 90],
     ["A 45 seconds video of a market", 45],
     ["Un film de 1 minute", 60],
@@ -89,8 +91,9 @@ describe("durée vidéo automatique selon le prompt et les séquences", () => {
     expect(deriveVideoDuration("court", { hasSourceClip: true }).durationSeconds).toBe(8);
   });
 
-  it("facture la durée automatique avec la grille existante (300 crédits pour 8 s, 4 500 pour 2 min)", () => {
-    expect(videoCreditsForDuration(deriveVideoDuration("Un chat").durationSeconds)).toBe(300);
-    expect(videoCreditsForDuration(deriveVideoDuration("Une vidéo de 2 minutes").durationSeconds)).toBe(4_500);
+  it("facture la durée automatique avec la grille existante (77 crédits pour 8 s, 1 000 pour 1 min 45 s, 1 143 pour 2 min)", () => {
+    expect(videoCreditsForDuration(deriveVideoDuration("Un chat").durationSeconds)).toBe(77);
+    expect(videoCreditsForDuration(deriveVideoDuration("Une vidéo de 1 min 45").durationSeconds)).toBe(1_000);
+    expect(videoCreditsForDuration(deriveVideoDuration("Une vidéo de 2 minutes").durationSeconds)).toBe(1_143);
   });
 });

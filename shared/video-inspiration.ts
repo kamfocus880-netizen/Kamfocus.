@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { videoDirectStartInstruction, type VideoDirectStartOptions } from "./video-direct-start";
 
 export const VIDEO_MAX_REFERENCES = 6;
 export const VIDEO_REFERENCE_MAX_BYTES = 512 * 1024;
@@ -63,12 +64,19 @@ export const VIDEO_SUGGESTIONS: ReadonlyArray<VideoSuggestion> = [
 export const VIDEO_FACE_LOCK_INSTRUCTION = "\n\nFace identity lock (English, highest priority): the face of every referenced person must be the exact same face as in the reference photo, not a similar one: same face shape, forehead, eyebrows, eyes, nose, lips, teeth, jawline, ears, skin tone and texture, moles, scars, facial hair, hairline and hairstyle, apparent age and gender. Do not beautify, smooth, slim, whiten, darken, age, rejuvenate, restyle or re-imagine the face, and do not let it drift, morph or change between frames. If the description conflicts with keeping the face recognizable, keep the face.";
 
 /** Framing for a clip built from reference photos only (not used when an existing source clip fixes the framing). */
-export const VIDEO_FACE_FOCUS_INSTRUCTION = "\n\nFace focus and framing (English): the person's face is the priority of every shot. Open on a medium close-up or close-up (head and shoulders) that matches the reference photo's face, lighting and framing, then follow the described action. Unless the description explicitly asks for another framing, keep the face large in frame, sharp, well lit, mostly facing the camera and visible in every frame, including when the person moves or turns; avoid distant wide shots, tiny faces, long profile views, and shots where the face is hidden or blurred.";
+export const VIDEO_FACE_FOCUS_INSTRUCTION = "\n\nFace focus and framing (English): the person's face is the priority of every shot, starting with the very first frame, which already shows the described action. Never open with a separate portrait, close-up, pose or still of the reference photo before the action begins. Unless the description explicitly asks for another framing, keep the face large in frame (medium close-up, head and shoulders, matching the reference photo's face and lighting), sharp, well lit, mostly facing the camera and visible in every frame, including when the person moves or turns; avoid distant wide shots, tiny faces, long profile views, and shots where the face is hidden or blurred.";
 
-export function videoPromptWithReferences(prompt: string, count: number): string {
+export type VideoReferencePromptOptions = VideoDirectStartOptions & {
+  /** False for a continuation part of a long video: it must not restart from the opening of the description. */
+  opensVideo?: boolean;
+};
+
+/** The user's description comes first and verbatim; the direct-start rule follows it immediately. */
+export function videoPromptWithReferences(prompt: string, count: number, options: VideoReferencePromptOptions = {}): string {
   const identityInstructions = count
-    ? `\n\nReference identity instructions (English): Use the ${count} attached image(s) as the canonical visual references for the subject(s) they depict. When image 1 contains the main character, use it as the primary identity anchor. Keep each character's face shape, eye spacing, nose, mouth, skin tone, hair, age cues, distinctive marks, proportions and clothing as consistent as possible across every frame. Associate each reference only with its matching subject; never merge, swap or invent identities. Do not paste a static face onto a moving body. Still images define appearance, not motion.${VIDEO_FACE_LOCK_INSTRUCTION}${VIDEO_FACE_FOCUS_INSTRUCTION}`
+    ? `\n\nReference identity instructions (English): Use the ${count} attached image(s) as the canonical visual references for the subject(s) they depict. When image 1 contains the main character, use it as the primary identity anchor. Keep each character's face shape, eye spacing, nose, mouth, skin tone, hair, age cues, distinctive marks, proportions and clothing as consistent as possible across every frame. Associate each reference only with its matching subject; never merge, swap or invent identities. Do not paste a static face onto a moving body. Still images define appearance, not motion, and are never shown as an opening still or title frame.${VIDEO_FACE_LOCK_INSTRUCTION}${VIDEO_FACE_FOCUS_INSTRUCTION}`
     : "";
   const motionInstructions = "\n\nTemporal motion instructions (English): Animate actions continuously and coherently from frame to frame. Follow the action order, direction, pose changes, speed and timing described above; keep subject movement consistent with camera movement. Avoid lag, temporal drift, jitter, teleporting, frozen or duplicated limbs, ghosting, motion trails and abrupt speed changes. Keep pacing consistent within the requested duration, with no added pauses unless requested. A fixed image guides appearance only; provide a source video when an existing movement or exact timing must be matched.";
-  return `${prompt}${identityInstructions}${motionInstructions}`;
+  const directStart = options.opensVideo === false ? "" : videoDirectStartInstruction(options);
+  return `${prompt}${directStart}${identityInstructions}${motionInstructions}`;
 }

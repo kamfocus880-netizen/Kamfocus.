@@ -6,7 +6,7 @@ import { videoCreditsForDuration } from "../shared/pricing";
 describe("découpage des vidéos longues", () => {
   it.each([
     [8, [8]], [15, [15]], [30, [15, 15]], [45, [15, 15, 15]], [60, [15, 15, 15, 15]],
-    [90, [15, 15, 15, 15, 15, 15]], [120, [15, 15, 15, 15, 15, 15, 15, 15]],
+    [90, [15, 15, 15, 15, 15, 15]], [105, [15, 15, 15, 15, 15, 15, 15]], [120, [15, 15, 15, 15, 15, 15, 15, 15]],
     [50, [15, 15, 15, 5]], [33, [15, 15, 3]], [31, [15, 8, 8]], [32, [15, 9, 8]], [16, [8, 8]], [17, [9, 8]], [3, [3]],
   ])("%i s → %j", (total, plan) => {
     expect(planVideoSegments(total)).toEqual(plan);
@@ -27,12 +27,14 @@ describe("découpage des vidéos longues", () => {
     expect(isValidSegmentPlan([15], 16)).toBe(false);
   });
 
-  it("propose jusqu’à 2 minutes et facture 300 crédits pour 8 s (proportionnel)", () => {
-    expect(VIDEO_REQUEST_DURATION_OPTIONS).toEqual([8, 10, 12, 15, 30, 45, 60, 90, 120]);
+  it("propose jusqu’à 2 minutes et facture 1 000 crédits pour 1 min 45 s (105 s), proportionnel", () => {
+    expect(VIDEO_REQUEST_DURATION_OPTIONS).toEqual([8, 10, 12, 15, 30, 45, 60, 90, 105, 120]);
     expect(LONG_VIDEO_DURATION_OPTIONS.every(isLongVideoDuration)).toBe(true);
     expect(isLongVideoDuration(15)).toBe(false);
-    expect(videoCreditsForDuration(120)).toBe(4_500);
-    expect(videoCreditsForDuration(30)).toBe(1_125);
+    expect(videoCreditsForDuration(105)).toBe(1_000);
+    expect(videoCreditsForDuration(120)).toBe(1_143);
+    expect(videoCreditsForDuration(30)).toBe(286);
+    expect(videoRequestDurationSchema.safeParse(105).success).toBe(true);
     expect(videoRequestDurationSchema.safeParse(120).success).toBe(true);
     expect(videoRequestDurationSchema.safeParse(100).success).toBe(false);
   });

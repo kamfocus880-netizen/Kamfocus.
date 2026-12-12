@@ -1,4 +1,5 @@
 import { MAX_SINGLE_CLIP_SECONDS, MAX_VIDEO_DURATION_SECONDS } from "./video-duration";
+import { VIDEO_NO_INTRO_LIST } from "./video-direct-start";
 
 /** Gemini Omni Flash accepts any whole duration from 3 to 15 seconds per clip. */
 export const MIN_SEGMENT_SECONDS = 3;
@@ -46,6 +47,8 @@ export type SegmentContinuityOptions = {
   continuityFrameAttached?: boolean;
   /** Number of user reference images in the same request (not counting the continuity still). */
   referenceCount?: number;
+  /** Planned length of every part, in order: lets each part know which time window of the video it covers. */
+  segmentSeconds?: readonly number[];
 };
 
 /** English continuity instruction appended to the user prompt for segment `index` (0-based) of `count`. */
@@ -54,9 +57,19 @@ export function segmentContinuityPrompt(prompt: string, index: number, count: nu
   const position = `This clip is part ${index + 1} of ${count} of one single continuous video; all parts are joined back to back.`;
   const referenceCount = options.referenceCount ?? 0;
   const frameAttached = options.continuityFrameAttached ?? (index > 0);
+  const plan = options.segmentSeconds;
+  const window = plan && plan.length === count
+    ? (() => {
+      const from = plan.slice(0, index).reduce((sum, seconds) => sum + seconds, 0);
+      const total = plan.reduce((sum, seconds) => sum + seconds, 0);
+      return ` This part covers seconds ${from} to ${from + plan[index]} of the ${total}-second video: show only what the description places in that window, in order; events that belong to other parts must not appear here.`;
+    })()
+    : "";
+  // Every part receives the whole description: later parts must continue it, never replay its opening.
+  const noRestart = ` Do not restart the description from its beginning, do not repeat actions already shown in the previous part(s), and add no recap, ${VIDEO_NO_INTRO_LIST} at the start of this part.`;
   let start: string;
   if (index === 0) {
-    start = "Open the scene directly.";
+    start = `This part opens the video: it starts at second 0 exactly on the first action of the description, already in progress, with no ${VIDEO_NO_INTRO_LIST}.`;
   } else if (frameAttached && referenceCount > 0) {
     // Two or more images: never describe them as first/last keyframes (that mode is capped at 10 s).
     start = "The first attached image(s) are character or scene references, not starting or ending keyframes. The last attached image shows where the previous part ended: continue the action from that situation (same framing, subject positions, lighting and style). These images are references, not first and last keyframes. Do not interpolate between two keyframes.";
@@ -68,5 +81,5 @@ export function segmentContinuityPrompt(prompt: string, index: number, count: nu
   const end = index === count - 1
     ? "This is the final part: bring the action to a natural ending."
     : "Do not end with a fade, title card, freeze or conclusion; the action continues in the next part.";
-  return `${prompt}\n\nContinuity instructions (English): ${position} ${start} ${end} Keep the same characters, setting, style and ambient audio throughout.`;
+  return `${prompt}\n\nContinuity instructions (English): ${position}${window} ${start}${index > 0 ? noRestart : ""} ${end} Keep the same characters, setting, style and ambient audio throughout.`;
 }

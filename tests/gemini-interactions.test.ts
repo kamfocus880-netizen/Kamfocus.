@@ -54,7 +54,7 @@ describe("Gemini Interactions REST", () => {
     expect(requestHeaders(init).get("x-goog-api-key")).toBeTruthy();
     expect(JSON.parse(String(init?.body))).toEqual({
       model: GEMINI_OMNI_FLASH_MODEL,
-      input: videoPromptWithOriginalDialogue(videoPromptWithReferences("Un plan de montagne au lever du soleil", 0)),
+      input: videoPromptWithOriginalDialogue(videoPromptWithReferences("Un plan de montagne au lever du soleil", 0, { durationSeconds: 8 })),
       background: true,
       store: true,
       response_format: { type: "video", resolution: "360p", duration: "8s", delivery: "uri" },

@@ -477,7 +477,7 @@ export async function startGeminiOmniFlashVideo(prompt: string, resolution: Vide
   }
   if (!ENV.geminiApiKey) throw new Error("La clé Google Gemini n’est pas disponible côté serveur.");
   const providerPrompt = options.rawPrompt ? prompt : videoPromptWithOriginalDialogue(sourceVideo
-    ? videoPromptWithSource(prompt, references.length) : videoPromptWithReferences(prompt, references.length));
+    ? videoPromptWithSource(prompt, references.length) : videoPromptWithReferences(prompt, references.length, { durationSeconds }));
   const response = await fetch(`${GOOGLE_API}/interactions`, {
     method: "POST",
     headers: {

@@ -185,9 +185,10 @@ export async function processLongVideoJob(job: Job, project: Project, request: L
     }
     const usedReferences = continuityFrame ? references.slice(0, VIDEO_MAX_REFERENCES - 1) : references;
     const prompt = videoPromptWithOriginalDialogue(segmentContinuityPrompt(
-      videoPromptWithReferences(request.prompt, usedReferences.length), index, count, {
+      videoPromptWithReferences(request.prompt, usedReferences.length, { opensVideo: index === 0 }), index, count, {
         continuityFrameAttached: Boolean(continuityFrame),
         referenceCount: usedReferences.length,
+        segmentSeconds: state.segments.map((item) => item.seconds),
       }));
 
     const resolution = state.videoResolution ?? preferredVideoResolution();

@@ -5,7 +5,7 @@ import { minimumVideoDurationForSource } from "./video-source";
 /**
  * Automatic video duration. The user no longer picks a duration: it is derived from the prompt
  * and from the sequences (scenes) it describes, then snapped to one of the billable durations
- * (VIDEO_REQUEST_DURATION_OPTIONS: 8 s … 2 min) so the credit price and the segment plan
+ * (VIDEO_REQUEST_DURATION_OPTIONS: 8 s … 2 min, including 1 min 45 s) so the credit price and the segment plan
  * (shared/video-segments.ts) keep working unchanged.
  */
 export const SECONDS_PER_SEQUENCE = 5;
