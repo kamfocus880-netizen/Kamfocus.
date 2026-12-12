@@ -1,6 +1,9 @@
 {
-  "NSPhotoLibraryUsageDescription": "Kam Focus শুধু আপনার সৃষ্টি ও পোস্টের জন্য বেছে নেওয়া ছবি ও ভিডিও ব্যবহার করে।",
-  "NSPhotoLibraryAddUsageDescription": "আপনার অনুমতি নিয়ে Kam Focus আপনার সৃষ্টি গ্যালারিতে সংরক্ষণ করতে পারে।",
-  "NSCameraUsageDescription": "শুধু আপনার বেছে নেওয়া কনটেন্ট ধারণ করতে Kam Focus ক্যামেরা ব্যবহার করে।",
-  "NSMicrophoneUsageDescription": "শুধু আপনি অডিও রেকর্ড করতে চাইলে Kam Focus মাইক্রোফোন ব্যবহার করে।"
+  "ios": {
+    "NSPhotoLibraryUsageDescription": "Kam Focus শুধু আপনার সৃষ্টি ও পোস্টের জন্য বেছে নেওয়া ছবি ও ভিডিও ব্যবহার করে।",
+    "NSPhotoLibraryAddUsageDescription": "আপনার অনুমতি নিয়ে Kam Focus আপনার সৃষ্টি গ্যালারিতে সংরক্ষণ করতে পারে।",
+    "NSCameraUsageDescription": "শুধু আপনার বেছে নেওয়া কনটেন্ট ধারণ করতে Kam Focus ক্যামেরা ব্যবহার করে।",
+    "NSMicrophoneUsageDescription": "শুধু আপনি অডিও রেকর্ড করতে চাইলে Kam Focus মাইক্রোফোন ব্যবহার করে।"
+  },
+  "android": {}
 }

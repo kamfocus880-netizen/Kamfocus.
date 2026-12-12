@@ -69,7 +69,14 @@ describe("catalogues complets de l’interface", () => {
   it("décrit les mêmes permissions iOS dans chacune des quatre langues", () => {
     let keys: string[] | undefined;
     for (const locale of ["en", "fr", "ar", "bn"] as const) {
-      const catalog = JSON.parse(readFileSync(new URL(`../locales/native/${locale}.json`, import.meta.url), "utf8")) as Record<string, string>;
+      const file = JSON.parse(readFileSync(new URL("../locales/native/" + locale + ".json", import.meta.url), "utf8")) as {
+        ios: Record<string, string>;
+        android: Record<string, string>;
+      };
+      // Les clés NS* sont propres à iOS : elles ne doivent jamais aller dans les ressources Android
+      // (le lint ExtraTranslation ferait échouer lintVitalRelease).
+      expect(Object.keys(file.android)).toEqual([]);
+      const catalog = file.ios;
       keys ??= Object.keys(catalog).sort();
       expect(Object.keys(catalog).sort()).toEqual(keys);
       expect(keys).toContain("NSPhotoLibraryUsageDescription");

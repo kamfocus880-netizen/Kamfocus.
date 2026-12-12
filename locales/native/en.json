@@ -1,6 +1,9 @@
 {
-  "NSPhotoLibraryUsageDescription": "Kam Focus accesses only the photos and videos you choose for your creations and posts.",
-  "NSPhotoLibraryAddUsageDescription": "Kam Focus can save your creations to your photo library with your permission.",
-  "NSCameraUsageDescription": "Kam Focus uses the camera only for content you choose to capture.",
-  "NSMicrophoneUsageDescription": "Kam Focus uses the microphone only if you choose to record audio."
+  "ios": {
+    "NSPhotoLibraryUsageDescription": "Kam Focus accesses only the photos and videos you choose for your creations and posts.",
+    "NSPhotoLibraryAddUsageDescription": "Kam Focus can save your creations to your photo library with your permission.",
+    "NSCameraUsageDescription": "Kam Focus uses the camera only for content you choose to capture.",
+    "NSMicrophoneUsageDescription": "Kam Focus uses the microphone only if you choose to record audio."
+  },
+  "android": {}
 }
