@@ -1,6 +1,6 @@
 # Moov Money Tchad — flux manuel
 
-Flux : l’utilisateur crée une demande (montant 350–500 000 FCFA, crédits calculés côté serveur), compose le code USSD
+Flux : l’utilisateur crée une demande (montant 100–50 000 FCFA, crédits calculés côté serveur), compose le code USSD
 `*800*1*<numéro>*<montant>#` avec sa SIM Moov, envoie la référence du reçu ; un Admin vérifie le transfert dans
 l’historique marchand Moov et approuve (crédit atomique et idempotent). Aucun PIN n’est saisi dans l’application.
 

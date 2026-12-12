@@ -53,28 +53,20 @@ export function BuyCreditsSheet({ visible, onClose }: { visible: boolean; onClos
   // Same recipient as the server; falls back to the Moov merchant number if the config call is unavailable.
   const moovRecipient = availability.data?.moovRecipient ?? MOOV_RECIPIENT;
   const moovAvailable = !availability.data || Boolean(availability.data.moovMoney);
-  // The server allows one open Moov request at a time: an unpaid one is resumed instead of blocking the purchase.
+  // The server allows one open Moov request at a time. An unpaid one that was only started is replaced
+  // by the server when the user starts a new amount, so the amount field always stays editable.
   const openMoov = moovRequests.data?.find(item => item.status === "initiated") ?? null;
   const reviewingMoov = Boolean(moovRequests.data?.some(item => item.status === "submitted"));
   const pending = startAirtel.isPending || startMoov.isPending;
-  const resuming = operator === "moov" && openMoov !== null;
   const topUp = checkMobileTopUp(amountText);
-  const credits = resuming && openMoov ? creditsForXaf(openMoov.amountXaf) : topUp.ok ? topUp.credits : null;
+  const credits = topUp.ok ? topUp.credits : null;
+  const replacesOpenMoov = operator === "moov" && openMoov !== null && topUp.ok && topUp.amountXaf !== openMoov.amountXaf;
   const operatorBlocked = operator === "moov" && (!moovAvailable || reviewingMoov || moovRequests.isLoading);
 
   const close = () => { setStep("method"); setNotice(null); setLaunched(null); setAmountText(""); onClose(); };
 
   const buy = async () => {
     if (starting.current || credits === null || operatorBlocked) return;
-    if (resuming && openMoov) {
-      starting.current = true; setNotice(null);
-      try {
-        const opened = await openDialer(buildMoovDialUri(openMoov.amountXaf, moovRecipient));
-        setLaunched({ operator: "moov", requestId: openMoov.id, amountXaf: openMoov.amountXaf, code: buildMoovUssd(openMoov.amountXaf, moovRecipient), opened });
-        setStep("done");
-      } finally { starting.current = false; }
-      return;
-    }
     if (!topUp.ok) return;
     const amount = topUp.amountXaf;
     if (!keys.current || keys.current.operator !== operator || keys.current.amount !== amount) keys.current = { operator, amount, key: Crypto.randomUUID() };
@@ -120,16 +112,16 @@ export function BuyCreditsSheet({ visible, onClose }: { visible: boolean; onClos
               <PrimaryButton style={{ flex: 1 }} title="Moov Money" secondary={operator !== "moov"} onPress={() => { setOperator("moov"); setNotice(null); }} />
               <PrimaryButton style={{ flex: 1 }} title="Airtel Money" secondary={operator !== "airtel"} onPress={() => { setOperator("airtel"); setNotice(null); }} />
             </View>
-            {resuming && openMoov ? <>
-              <Text translate={false} style={ui.cardTitle}>{t("{0} FCFA", number(openMoov.amountXaf))}</Text>
-              <InlineNotice tone="muted">{t("Demande Moov en cours : {0} FCFA.", number(openMoov.amountXaf))}</InlineNotice>
-            </> : <>
-              <Field label="Montant à recharger (FCFA)" value={amountText} onChangeText={setAmountText} placeholder="De 350 à 500 000" keyboardType="number-pad" maxLength={9} />
+            <>
+              <Field label="Montant à recharger (FCFA)" value={amountText} onChangeText={setAmountText} placeholder="De 100 à 50 000" keyboardType="number-pad" maxLength={9} />
               {topUp.ok ? <>
                 <Text translate={false} style={ui.cardTitle}>{t("Vous payez {0} FCFA", number(topUp.amountXaf))}</Text>
                 <Text translate={false} style={ui.body}>{t("Vous recevez {0} crédits", number(topUp.credits))}</Text>
               </> : <TopUpProblemNotice problem={topUp.problem} unit="fcfa" />}
-            </>}
+            </>
+            {operator === "moov" && openMoov ? <InlineNotice tone="muted">{replacesOpenMoov
+              ? t("Demande Moov en cours de {0} FCFA : elle sera remplacée par {1} FCFA. Si vous avez déjà payé les {0} FCFA, gardez ce montant et envoyez sa capture.", number(openMoov.amountXaf), number(topUp.ok ? topUp.amountXaf : 0))
+              : t("Demande Moov en cours : {0} FCFA. Vous pouvez garder ce montant ou en saisir un autre.", number(openMoov.amountXaf))}</InlineNotice> : null}
             {operator === "moov" && !moovAvailable ? <InlineNotice tone="warning">Le paiement Moov Money est momentanément indisponible. Réessayez plus tard.</InlineNotice> : null}
             {operator === "moov" && reviewingMoov ? <InlineNotice tone="warning">Votre paiement Moov est en cours de vérification.</InlineNotice> : null}
             <PrimaryButton title={pending ? "Ouverture…" : "Acheter"} icon="call-outline" onPress={() => void buy()} disabled={pending || credits === null || operatorBlocked} />

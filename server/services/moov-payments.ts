@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
-import { auditLogs, moovPaymentRequests, transactions, users, wallets } from "../../drizzle/schema";
+import { auditLogs, moovPaymentProofs, moovPaymentRequests, transactions, users, wallets } from "../../drizzle/schema";
 import { moovAmountSchema, paymentReferenceSchema, quotedCreditsSchema, resolveMoovAvailability, type MoovRequestStatus } from "../../shared/payments";
 import { creditsForXaf, PRICING_VERSION } from "../../shared/pricing";
 import { getDb } from "../db";
@@ -18,6 +18,8 @@ const MAX_OPEN_REQUESTS = 1;
 const MAX_DAILY_REQUESTS = 10;
 const INT32_MAX = 2_147_483_647;
 const ACTIVE_STATUSES = ["initiated", "submitted"] as const;
+/** Stored on an unpaid Moov request the user replaced by starting a new amount. */
+export const REPLACED_REASON = "Remplacée par une nouvelle demande avec un autre montant.";
 const LIST_FIELDS = {
   id: moovPaymentRequests.id,
   userId: moovPaymentRequests.userId,
@@ -147,7 +149,37 @@ export async function startMoovPayment(input: {
           inArray(moovPaymentRequests.status, [...ACTIVE_STATUSES]),
           gte(moovPaymentRequests.createdAt, openSince),
         ));
-      if (Number(activeCount?.value ?? 0) >= MAX_OPEN_REQUESTS) throw new MoovPaymentError("rate_limit");
+      if (Number(activeCount?.value ?? 0) >= MAX_OPEN_REQUESTS) {
+        // Manual amount: an unpaid request that was only started (never submitted, no proof) can be
+        // replaced by a new amount instead of locking the user on the previous one for 24 h.
+        const active = await tx.select({ id: moovPaymentRequests.id, status: moovPaymentRequests.status })
+          .from(moovPaymentRequests)
+          .where(and(
+            eq(moovPaymentRequests.userId, input.userId),
+            inArray(moovPaymentRequests.status, [...ACTIVE_STATUSES]),
+            gte(moovPaymentRequests.createdAt, openSince),
+          )).for("update");
+        const replaceable: string[] = [];
+        for (const row of active) {
+          if (row.status !== "initiated") continue;
+          const [proof] = await tx.select({ requestId: moovPaymentProofs.requestId }).from(moovPaymentProofs)
+            .where(eq(moovPaymentProofs.requestId, row.id)).limit(1);
+          if (!proof) replaceable.push(row.id);
+        }
+        if (active.length === 0 || replaceable.length !== active.length) throw new MoovPaymentError("rate_limit");
+        const replacedAt = new Date();
+        for (const id of replaceable) {
+          await tx.update(moovPaymentRequests).set({ status: "rejected", reviewedAt: replacedAt, autoApproveReason: REPLACED_REASON })
+            .where(eq(moovPaymentRequests.id, id));
+          await tx.insert(auditLogs).values({
+            actorUserId: input.userId,
+            action: "moov.payment_replaced",
+            targetType: "moov_payment_request",
+            targetId: id,
+            metadata: auditMetadata({ userId: input.userId, amountXaf }),
+          });
+        }
+      }
 
       const [dailyCount] = await tx.select({ value: sql<number>`count(*)` }).from(moovPaymentRequests)
         .where(and(

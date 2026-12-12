@@ -7,10 +7,10 @@ export function TopUpProblemNotice({ problem, unit }: { problem: TopUpProblem; u
   if (problem === "invalid") return <InlineNotice tone="warning">Saisissez un nombre entier, sans virgule, point ni lettre.</InlineNotice>;
   if (unit === "credits") {
     return problem === "too_low"
-      ? <InlineNotice tone="warning">Montant trop faible : le minimum est de 350 crédits.</InlineNotice>
-      : <InlineNotice tone="warning">Montant trop élevé : le maximum est de 500 000 crédits.</InlineNotice>;
+      ? <InlineNotice tone="warning">Montant trop faible : le minimum est de 100 crédits.</InlineNotice>
+      : <InlineNotice tone="warning">Montant trop élevé : le maximum est de 50 000 crédits.</InlineNotice>;
   }
   return problem === "too_low"
-    ? <InlineNotice tone="warning">Montant trop faible : le minimum est de 350 FCFA.</InlineNotice>
-    : <InlineNotice tone="warning">Montant trop élevé : le maximum est de 500 000 FCFA.</InlineNotice>;
+    ? <InlineNotice tone="warning">Montant trop faible : le minimum est de 100 FCFA.</InlineNotice>
+    : <InlineNotice tone="warning">Montant trop élevé : le maximum est de 50 000 FCFA.</InlineNotice>;
 }

@@ -44,11 +44,11 @@ describe("shared pricing", () => {
   });
 
   it.each([
-    [350, 350],
+    [100, 100],
     [580, 580],
     [1_000, 1_000],
     [8_400, 8_400],
-    [500_000, 500_000],
+    [50_000, 50_000],
   ])("1 FCFA = 1 crédit : %i FCFA donnent %i crédits", (amountXaf, expectedCredits) => {
     expect(creditsForXaf(amountXaf)).toBe(expectedCredits);
   });
@@ -62,7 +62,7 @@ describe("shared pricing", () => {
     expect(CRYPTO_CREDITS_PER_TOKEN).toBe(606);
   });
 
-  it.each([0, 349, 500_001, 350.5, Number.NaN, Number.POSITIVE_INFINITY])(
+  it.each([0, 99, 50_001, 100.5, Number.NaN, Number.POSITIVE_INFINITY])(
     "rejects invalid amount %s",
     (amountXaf) => {
       expect(() => creditsForXaf(amountXaf)).toThrow();

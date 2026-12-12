@@ -7,9 +7,9 @@ describe("Airtel USSD utilisateur", () => {
     expect(buildAirtelDialUri(1000)).toBe("tel:*436*3*1*1*66698848*1000*1*1%23");
   });
   it("borne les montants et refuse les caractères injectés", () => {
-    for (const value of ["0", "-10", "349", "500001", "1e3", "1000#*", "1000.50", "1000 FCFA", "1 000"]) expect(() => parseAirtelAmount(value)).toThrow();
-    expect(parseAirtelAmount("350")).toBe(350);
-    expect(parseAirtelAmount("500000")).toBe(500000);
+    for (const value of ["0", "-10", "99", "50001", "1e3", "1000#*", "1000.50", "1000 FCFA", "1 000"]) expect(() => parseAirtelAmount(value)).toThrow();
+    expect(parseAirtelAmount("100")).toBe(100);
+    expect(parseAirtelAmount("50000")).toBe(50000);
     for (const amount of [NaN, Infinity, 350.5, -1]) expect(() => buildAirtelDialUri(amount)).toThrow();
   });
   it("normalise une référence et refuse téléphone/code/texte de message", () => {

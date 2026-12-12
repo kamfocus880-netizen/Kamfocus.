@@ -296,7 +296,7 @@
   "L’Admin vérifie la réception du transfert. N’effectuez pas un deuxième paiement.": "প্রশাসক স্থানান্তরটি পাওয়া গেছে কি না যাচাই করছেন। দ্বিতীয়বার পেমেন্ট করবেন না।",
   "Vos crédits ont été ajoutés une seule fois. Ne partagez pas votre PIN.": "আপনার ক্রেডিট একবারই যোগ করা হয়েছে। PIN শেয়ার করবেন না।",
   "Contactez l’Admin si vous avez effectué le transfert. Un refus ne rembourse pas un transfert Airtel.": "আপনি স্থানান্তর করে থাকলে প্রশাসকের সঙ্গে যোগাযোগ করুন। অনুরোধ প্রত্যাখ্যান হলে Airtel স্থানান্তরের টাকা ফেরত আসে না।",
-  "Saisissez un montant entier de 350 à 500 000 FCFA.": "350 থেকে 500 000 FCFA-এর মধ্যে পূর্ণসংখ্যার পরিমাণ লিখুন।",
+  "Saisissez un montant entier de 100 à 50 000 FCFA.": "100 থেকে 50 000 FCFA-এর মধ্যে পূর্ণসংখ্যার পরিমাণ লিখুন।",
   "MES CRÉDITS": "আমার ক্রেডিট",
   "Choisissez un montant et suivez votre paiement Airtel.": "একটি পরিমাণ বেছে নিয়ে Airtel পেমেন্টের অবস্থা দেখুন।",
   "Retour": "ফিরে যান",
@@ -311,7 +311,7 @@
   "Le transfert n’ajoute pas automatiquement de crédits. Vérifiez les détails Airtel. Ne partagez jamais votre PIN et ne repayer pas si le paiement a réussi.": "স্থানান্তর করলেই স্বয়ংক্রিয়ভাবে ক্রেডিট যোগ হয় না। Airtel-এর বিবরণ যাচাই করুন। কখনো PIN শেয়ার করবেন না এবং পেমেন্ট সফল হলে আবার পেমেন্ট করবেন না।",
   "Destinataire : {0}. Appuyer sur une offre valide son tarif et ouvre le téléphone; confirmez vous-même dans Airtel.": "প্রাপক: {0}। কোনো অফারে চাপলে তার দর নিশ্চিত হবে এবং ফোন খুলবে; Airtel-এ নিজে পেমেন্ট নিশ্চিত করুন।",
   "Montant à transférer (FCFA)": "স্থানান্তরের পরিমাণ (FCFA)",
-  "De 350 à 500 000": "350 থেকে 500 000",
+  "De 100 à 50 000": "100 থেকে 50 000",
   "Pour ce montant : {0} crédits après réception confirmée.": "এই পরিমাণের জন্য, প্রাপ্তি নিশ্চিত হলে {0} ক্রেডিট পাবেন।",
   "Les crédits sont arrondis au nombre entier inférieur.": "ক্রেডিটের পরিমাণ নিচের পূর্ণসংখ্যায় নামিয়ে নির্ধারণ করা হয়।",
   "Payer par Airtel Money": "Airtel Money দিয়ে পেমেন্ট করুন",
@@ -1330,8 +1330,10 @@
   "Crédits à acheter (1 crédit = 1 FCFA)": "কেনার ক্রেডিট (১ ক্রেডিট = ১ FCFA)",
   "Saisissez le montant que vous voulez recharger.": "যে পরিমাণ রিচার্জ করতে চান তা লিখুন।",
   "Saisissez un nombre entier, sans virgule, point ni lettre.": "কমা, বিন্দু বা অক্ষর ছাড়া একটি পূর্ণসংখ্যা লিখুন।",
-  "Montant trop faible : le minimum est de 350 crédits.": "পরিমাণ খুব কম: সর্বনিম্ন ৩৫০ ক্রেডিট।",
-  "Montant trop faible : le minimum est de 350 FCFA.": "পরিমাণ খুব কম: সর্বনিম্ন ৩৫০ FCFA।",
-  "Montant trop élevé : le maximum est de 500 000 FCFA.": "পরিমাণ খুব বেশি: সর্বোচ্চ ৫,০০,০০০ FCFA।",
-  "Montant trop élevé : le maximum est de 500 000 crédits.": "পরিমাণ খুব বেশি: সর্বোচ্চ ৫,০০,০০০ ক্রেডিট।"
+  "Montant trop faible : le minimum est de 100 crédits.": "পরিমাণ খুব কম: সর্বনিম্ন ১০০ ক্রেডিট।",
+  "Montant trop faible : le minimum est de 100 FCFA.": "পরিমাণ খুব কম: সর্বনিম্ন ১০০ FCFA।",
+  "Montant trop élevé : le maximum est de 50 000 FCFA.": "পরিমাণ খুব বেশি: সর্বোচ্চ ৫০,০০০ FCFA।",
+  "Montant trop élevé : le maximum est de 50 000 crédits.": "পরিমাণ খুব বেশি: সর্বোচ্চ ৫০,০০০ ক্রেডিট।",
+  "Demande Moov en cours : {0} FCFA. Vous pouvez garder ce montant ou en saisir un autre.": "Moov অনুরোধ চলছে: {0} FCFA। আপনি এই পরিমাণ রাখতে পারেন বা অন্য পরিমাণ লিখতে পারেন।",
+  "Demande Moov en cours de {0} FCFA : elle sera remplacée par {1} FCFA. Si vous avez déjà payé les {0} FCFA, gardez ce montant et envoyez sa capture.": "{0} FCFA-এর Moov অনুরোধ চলছে: এটি {1} FCFA দিয়ে প্রতিস্থাপিত হবে। আপনি যদি ইতিমধ্যে {0} FCFA পরিশোধ করে থাকেন, তবে সেই পরিমাণ রাখুন এবং তার স্ক্রিনশট পাঠান।"
 }

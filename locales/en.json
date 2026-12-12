@@ -296,7 +296,7 @@
   "L’Admin vérifie la réception du transfert. N’effectuez pas un deuxième paiement.": "The administrator is verifying receipt of the transfer. Do not make a second payment.",
   "Vos crédits ont été ajoutés une seule fois. Ne partagez pas votre PIN.": "Your credits have been added once. Do not share your PIN.",
   "Contactez l’Admin si vous avez effectué le transfert. Un refus ne rembourse pas un transfert Airtel.": "Contact the administrator if you made the transfer. A rejection does not refund an Airtel transfer.",
-  "Saisissez un montant entier de 350 à 500 000 FCFA.": "Enter a whole amount from 350 to 500 000 FCFA.",
+  "Saisissez un montant entier de 100 à 50 000 FCFA.": "Enter a whole amount from 100 to 50,000 FCFA.",
   "MES CRÉDITS": "MY CREDITS",
   "Choisissez un montant et suivez votre paiement Airtel.": "Choose an amount and track your Airtel payment.",
   "Retour": "Back",
@@ -311,7 +311,7 @@
   "Le transfert n’ajoute pas automatiquement de crédits. Vérifiez les détails Airtel. Ne partagez jamais votre PIN et ne repayer pas si le paiement a réussi.": "The transfer does not add credits automatically. Check the Airtel details. Never share your PIN, and do not pay again if the payment succeeded.",
   "Destinataire : {0}. Appuyer sur une offre valide son tarif et ouvre le téléphone; confirmez vous-même dans Airtel.": "Recipient: {0}. Tapping an offer confirms its rate and opens the phone; confirm the payment yourself in Airtel.",
   "Montant à transférer (FCFA)": "Amount to transfer (FCFA)",
-  "De 350 à 500 000": "From 350 to 500 000",
+  "De 100 à 50 000": "From 100 to 50,000",
   "Pour ce montant : {0} crédits après réception confirmée.": "For this amount, you will receive {0} credits after confirmation of receipt.",
   "Les crédits sont arrondis au nombre entier inférieur.": "Credits are rounded down to the nearest whole number.",
   "Payer par Airtel Money": "Pay with Airtel Money",
@@ -1330,8 +1330,10 @@
   "Crédits à acheter (1 crédit = 1 FCFA)": "Credits to buy (1 credit = 1 FCFA)",
   "Saisissez le montant que vous voulez recharger.": "Enter the amount you want to top up.",
   "Saisissez un nombre entier, sans virgule, point ni lettre.": "Enter a whole number, without commas, dots or letters.",
-  "Montant trop faible : le minimum est de 350 crédits.": "Amount too low: the minimum is 350 credits.",
-  "Montant trop faible : le minimum est de 350 FCFA.": "Amount too low: the minimum is 350 FCFA.",
-  "Montant trop élevé : le maximum est de 500 000 FCFA.": "Amount too high: the maximum is 500,000 FCFA.",
-  "Montant trop élevé : le maximum est de 500 000 crédits.": "Amount too high: the maximum is 500,000 credits."
+  "Montant trop faible : le minimum est de 100 crédits.": "Amount too low: the minimum is 100 credits.",
+  "Montant trop faible : le minimum est de 100 FCFA.": "Amount too low: the minimum is 100 FCFA.",
+  "Montant trop élevé : le maximum est de 50 000 FCFA.": "Amount too high: the maximum is 50,000 FCFA.",
+  "Montant trop élevé : le maximum est de 50 000 crédits.": "Amount too high: the maximum is 50,000 credits.",
+  "Demande Moov en cours : {0} FCFA. Vous pouvez garder ce montant ou en saisir un autre.": "Moov request in progress: {0} FCFA. You can keep this amount or enter another one.",
+  "Demande Moov en cours de {0} FCFA : elle sera remplacée par {1} FCFA. Si vous avez déjà payé les {0} FCFA, gardez ce montant et envoyez sa capture.": "Moov request in progress for {0} FCFA: it will be replaced by {1} FCFA. If you already paid the {0} FCFA, keep that amount and send its screenshot."
 }

@@ -6,7 +6,7 @@ import { getDb } from "../server/db";
 import type { TrpcContext } from "../server/_core/context";
 import { appRouter } from "../server/routers";
 import { auditLogs, moovPaymentRequests, transactions, wallets } from "../drizzle/schema";
-import { createMoovReferenceDigest, reviewMoov, startMoovPayment, submitMoovPayment } from "../server/services/moov-payments";
+import { createMoovReferenceDigest, REPLACED_REASON, reviewMoov, startMoovPayment, submitMoovPayment } from "../server/services/moov-payments";
 import { buildMoovDialUri, buildMoovUssd, moovAmountSchema, paymentReferenceSchema } from "../shared/payments";
 
 const requestId = "08b3e51f-d968-4ec9-902f-12b943e3e0a7";
@@ -81,10 +81,10 @@ describe("Moov Money payment contract", () => {
   it("builds the exact user-provided USSD string and encodes the hash in the dial URI", () => {
     expect(buildMoovUssd(580)).toBe("*800*1*30471361*580#");
     expect(buildMoovDialUri(580)).toBe("tel:*800*1*30471361*580%23");
-    expect(moovAmountSchema.safeParse(350).success).toBe(true);
-    expect(moovAmountSchema.safeParse(500_000).success).toBe(true);
-    expect(moovAmountSchema.safeParse(349).success).toBe(false);
-    expect(moovAmountSchema.safeParse(500_001).success).toBe(false);
+    expect(moovAmountSchema.safeParse(100).success).toBe(true);
+    expect(moovAmountSchema.safeParse(50_000).success).toBe(true);
+    expect(moovAmountSchema.safeParse(99).success).toBe(false);
+    expect(moovAmountSchema.safeParse(50_001).success).toBe(false);
   });
 
   it("normalizes Moov references for duplicate detection and rejects phone-like references", () => {
@@ -212,7 +212,45 @@ describe("Moov payment server state (memory only)", () => {
     await expect(member.admin.moovRequests()).rejects.toMatchObject({ code: "FORBIDDEN" } satisfies Partial<TRPCError>);
     await expect(member.admin.reviewMoov({ requestId, decision: "rejected" }))
       .rejects.toMatchObject({ code: "FORBIDDEN" } satisfies Partial<TRPCError>);
-    await expect(member.wallet.startMoovPayment({ amountXaf: 349, expectedCredits: 1, requestKey }))
+    await expect(member.wallet.startMoovPayment({ amountXaf: 99, expectedCredits: 1, requestKey }))
       .rejects.toMatchObject({ code: "BAD_REQUEST" } satisfies Partial<TRPCError>);
+  });
+});
+
+describe("Moov Money — montant manuel : une demande impayée peut être remplacée", () => {
+  const oldId = "1b3e51f0-d968-4ec9-902f-12b943e3e0a7";
+
+  it("remplace une demande Moov seulement démarrée (sans capture) par le nouveau montant saisi", async () => {
+    const db = mockDb([[{ id: 7 }], [], [{ value: 1 }], [{ id: oldId, status: "initiated" }], [], [{ value: 1 }]]);
+    const result = await startMoovPayment({ userId: 7, amountXaf: 250, expectedCredits: 250, requestKey });
+    expect(result).toMatchObject({ amountXaf: 250, quotedCredits: 250, status: "initiated" });
+    expect(db.updates.find((entry) => entry.table === moovPaymentRequests)?.value).toMatchObject({ status: "rejected", autoApproveReason: REPLACED_REASON });
+    expect(db.inserts.find((entry) => entry.table === moovPaymentRequests)?.value).toMatchObject({ amountXaf: 250, status: "initiated" });
+  });
+
+  it("ne remplace pas une demande dont la capture a déjà été envoyée", async () => {
+    const db = mockDb([[{ id: 7 }], [], [{ value: 1 }], [{ id: oldId, status: "initiated" }], [{ requestId: oldId }]]);
+    await expect(startMoovPayment({ userId: 7, amountXaf: 250, expectedCredits: 250, requestKey }))
+      .rejects.toMatchObject({ kind: "rate_limit" });
+    expect(db.updates).toHaveLength(0);
+    expect(db.inserts).toHaveLength(0);
+  });
+
+  it("ne remplace jamais une demande déjà soumise à vérification", async () => {
+    const db = mockDb([[{ id: 7 }], [], [{ value: 1 }], [{ id: oldId, status: "submitted" }]]);
+    await expect(startMoovPayment({ userId: 7, amountXaf: 250, expectedCredits: 250, requestKey }))
+      .rejects.toMatchObject({ kind: "rate_limit" });
+    expect(db.updates).toHaveLength(0);
+  });
+
+  it("accepte les bornes 100 et 50 000 FCFA et refuse 99 et 50 001 FCFA côté serveur", async () => {
+    for (const amount of [100, 50_000]) {
+      mockDb([[{ id: 7 }], [], [{ value: 0 }], [{ value: 0 }]]);
+      await expect(startMoovPayment({ userId: 7, amountXaf: amount, expectedCredits: amount, requestKey })).resolves.toMatchObject({ amountXaf: amount });
+    }
+    for (const amount of [99, 50_001]) {
+      mockDb([]);
+      await expect(startMoovPayment({ userId: 7, amountXaf: amount, expectedCredits: amount, requestKey })).rejects.toMatchObject({ kind: "invalid" });
+    }
   });
 });

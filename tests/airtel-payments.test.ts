@@ -37,10 +37,10 @@ function makeContext(options: {
 
 describe("Airtel payment contracts", () => {
   it("constrains amounts and quoted credit snapshots", () => {
-    expect(airtelAmountSchema.parse(350)).toBe(350);
-    expect(airtelAmountSchema.parse(500_000)).toBe(500_000);
-    expect(airtelAmountSchema.safeParse(349).success).toBe(false);
-    expect(airtelAmountSchema.safeParse(500_001).success).toBe(false);
+    expect(airtelAmountSchema.parse(100)).toBe(100);
+    expect(airtelAmountSchema.parse(50_000)).toBe(50_000);
+    expect(airtelAmountSchema.safeParse(99).success).toBe(false);
+    expect(airtelAmountSchema.safeParse(50_001).success).toBe(false);
     expect(quotedCreditsSchema.parse(1)).toBe(1);
     expect(quotedCreditsSchema.parse(1_000_000)).toBe(1_000_000);
     expect(quotedCreditsSchema.safeParse(1_000_001).success).toBe(false);
@@ -79,7 +79,7 @@ describe("Airtel payment router access guards", () => {
 
   it("validates quote amount and phone-like references before calling persistence", async () => {
     const caller = appRouter.createCaller(makeContext({ role: "user", verified: true }));
-    await expect(caller.wallet.requestAirtelQuote({ amountXaf: 349, requestKey }))
+    await expect(caller.wallet.requestAirtelQuote({ amountXaf: 99, requestKey }))
       .rejects.toMatchObject({ code: "BAD_REQUEST" } satisfies Partial<TRPCError>);
     await expect(caller.wallet.submitAirtelPayment({ requestId, transactionReference: "66698848", acceptedQuotedCredits: 50 }))
       .rejects.toMatchObject({ code: "BAD_REQUEST" } satisfies Partial<TRPCError>);

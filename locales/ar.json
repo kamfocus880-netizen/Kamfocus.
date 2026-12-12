@@ -296,7 +296,7 @@
   "L’Admin vérifie la réception du transfert. N’effectuez pas un deuxième paiement.": "يتحقق المسؤول من استلام التحويل. لا تُجرِ دفعة ثانية.",
   "Vos crédits ont été ajoutés une seule fois. Ne partagez pas votre PIN.": "أُضيف رصيدك مرة واحدة فقط. لا تشارك رقم PIN.",
   "Contactez l’Admin si vous avez effectué le transfert. Un refus ne rembourse pas un transfert Airtel.": "تواصل مع المسؤول إذا أجريت التحويل. لا يؤدي رفض الطلب إلى استرداد تحويل Airtel.",
-  "Saisissez un montant entier de 350 à 500 000 FCFA.": "أدخل مبلغًا صحيحًا بين 350 و500 000 FCFA.",
+  "Saisissez un montant entier de 100 à 50 000 FCFA.": "أدخل مبلغًا صحيحًا بين 100 و50 000 FCFA.",
   "MES CRÉDITS": "رصيدي",
   "Choisissez un montant et suivez votre paiement Airtel.": "اختر مبلغًا وتابع دفعتك عبر Airtel.",
   "Retour": "رجوع",
@@ -311,7 +311,7 @@
   "Le transfert n’ajoute pas automatiquement de crédits. Vérifiez les détails Airtel. Ne partagez jamais votre PIN et ne repayer pas si le paiement a réussi.": "لا يضيف التحويل رصيدًا تلقائيًا. تحقق من تفاصيل Airtel. لا تشارك رقم PIN مطلقًا، ولا تدفع مرة أخرى إذا نجح الدفع.",
   "Destinataire : {0}. Appuyer sur une offre valide son tarif et ouvre le téléphone; confirmez vous-même dans Airtel.": "المستلم: {0}. يؤدي الضغط على أحد العروض إلى تأكيد سعره وفتح الهاتف؛ أكّد الدفع بنفسك في Airtel.",
   "Montant à transférer (FCFA)": "المبلغ المطلوب تحويله (FCFA)",
-  "De 350 à 500 000": "من 350 إلى 500 000",
+  "De 100 à 50 000": "من 100 إلى 50 000",
   "Pour ce montant : {0} crédits après réception confirmée.": "ستحصل على {0} من الرصيد بعد تأكيد استلام هذا المبلغ.",
   "Les crédits sont arrondis au nombre entier inférieur.": "يُقرّب الرصيد إلى العدد الصحيح الأدنى.",
   "Payer par Airtel Money": "الدفع عبر Airtel Money",
@@ -1330,8 +1330,10 @@
   "Crédits à acheter (1 crédit = 1 FCFA)": "الرصيد المراد شراؤه (1 رصيد = 1 فرنك CFA)",
   "Saisissez le montant que vous voulez recharger.": "أدخل المبلغ الذي تريد شحنه.",
   "Saisissez un nombre entier, sans virgule, point ni lettre.": "أدخل عددًا صحيحًا دون فاصلة أو نقطة أو أحرف.",
-  "Montant trop faible : le minimum est de 350 crédits.": "المبلغ منخفض جدًا: الحد الأدنى 350 رصيدًا.",
-  "Montant trop faible : le minimum est de 350 FCFA.": "المبلغ منخفض جدًا: الحد الأدنى 350 فرنك CFA.",
-  "Montant trop élevé : le maximum est de 500 000 FCFA.": "المبلغ مرتفع جدًا: الحد الأقصى 500 000 فرنك CFA.",
-  "Montant trop élevé : le maximum est de 500 000 crédits.": "المبلغ مرتفع جدًا: الحد الأقصى 500 000 رصيد."
+  "Montant trop faible : le minimum est de 100 crédits.": "المبلغ منخفض جدًا: الحد الأدنى 100 رصيد.",
+  "Montant trop faible : le minimum est de 100 FCFA.": "المبلغ منخفض جدًا: الحد الأدنى 100 فرنك CFA.",
+  "Montant trop élevé : le maximum est de 50 000 FCFA.": "المبلغ مرتفع جدًا: الحد الأقصى 50 000 فرنك CFA.",
+  "Montant trop élevé : le maximum est de 50 000 crédits.": "المبلغ مرتفع جدًا: الحد الأقصى 50 000 رصيد.",
+  "Demande Moov en cours : {0} FCFA. Vous pouvez garder ce montant ou en saisir un autre.": "طلب Moov قيد التنفيذ: {0} فرنك CFA. يمكنك الاحتفاظ بهذا المبلغ أو إدخال مبلغ آخر.",
+  "Demande Moov en cours de {0} FCFA : elle sera remplacée par {1} FCFA. Si vous avez déjà payé les {0} FCFA, gardez ce montant et envoyez sa capture.": "طلب Moov قيد التنفيذ بمبلغ {0} فرنك CFA: سيتم استبداله بمبلغ {1} فرنك CFA. إذا كنت قد دفعت {0} فرنك CFA بالفعل، فاحتفظ بهذا المبلغ وأرسل صورة الإيصال."
 }

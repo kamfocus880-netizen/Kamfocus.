@@ -5,11 +5,11 @@ import { PAYMENT_MAX_XAF, PAYMENT_MIN_XAF } from "../shared/payments";
 import { creditsForXaf } from "../shared/pricing";
 
 describe("rechargement manuel — Mobile Money (Moov, Airtel)", () => {
-  it("accepte tout montant entier entre 350 et 500 000 FCFA, 1 FCFA = 1 crédit", () => {
-    expect(checkMobileTopUp("350")).toEqual({ ok: true, amountXaf: 350, credits: 350 });
+  it("accepte tout montant entier entre 100 et 50 000 FCFA, 1 FCFA = 1 crédit", () => {
+    expect(checkMobileTopUp("100")).toEqual({ ok: true, amountXaf: 100, credits: 100 });
     expect(checkMobileTopUp("1234")).toEqual({ ok: true, amountXaf: 1234, credits: 1234 });
     expect(checkMobileTopUp("7777")).toMatchObject({ ok: true, credits: creditsForXaf(7777) });
-    expect(checkMobileTopUp("500000")).toEqual({ ok: true, amountXaf: 500_000, credits: 500_000 });
+    expect(checkMobileTopUp("50000")).toEqual({ ok: true, amountXaf: 50_000, credits: 50_000 });
   });
 
   it("ignore les espaces utilisés comme séparateurs de milliers", () => {
@@ -22,16 +22,16 @@ describe("rechargement manuel — Mobile Money (Moov, Airtel)", () => {
     expect(checkMobileTopUp("   ")).toEqual({ ok: false, problem: "empty" });
     for (const text of ["12,5", "12.5", "abc", "-500", "1e3", "5000 FCFA"]) expect(checkMobileTopUp(text)).toEqual({ ok: false, problem: "invalid" });
     expect(checkMobileTopUp("0")).toEqual({ ok: false, problem: "too_low" });
-    expect(checkMobileTopUp("349")).toEqual({ ok: false, problem: "too_low" });
-    expect(checkMobileTopUp("500001")).toEqual({ ok: false, problem: "too_high" });
+    expect(checkMobileTopUp("99")).toEqual({ ok: false, problem: "too_low" });
+    expect(checkMobileTopUp("50001")).toEqual({ ok: false, problem: "too_high" });
     expect(checkMobileTopUp("99999999")).toEqual({ ok: false, problem: "too_high" });
   });
 
   it("garde les bornes affichées dans les messages en phase avec le serveur", () => {
-    expect(PAYMENT_MIN_XAF).toBe(350);
-    expect(PAYMENT_MAX_XAF).toBe(500_000);
-    expect(CRYPTO_MIN_CREDITS).toBe(350);
-    expect(CRYPTO_MAX_TOPUP_CREDITS).toBe(500_000);
+    expect(PAYMENT_MIN_XAF).toBe(100);
+    expect(PAYMENT_MAX_XAF).toBe(50_000);
+    expect(CRYPTO_MIN_CREDITS).toBe(100);
+    expect(CRYPTO_MAX_TOPUP_CREDITS).toBe(50_000);
   });
 });
 
@@ -45,7 +45,7 @@ describe("rechargement manuel — crypto USDT", () => {
   });
 
   it("ne donne jamais moins de crédits que demandé et respecte le taux configuré", () => {
-    for (const [text, customRate] of [["350", 606], ["999", 606], ["5001", 650], ["123457", 590]] as const) {
+    for (const [text, customRate] of [["100", 606], ["999", 606], ["5001", 650], ["49999", 590]] as const) {
       const result = checkCryptoTopUp(text, customRate);
       expect(result.ok).toBe(true);
       if (result.ok) {
@@ -61,12 +61,12 @@ describe("rechargement manuel — crypto USDT", () => {
   it("refuse les montants invalides, trop faibles ou trop élevés", () => {
     expect(checkCryptoTopUp("", rate)).toEqual({ ok: false, problem: "empty" });
     expect(checkCryptoTopUp("12,5", rate)).toEqual({ ok: false, problem: "invalid" });
-    expect(checkCryptoTopUp("349", rate)).toEqual({ ok: false, problem: "too_low" });
+    expect(checkCryptoTopUp("99", rate)).toEqual({ ok: false, problem: "too_low" });
     expect(checkCryptoTopUp("1", rate)).toEqual({ ok: false, problem: "too_low" });
-    expect(checkCryptoTopUp("350", rate).ok).toBe(true);
-    expect(checkCryptoTopUp("500000", rate).ok).toBe(true);
-    expect(checkCryptoTopUp("500001", rate)).toEqual({ ok: false, problem: "too_high" });
+    expect(checkCryptoTopUp("100", rate).ok).toBe(true);
+    expect(checkCryptoTopUp("50000", rate).ok).toBe(true);
+    expect(checkCryptoTopUp("50001", rate)).toEqual({ ok: false, problem: "too_high" });
     // A very low USDT rate would push the USDT amount above the server ceiling: refused as too high.
-    expect(checkCryptoTopUp("500000", 100)).toEqual({ ok: false, problem: "too_high" });
+    expect(checkCryptoTopUp("50000", 10)).toEqual({ ok: false, problem: "too_high" });
   });
 });

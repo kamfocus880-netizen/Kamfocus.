@@ -31,7 +31,7 @@ describe("numéro marchand Moov configurable", () => {
     expect(buildMoovUssd(580, "63123456")).toBe("*800*1*63123456*580#");
     expect(buildMoovDialUri(580, "63123456")).toBe(`tel:${encodeURIComponent("*800*1*63123456*580#")}`);
     expect(() => buildMoovUssd(580, "63*1#")).toThrow();
-    expect(() => buildMoovUssd(100, "63123456")).toThrow();
+    expect(() => buildMoovUssd(99, "63123456")).toThrow();
   });
 
   it("getMoovConfig : numéro obligatoire, surcharge valide, surcharge invalide et interrupteur", () => {

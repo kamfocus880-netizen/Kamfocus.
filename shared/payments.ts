@@ -6,8 +6,8 @@ export const AIRTEL_RECIPIENT = "66698848";
  * The merchant number is KAM_FOCUS_MOOV_RECIPIENT.
  */
 export const MOOV_RECIPIENT = "30471361";
-export const PAYMENT_MIN_XAF = 350;
-export const PAYMENT_MAX_XAF = 500_000;
+export const PAYMENT_MIN_XAF = 100;
+export const PAYMENT_MAX_XAF = 50_000;
 export const AIRTEL_MIN_XAF = PAYMENT_MIN_XAF;
 export const AIRTEL_MAX_XAF = PAYMENT_MAX_XAF;
 export const MAX_QUOTED_CREDITS = 1_000_000;

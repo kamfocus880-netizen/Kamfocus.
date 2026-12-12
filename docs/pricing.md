@@ -25,6 +25,6 @@ Les travaux déjà créés gardent les crédits réservés à leur création (`r
 Aucun solde minimum : une durée est disponible dès que le solde couvre son propre prix (client : `affordableVideoDurations`, serveur : contrôle du solde avant toute préparation, puis réservation atomique unique dans `createProjectAndJob`).
 
 ## Achat de crédits
-1 crédit = 1 FCFA pour Airtel Money, Moov Money (`creditsForXaf`) et approbation Admin (crédite le montant devisé à la création). Crypto : 606 crédits par 1 BSC-USD (cours BCEAO du 3 déc. 2026 : 605,85 FCFA/USD). Montants suggérés (inchangés en v4) : 1 000, 2 000, 5 000 et 8 400 FCFA. Montant libre de 350 à 500 000 FCFA (plafonds de paiement mobile inchangés).
+1 crédit = 1 FCFA pour Airtel Money, Moov Money (`creditsForXaf`) et approbation Admin (crédite le montant devisé à la création). Crypto : 606 crédits par 1 BSC-USD (cours BCEAO du 3 déc. 2026 : 605,85 FCFA/USD). Montants suggérés (inchangés en v4) : 1 000, 2 000, 5 000 et 8 400 FCFA. Montant libre de 100 à 50 000 FCFA (plafonds de paiement mobile et crypto).
 
 Les demandes ouvertes avant ce changement gardent leur devis d’origine (Airtel/Moov : crédits déjà enregistrés) ; les demandes crypto ouvertes au taux de 700 doivent être refusées puis recréées.

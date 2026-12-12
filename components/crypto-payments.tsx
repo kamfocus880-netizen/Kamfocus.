@@ -224,7 +224,7 @@ export function CryptoPaymentForm({ onClose }: { onClose?: () => void }) {
     {options.data.networks.length > 1 ? <View style={ui.row}>
       {options.data.networks.map((item: DepositNetwork) => <PrimaryButton key={item.id} style={{ flex: 1 }} title={t(item.label)} secondary={selected.id !== item.id} onPress={() => setNetworkId(item.id)} />)}
     </View> : null}
-    <Field label="Crédits à acheter (1 crédit = 1 FCFA)" value={creditsText} onChangeText={setCreditsText} placeholder="De 350 à 500 000" keyboardType="number-pad" maxLength={9} />
+    <Field label="Crédits à acheter (1 crédit = 1 FCFA)" value={creditsText} onChangeText={setCreditsText} placeholder="De 100 à 50 000" keyboardType="number-pad" maxLength={9} />
     {rate !== null ? <Text translate={false} style={ui.body}>{t("Taux : 1 USDT = {0} FCFA.", number(rate))}</Text> : null}
     {quote ? <>
       <Text translate={false} style={ui.cardTitle}>{t("Vous payez {0} USDT", formatCryptoAmount(quote.micro))}</Text>
