@@ -1353,5 +1353,13 @@
   "Aucun appareil n’est encore activé pour les notifications.": "এখনও কোনো ডিভাইসে নোটিফিকেশন চালু করা হয়নি।",
   "La notification de test n’a pas pu être envoyée.": "পরীক্ষামূলক নোটিফিকেশন পাঠানো যায়নি।",
   "Notification de test": "পরীক্ষামূলক নোটিফিকেশন",
-  "Les notifications Kam Focus fonctionnent, même quand l’application est fermée.": "Kam Focus নোটিফিকেশন কাজ করছে, অ্যাপ বন্ধ থাকলেও।"
+  "Les notifications Kam Focus fonctionnent, même quand l’application est fermée.": "Kam Focus নোটিফিকেশন কাজ করছে, অ্যাপ বন্ধ থাকলেও।",
+  "Mise à jour disponible": "আপডেট উপলব্ধ",
+  "Une nouvelle version de Kam Focus est prête. Installez-la pour profiter des dernières améliorations.": "Kam Focus-এর একটি নতুন সংস্করণ প্রস্তুত। সর্বশেষ উন্নতিগুলো পেতে এটি ইনস্টল করুন।",
+  "Cette mise à jour est obligatoire pour continuer à utiliser Kam Focus.": "Kam Focus ব্যবহার চালিয়ে যেতে এই আপডেটটি বাধ্যতামূলক।",
+  "Nouveautés": "নতুন কী আছে",
+  "Mettre à jour maintenant": "এখনই আপডেট করুন",
+  "Après le téléchargement, ouvrez le fichier kamfocus.apk pour installer la mise à jour. Vos créations et votre compte sont conservés.": "ডাউনলোডের পরে আপডেট ইনস্টল করতে kamfocus.apk ফাইলটি খুলুন। আপনার সৃষ্টি ও অ্যাকাউন্ট সংরক্ষিত থাকবে।",
+  "Vérifiez le numéro de version.": "সংস্করণ নম্বরটি যাচাই করুন।",
+  "La mise à jour n’a pas pu être publiée. Réessayez dans un instant.": "আপডেটটি প্রকাশ করা যায়নি। একটু পরে আবার চেষ্টা করুন।"
 }

@@ -20,6 +20,8 @@ import { storageGetClientUrl } from "./storage";
 import { createFingerprint } from "./services/fingerprint";
 import { huggingFaceEditModel, huggingFaceImageModel, GEMINI_OMNI_FLASH_MODEL, LYRIA_MODEL } from "./services/media-providers";
 import { createVideoComposition } from "./services/media-service";
+import { AppReleaseError, publishAppUpdate, readAppRelease } from "./services/app-release";
+import { MAX_VERSION_CODE, SEMVER_PATTERN, isSafeApkUrl } from "../shared/app-update";
 import { downloadPathFor } from "./services/download-token";
 import { createShare, ShareUnavailableError } from "./services/share-links";
 import { shareUrl } from "../shared/share-links";
@@ -1057,6 +1059,30 @@ export const appRouter = router({
           throw new TRPCError({ code, message: error.kind === "not_found" ? "Ce compte n’existe pas." : error.kind === "conflict" ? "Cette opération a déjà été utilisée avec d’autres valeurs." : error.kind === "invalid" ? "Vérifiez le nombre de crédits et le motif." : "Le portefeuille est temporairement indisponible." });
         }
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Le bonus n’a pas pu être ajouté." });
+      }
+    }),
+    appRelease: adminProcedure.query(() => readAppRelease()),
+    publishAppUpdate: adminProcedure.input(z.object({
+      latestVersion: z.string().trim().regex(SEMVER_PATTERN),
+      latestVersionCode: z.number().int().positive().max(MAX_VERSION_CODE),
+      releaseNotes: z.string().trim().max(1_000).default(""),
+      mandatory: z.boolean().default(false),
+      apkUrl: z.string().trim().max(500).refine((value) => isSafeApkUrl(value)).optional(),
+      notifyUsers: z.boolean().default(true),
+    })).mutation(async ({ ctx, input }) => {
+      try {
+        const result = await publishAppUpdate(input);
+        await writeAuditLog({
+          actorUserId: ctx.user.id,
+          action: "app.release.publish",
+          targetType: "app_settings",
+          targetId: null,
+          metadata: JSON.stringify({ version: result.release.latestVersion, versionCode: result.release.latestVersionCode, mandatory: result.release.mandatory, broadcast: result.broadcast }),
+        }).catch(() => undefined);
+        return { ...result.release, notified: result.notified, ...result.broadcast };
+      } catch (error) {
+        if (error instanceof AppReleaseError && error.kind === "invalid") throw new TRPCError({ code: "BAD_REQUEST", message: "Vérifiez le numéro de version." });
+        throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "La mise à jour n’a pas pu être publiée. Réessayez dans un instant." });
       }
     }),
     issueManualCode: adminProcedure.input(z.object({ phone: phoneSchema, userId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {

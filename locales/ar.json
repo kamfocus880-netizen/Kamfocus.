@@ -1353,5 +1353,13 @@
   "Aucun appareil n’est encore activé pour les notifications.": "لم يتم تفعيل الإشعارات على أي جهاز بعد.",
   "La notification de test n’a pas pu être envoyée.": "تعذّر إرسال إشعار التجربة.",
   "Notification de test": "إشعار تجريبي",
-  "Les notifications Kam Focus fonctionnent, même quand l’application est fermée.": "إشعارات Kam Focus تعمل، حتى عندما يكون التطبيق مغلقًا."
+  "Les notifications Kam Focus fonctionnent, même quand l’application est fermée.": "إشعارات Kam Focus تعمل، حتى عندما يكون التطبيق مغلقًا.",
+  "Mise à jour disponible": "تحديث متاح",
+  "Une nouvelle version de Kam Focus est prête. Installez-la pour profiter des dernières améliorations.": "إصدار جديد من Kam Focus جاهز. ثبّته للاستفادة من أحدث التحسينات.",
+  "Cette mise à jour est obligatoire pour continuer à utiliser Kam Focus.": "هذا التحديث إلزامي لمواصلة استخدام Kam Focus.",
+  "Nouveautés": "الجديد",
+  "Mettre à jour maintenant": "حدّث الآن",
+  "Après le téléchargement, ouvrez le fichier kamfocus.apk pour installer la mise à jour. Vos créations et votre compte sont conservés.": "بعد التنزيل، افتح ملف kamfocus.apk لتثبيت التحديث. يتم الاحتفاظ بإبداعاتك وحسابك.",
+  "Vérifiez le numéro de version.": "تحقق من رقم الإصدار.",
+  "La mise à jour n’a pas pu être publiée. Réessayez dans un instant.": "تعذّر نشر التحديث. أعد المحاولة بعد قليل."
 }

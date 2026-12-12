@@ -200,3 +200,117 @@ export async function sendTestPush(userId: number, now = Date.now()): Promise<{ 
   const result = await sendPushToUser(userId, { ...TEST_PUSH_TEXT, url: "/profile", tag: "kf-test", data: { route: "/(tabs)/profile", type: "test" } });
   return { ...result, throttled: false };
 }
+
+
+export type BroadcastResult = { totalSubscriptions: number; sent: number; failed: number; pruned: number };
+
+const BROADCAST_BATCH = 50;
+
+async function inBatches<T>(items: T[], size: number, worker: (item: T) => Promise<void>): Promise<void> {
+  for (let index = 0; index < items.length; index += size) {
+    await Promise.all(items.slice(index, index + size).map(worker));
+  }
+}
+
+/**
+ * Notification envoyée à TOUS les appareils inscrits (annonce Admin, ex. nouvelle version de l’APK) :
+ * abonnements Web Push actifs (push_subscriptions) + jetons Expo de l’APK (push_tokens et push_subscriptions « expo »).
+ * Envoi en lots parallèles ; les abonnements expirés (404/410, DeviceNotRegistered) sont supprimés. Ne lève jamais d’erreur.
+ */
+export async function sendPushToAllUsers(payload: PushPayload): Promise<BroadcastResult> {
+  const result: BroadcastResult = { totalSubscriptions: 0, sent: 0, failed: 0, pruned: 0 };
+  let db: Awaited<ReturnType<typeof getDb>>;
+  try {
+    db = await getDb();
+  } catch {
+    return result;
+  }
+  if (!db) return result;
+  const vapid = vapidConfig();
+
+  // --- Web Push (navigateurs, kamfocus.com)
+  try {
+    const rows = await db.select({
+      id: pushSubscriptions.id,
+      endpoint: pushSubscriptions.endpoint,
+      p256dh: pushSubscriptions.p256dh,
+      auth: pushSubscriptions.auth,
+      locale: pushSubscriptions.locale,
+      failureCount: pushSubscriptions.failureCount,
+    }).from(pushSubscriptions).where(and(eq(pushSubscriptions.kind, "web"), isNull(pushSubscriptions.disabledAt)));
+    const usable = rows.filter((row) => row.endpoint && row.p256dh && row.auth);
+    result.totalSubscriptions += usable.length;
+    if (!vapid) {
+      result.failed += usable.length;
+    } else {
+      const gone: number[] = [];
+      await inBatches(usable, BROADCAST_BATCH, async (row) => {
+        const locale = resolveAppLocale(row.locale ?? "fr");
+        const message = JSON.stringify({
+          title: clip(localizeStoredText(payload.title, locale), 120),
+          body: clip(localizeStoredText(payload.body, locale), 240),
+          url: payload.url ?? "/",
+          tag: payload.tag,
+          icon: payload.icon ?? DEFAULT_ICON,
+          lang: locale,
+          data: payload.data ?? {},
+        });
+        try {
+          const sent = await sendWebPush({ endpoint: row.endpoint as string, keys: { p256dh: row.p256dh as string, auth: row.auth as string } }, message, vapid, { topic: payload.tag });
+          if (sent.ok) { result.sent += 1; return; }
+          result.failed += 1;
+          if (sent.gone) { gone.push(row.id); return; }
+          const failures = row.failureCount + 1;
+          await db!.update(pushSubscriptions).set({
+            failureCount: failures,
+            lastError: clip(sent.error ?? "erreur", 300),
+            disabledAt: failures >= MAX_FAILURES ? new Date() : null,
+          }).where(eq(pushSubscriptions.id, row.id));
+        } catch {
+          result.failed += 1;
+        }
+      });
+      if (gone.length) {
+        await db.delete(pushSubscriptions).where(inArray(pushSubscriptions.id, gone));
+        result.pruned += gone.length;
+      }
+    }
+  } catch (error) {
+    console.warn("[Push] diffusion Web Push : " + (error instanceof Error ? error.name : "erreur"));
+  }
+
+  // --- Expo (APK Android)
+  try {
+    const { pushTokens } = await import("../../drizzle/schema");
+    const { sendExpoPush } = await import("./notifications");
+    const [legacy, structured] = await Promise.all([
+      db.select({ token: pushTokens.token }).from(pushTokens),
+      db.select({ token: pushSubscriptions.expoPushToken }).from(pushSubscriptions)
+        .where(and(eq(pushSubscriptions.kind, "expo"), isNull(pushSubscriptions.disabledAt))),
+    ]);
+    const tokens = [...new Set([...legacy, ...structured].map((row) => row.token).filter((token): token is string => typeof token === "string" && token.length > 0))];
+    result.totalSubscriptions += tokens.length;
+    if (tokens.length) {
+      const expo = await sendExpoPush(tokens.map((to) => ({
+        to,
+        title: clip(payload.title, 120),
+        body: clip(payload.body, 240),
+        data: { ...(payload.data ?? {}), url: payload.url },
+        sound: "default" as const,
+        channelId: "default",
+        priority: "high" as const,
+      })));
+      result.sent += expo.sent;
+      result.failed += Math.max(0, tokens.length - expo.sent);
+      if (expo.invalidTokens.length) {
+        await db.delete(pushTokens).where(inArray(pushTokens.token, expo.invalidTokens));
+        await db.delete(pushSubscriptions).where(inArray(pushSubscriptions.expoPushToken, expo.invalidTokens));
+        result.pruned += expo.invalidTokens.length;
+      }
+    }
+  } catch (error) {
+    console.warn("[Push] diffusion Expo : " + (error instanceof Error ? error.name : "erreur"));
+  }
+  return result;
+}
+

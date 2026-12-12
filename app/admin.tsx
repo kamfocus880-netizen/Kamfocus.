@@ -8,6 +8,7 @@ import { AdminAirtelPayments } from "@/components/admin-airtel-payments";
 import { AdminMoovPayments } from "@/components/admin-moov-payments";
 import { AdminCryptoPayments } from "@/components/crypto-payments";
 import { AdminCreditBonus } from "@/components/admin-credit-bonus";
+import { AdminAppUpdate } from "@/components/admin-dashboard/app-update";
 import { useAuth } from "@/hooks/use-auth";
 import { trpc } from "@/lib/trpc";
 import { Chips } from "@/components/admin-dashboard/ui";
@@ -127,6 +128,7 @@ export default function AdminDashboardScreen() {
 
       {allowed && tab === "tools" ? (
         <>
+          <AdminAppUpdate allowed={allowed} />
           <GlassCard>
             <View style={ui.spread}>
               <Text style={ui.cardTitle}>Disponibilité</Text>

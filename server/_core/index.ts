@@ -5,6 +5,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerStorageProxy } from "./storageProxy";
 import { registerShareRoutes } from "./share-routes";
 import { registerApkDownload } from "./apk-download";
+import { readAppRelease } from "../services/app-release";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { createCorsMiddleware } from "./cors";
@@ -105,6 +106,12 @@ async function startServer() {
         error: "Vérification de santé impossible.",
       });
     }
+  });
+
+  // Dernière version de l’APK Android : lue par l’application au démarrage (écran « Mise à jour disponible »).
+  app.get("/api/app-version", async (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json(await readAppRelease());
   });
 
   // Clé publique Web Push (VAPID) : publique par nature, utilisée par le navigateur pour s’abonner.

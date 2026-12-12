@@ -24,6 +24,7 @@ import { NotificationsBootstrap } from "@/components/notifications-bootstrap";
 import { VisitTracker } from "@/components/visit-tracker";
 import { PhotoSuggestion } from "@/components/photo-suggestion";
 import { AndroidAppPrompt } from "@/components/android-app-prompt";
+import { ApkUpdateModal } from "@/components/apk-update-modal";
 import { AppErrorFallback } from "@/components/app-error-boundary";
 import { queryRetryDelay, shouldRetryQuery } from "@/lib/query-retry";
 
@@ -139,6 +140,7 @@ export default function RootLayout() {
             </Stack>
             <PhotoSuggestion />
             <AndroidAppPrompt />
+            <ApkUpdateModal />
             <StatusBar style="dark" />
           </QueryClientProvider>
         </trpc.Provider>
