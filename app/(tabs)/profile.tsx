@@ -12,7 +12,7 @@ import { Avatar, DeleteAccountSheet, LinkRow, ToggleRow, WalletHistory, initials
 import { useAuth } from "@/hooks/use-auth";
 import { pickAvatar } from "@/lib/avatar-upload";
 import { getApiBaseUrl } from "@/constants/app";
-import { registerForPushNotifications } from "@/lib/push-notifications";
+import { OffAppPushControls } from "@/components/off-app-push";
 import { readSignInIdentity, type SignInIdentity } from "@/lib/supabase-identity";
 import { getTRPCProxyClient, trpc } from "@/lib/trpc";
 import { isManualCode, MANUAL_CODE_DIGITS } from "@/shared/auth";
@@ -137,14 +137,6 @@ export default function ProfileScreen() {
       setLocalPrefs(null);
       setNotice(t("Le réglage n’a pas pu être enregistré."));
     }
-  };
-
-  const enablePush = async () => {
-    if (!serverUser) return;
-    const result = await registerForPushNotifications(serverUser.id);
-    setNotice(result === "registered" ? t("Notifications activées sur cet appareil.")
-      : result === "denied" ? t("Autorisez les notifications dans les réglages de l’appareil.")
-        : t("Les notifications ne sont pas disponibles sur cet appareil."));
   };
 
   const chooseLanguage = async (value: AppLocale | "auto") => {
@@ -285,7 +277,7 @@ export default function ProfileScreen() {
             <ToggleRow label={t("Paiements et crédits")} value={prefs.payments} onChange={(value) => void togglePref("payments", value)} />
             <ToggleRow label={t("Création terminée")} value={prefs.generation} onChange={(value) => void togglePref("generation", value)} />
             <ToggleRow label={t("Nouveaux posts du fil")} value={prefs.feed} onChange={(value) => void togglePref("feed", value)} />
-            {Platform.OS !== "web" ? <PrimaryButton title={t("Activer sur cet appareil")} icon="phone-portrait-outline" secondary onPress={() => void enablePush()} /> : null}
+            {serverUser ? <OffAppPushControls userId={serverUser.id} /> : null}
             <PrimaryButton title={t("Voir mes notifications")} icon="notifications-outline" secondary onPress={() => router.push("/notifications" as never)} />
           </GlassCard>
         </SettingsSection>

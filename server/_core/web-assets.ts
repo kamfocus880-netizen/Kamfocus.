@@ -37,6 +37,22 @@ export function registerWebAssets(app: Express, webRoot = path.resolve(process.c
       res.sendFile(file, (error) => { if (error) next(error); });
     });
   }
+  // Service worker des notifications push : jamais mis en cache, portée « / ».
+  app.get("/sw.js", (_req, res, next) => {
+    const file = path.join(webRoot, "sw.js");
+    if (!existsSync(file)) { next(); return; }
+    res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+    res.setHeader("Service-Worker-Allowed", "/");
+    res.setHeader("Cache-Control", "no-cache");
+    res.sendFile(file, (error) => { if (error) next(error); });
+  });
+  app.get("/manifest.json", (_req, res, next) => {
+    const file = path.join(webRoot, "manifest.json");
+    if (!existsSync(file)) { next(); return; }
+    res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.sendFile(file, (error) => { if (error) next(error); });
+  });
   app.use(express.static(webRoot, {
     index: "index.html",
     extensions: ["html"],

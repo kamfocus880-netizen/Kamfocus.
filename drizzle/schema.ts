@@ -558,6 +558,30 @@ export const pushTokens = pgTable("push_tokens", {
   updatedAt: updatedAt(),
 }, (table) => [index("push_tokens_user_idx").on(table.userId)]);
 
+/** Off-app push: Web Push subscriptions (VAPID) and, structurally, Expo tokens. See push-notifications.ts. */
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  userId: integer("userId").notNull(),
+  kind: varchar("kind", { length: 8 }).$type<"web" | "expo">().notNull(),
+  endpoint: text("endpoint"),
+  p256dh: varchar("p256dh", { length: 140 }),
+  auth: varchar("auth", { length: 64 }),
+  expoPushToken: varchar("expoPushToken", { length: 255 }),
+  platform: varchar("platform", { length: 16 }),
+  userAgent: varchar("userAgent", { length: 300 }),
+  locale: varchar("locale", { length: 8 }),
+  failureCount: integer("failureCount").default(0).notNull(),
+  lastError: varchar("lastError", { length: 300 }),
+  lastSuccessAt: timestamp("lastSuccessAt", tz),
+  disabledAt: timestamp("disabledAt", tz),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (table) => [
+  uniqueIndex("push_subscriptions_endpoint_uq").on(table.endpoint),
+  uniqueIndex("push_subscriptions_expo_token_uq").on(table.expoPushToken),
+  index("push_subscriptions_user_active_idx").on(table.userId),
+]);
+
 /** Profile photo (Supabase Storage key) and per-type notification preferences. The display name stays in `users.name`. */
 export const userProfiles = pgTable("user_profiles", {
   userId: integer("userId").primaryKey(),

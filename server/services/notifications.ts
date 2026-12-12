@@ -10,6 +10,7 @@ import {
 } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { ENV } from "../_core/env";
+import { routeToWebUrl, sendWebPushToUsers } from "./push-notifications";
 
 /**
  * In-app + Expo push notifications. Every public helper here is best effort: it never throws,
@@ -123,17 +124,35 @@ export async function sendExpoPush(messages: ExpoMessage[]): Promise<{ sent: num
   return { sent, invalidTokens };
 }
 
-async function pushToUsers(userIds: number[], input: NotificationInput): Promise<void> {
-  if (userIds.length === 0) return;
+/** Expo push (APK) to these users. Returns the number of accepted messages. */
+export async function sendExpoPushToUsers(userIds: number[], input: { title: string; body: string; data?: Record<string, unknown> }): Promise<number> {
+  if (userIds.length === 0) return 0;
   const db = await getDb();
-  if (!db) return;
+  if (!db) return 0;
   const rows = await db.select({ token: pushTokens.token }).from(pushTokens).where(inArray(pushTokens.userId, userIds));
-  if (rows.length === 0) return;
-  const data = { ...(input.data ?? {}), type: input.type };
-  const { invalidTokens } = await sendExpoPush(rows.map(({ token }) => ({
-    to: token, title: input.title, body: clip(input.body, 240), data, sound: "default", channelId: "default", priority: "high",
+  if (rows.length === 0) return 0;
+  const { sent, invalidTokens } = await sendExpoPush(rows.map(({ token }) => ({
+    to: token, title: input.title, body: clip(input.body, 240), data: input.data, sound: "default", channelId: "default", priority: "high",
   })));
   if (invalidTokens.length) await db.delete(pushTokens).where(inArray(pushTokens.token, invalidTokens));
+  return sent;
+}
+
+/** Off-app push: Expo (APK) and Web Push (kamfocus.com, browser closed). Each channel fails on its own. */
+async function pushToUsers(userIds: number[], input: NotificationInput): Promise<void> {
+  if (userIds.length === 0) return;
+  const data = { ...(input.data ?? {}), type: input.type };
+  const jobId = typeof input.data?.jobId === "string" ? input.data.jobId : "";
+  await Promise.all([
+    sendExpoPushToUsers(userIds, { title: input.title, body: input.body, data }).catch((error) => logFailure("push Expo", error)),
+    sendWebPushToUsers(userIds, {
+      title: input.title,
+      body: input.body,
+      url: routeToWebUrl(input.data?.route),
+      tag: jobId ? "kf-gen-" + jobId : "kf-" + input.type,
+      data,
+    }).catch((error) => logFailure("Web Push", error)),
+  ]);
 }
 
 // ---------------------------------------------------------------- storage

@@ -1,114 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
-import { TRPCError } from "@trpc/server";
-import { z } from "zod";
-import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
-import {
-  createProjectAndJob,
-  findProjectByFingerprint,
-  getProjectForUser,
-  getUserJob,
-  getWalletSummary,
-  listAdminAuditProjects,
-  listUserProjects,
-  writeAuditLog,
-} from "./db";
-import { ENV } from "./_core/env";
-import { clientIp } from "./_core/security";
-import { systemRouter } from "./_core/systemRouter";
-import { adminProcedure, generationProcedure, publicProcedure, router, verifiedProcedure, viewerProcedure } from "./_core/trpc";
-import { storageGetClientUrl } from "./storage";
-import { createFingerprint } from "./services/fingerprint";
-import { huggingFaceEditModel, huggingFaceImageModel, GEMINI_OMNI_FLASH_MODEL, LYRIA_MODEL } from "./services/media-providers";
-import { createVideoComposition } from "./services/media-service";
-import { downloadPathFor } from "./services/download-token";
-import { createShare, ShareUnavailableError } from "./services/share-links";
-import { shareUrl } from "../shared/share-links";
-import { longVideoProgress } from "./services/long-video";
-import type { MediaKind } from "./services/media-service";
-import { MANUAL_CODE_PATTERN } from "../shared/auth";
-import { AuthConfigurationError, hasPhoneIndexSecret, hasSessionSigningSecret } from "./services/auth-security";
-import { InvalidSessionError, revokeSession, rotateRefreshToken } from "./services/session-auth";
-import { issueManualVerificationCode, ManualAuthError, verifyManualCode } from "./services/manual-auth";
-import { exchangeSupabaseAccessToken, getGoogleIdentityClientId, getSupabasePublicConfig, linkVerifiedEmailToAccount, SupabaseAuthError } from "./services/supabase-auth";
-import { COMMUNITY_KINDS, COMMUNITY_REACTIONS } from "../shared/community";
-import { CREDIT_PACK_CREDITS, CREDIT_PACK_XAF, MUSIC_PRICE_CREDITS, PRICING_VERSION, VIDEO_PRICE_CREDITS, videoCreditsForDuration } from "../shared/pricing";
-import { isLongVideoDuration, videoRequestDurationSchema, type VideoRequestDurationSeconds } from "../shared/video-duration";
-import { deriveVideoDuration } from "../shared/video-auto-duration";
-import { addCommunityComment, CommunityRateLimitError, createCommunityUploadTarget, listCommunityComments, listCommunityFeed, publishCommunityPost, setCommunityCommentHidden, setCommunityPostHidden, toggleCommunityReaction } from "./services/community";
-import {
-  completeAuthentication,
-  completeRegistration,
-  completeSignup,
-  createAuthenticationChallenge,
-  createRegistrationChallenge,
-  createSignupChallenge,
-  hasWebAuthnConfig,
-  listUserPasskeys,
-  deleteUserPasskey,
-  WebAuthnError,
-} from "./services/webauthn";
-import {
-  AirtelPaymentError,
-  acceptAirtelQuote,
-  cancelAirtelRequest,
-  listAdminAirtelRequests,
-  listUserAirtelRequests,
-  quoteAirtel,
-  requestAirtelQuote,
-  reviewAirtel,
-  submitAirtelPayment,
-  startAirtelPayment,
-} from "./services/airtel-payments";
-import {
-  MoovPaymentError,
-  getMoovConfig,
-  listAdminMoovRequests,
-  listUserMoovRequests,
-  reviewMoov,
-  startMoovPayment,
-  submitMoovPayment,
-} from "./services/moov-payments";
-import { getMoovProof, submitMoovProof } from "./services/moov-receipts";
-import { reverseAutoCredit } from "./services/payment-auto-approve";
-import { airtelAmountSchema, moovAmountSchema, paymentReferenceSchema, quotedCreditsSchema } from "../shared/payments";
-import { getAirtelProof, submitAirtelProof } from "./services/airtel-receipts";
-import { RECEIPT_CONTENT_TYPES, RECEIPT_MAX_BYTES } from "../shared/airtel-receipt";
-import { videoReferencesSchema, type VideoReferenceInput } from "../shared/video-inspiration";
-import { storeVideoReferences, validateVideoReferences } from "./services/video-references";
-import { AdminCreditBonusError, grantAdminCreditBonus } from "./services/admin-credit-bonus";
-import { AccountDeletionError, DELETE_CONFIRMATION, deleteAccount } from "./services/account-deletion";
-import { ProfileError, getProfile, getWalletHistory, removeAvatar, setAvatar, setNotificationPrefs, updateDisplayName } from "./services/profile";
-import { countUnreadNotifications, listUserNotifications, markNotificationsRead, notifyCreditReceived, notifyFeedPost, notifyGenerationStarted, notifyPaymentReviewed, notifyPaymentStarted, notifyProofWaitingForAdmin, registerPushToken, removePushToken } from "./services/notifications";
-import { minimumVideoDurationForSource, VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE, videoSourceInputSchema, type VideoSourceClip } from "../shared/video-source";
-import { prepareVideoSource, storeVideoSource } from "./services/video-source";
-import { AdminDashboardError, getCreationMediaUrl, getDashboardCreations, getDashboardEvolution, getDashboardOverview, getDashboardUser, getDashboardVisits, listDashboardUsers } from "./services/admin-dashboard";
-import { recordVisit } from "./services/visit-tracking";
-import { photoEditRequestSchema, type PhotoEditMode, type PhotoEditReference } from "../shared/photo-edit";
-import { storePhotoEditReferences, validatePhotoEditReferences } from "./services/photo-edit";
-import { CryptoPaymentError, cryptoDepositOptions, getCryptoOptions, getCryptoPaymentProof, listAdminCryptoRequests, listUserCryptoRequests, reviewCryptoPayment, startCryptoPayment, submitCryptoPaymentProof, submitCryptoTransaction } from "./services/crypto-payments";
-import { userFacingJobFailure } from "../shared/job-failure";
-import { CRYPTO_NETWORK_IDS, cryptoAmountMicroUnitsSchema, cryptoContentTypeSchema, cryptoQuotedCreditsSchema, cryptoTxHashSchema, CRYPTO_MAX_TOPUP_CREDITS, CRYPTO_MIN_CREDITS, CRYPTO_PROOF_MAX_BYTES } from "../shared/crypto-payments";
-
-const LONG_VIDEO_SOURCE_MESSAGE = "Une vidéo source ne peut être modifiée que sur 15 secondes maximum. Retirez le clip ou choisissez 15 s ou moins.";
-
-function projectFailureText(metadata: string | null): string | null {
-  if (!metadata) return null;
-  try {
-    const value = (JSON.parse(metadata) as { failure?: unknown }).failure;
-    return typeof value === "string" ? value : null;
-  } catch { return null; }
-}
-
-const MEDIA_MIME_BY_EXTENSION: Record<string, string> = {
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  png: "image/png",
-  webp: "image/webp",
-  mp4: "video/mp4",
-  mov: "video/quicktime",
-  webm: "video/webm",
-  mp3: "audio/mpeg",
-  wav: "audio/wav",
+[... earlier output omitted: 112 lines, 6580 characters dropped from the start ...]
 };
 
 function mediaDownloadDetails(kind: "image" | "video" | "music", mediaKey: string, projectId: string) {
@@ -895,6 +785,24 @@ export const appRouter = router({
       }),
     removePushToken: verifiedProcedure.input(z.object({ token: z.string().min(10).max(255) }))
       .mutation(({ ctx, input }) => removePushToken(ctx.user.id, input.token)),
+    /** Web Push (navigateur fermé) : clé publique VAPID. */
+    webPushConfig: publicProcedure.query(() => getPushPublicKey()),
+    webPushStatus: verifiedProcedure.query(({ ctx }) => getWebPushStatus(ctx.user.id)),
+    subscribeWebPush: verifiedProcedure.input(z.object({
+      endpoint: z.string().url().max(2000),
+      keys: z.object({ p256dh: z.string().min(80).max(140), auth: z.string().min(16).max(64) }),
+      locale: z.string().max(12).optional(),
+    })).mutation(async ({ ctx, input }) => {
+      try {
+        const userAgent = ctx.req.headers["user-agent"];
+        return await saveWebPushSubscription(ctx.user.id, { endpoint: input.endpoint, keys: input.keys }, typeof userAgent === "string" ? userAgent : null, input.locale);
+      } catch {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Les notifications n’ont pas pu être activées sur ce navigateur." });
+      }
+    }),
+    unsubscribeWebPush: verifiedProcedure.input(z.object({ endpoint: z.string().url().max(2000) }))
+      .mutation(({ ctx, input }) => removeWebPushSubscription(ctx.user.id, input.endpoint)),
+    sendTestPush: verifiedProcedure.mutation(({ ctx }) => sendTestPush(ctx.user.id)),
   }),
   analytics: router({
     /** Page vue du site web (sans cookie ni IP stockée ; voir server/services/visit-tracking.ts). */

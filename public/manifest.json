@@ -1,0 +1,40 @@
+{
+  "name": "Kam Focus",
+  "short_name": "Kam Focus",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "description": "Créez facilement vos photos, vidéos et musiques grâce à l'IA.",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "fr",
+  "dir": "auto",
+  "background_color": "#0F0B1E",
+  "theme_color": "#7654C8",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/kamfocus-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

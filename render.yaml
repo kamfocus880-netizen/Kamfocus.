@@ -69,6 +69,12 @@ services:
         sync: false
       - key: NOTIFICATION_WEBHOOK_URL
         sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
       - key: KAM_FOCUS_WEBAUTHN_RP_ID
         sync: false
       - key: KAM_FOCUS_WEBAUTHN_ORIGINS

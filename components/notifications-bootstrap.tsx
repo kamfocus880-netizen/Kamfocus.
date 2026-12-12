@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { router } from "expo-router";
 import { getCachedServerAuthUser, subscribeServerAuth, type ServerAuthUser } from "@/lib/server-auth";
 import { registerForPushNotifications, resetPushRegistration, subscribeToNotificationTaps } from "@/lib/push-notifications";
+import { registerPushServiceWorker, syncWebPushSubscription } from "@/lib/web-push";
+import { useLocalization } from "@/lib/localization/runtime";
 
 export function useServerUser(): ServerAuthUser | null {
   const [user, setUser] = useState<ServerAuthUser | null>(getCachedServerAuthUser());
@@ -13,6 +15,13 @@ export function useServerUser(): ServerAuthUser | null {
 export function NotificationsBootstrap() {
   const user = useServerUser();
   const userId = user && user.isVerified ? user.id : null;
+  const { locale } = useLocalization();
+
+  // Web: service worker for off-app push, and re-link an already allowed browser to this account.
+  useEffect(() => { void registerPushServiceWorker(); }, []);
+  useEffect(() => {
+    if (userId !== null) void syncWebPushSubscription(locale).catch(() => undefined);
+  }, [userId, locale]);
 
   useEffect(() => {
     if (userId === null) {

@@ -16,6 +16,7 @@ import { startCryptoConfirmationWorker } from "../services/crypto-confirmation-w
 import { startMediaWorker } from "../services/media-service";
 import { registerWebAssets } from "./web-assets";
 import { ENV } from "./env";
+import { getPushPublicKey } from "../services/push-notifications";
 import path from "node:path";
 import { closeDb } from "../db";
 import {
@@ -104,6 +105,12 @@ async function startServer() {
         error: "Vérification de santé impossible.",
       });
     }
+  });
+
+  // Clé publique Web Push (VAPID) : publique par nature, utilisée par le navigateur pour s’abonner.
+  app.get("/api/push/public-key", (_req, res) => {
+    res.setHeader("Cache-Control", "no-cache");
+    res.json(getPushPublicKey());
   });
 
   app.use(
