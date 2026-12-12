@@ -95,3 +95,58 @@ describe("media.createVideo — vidéos longues (jusqu’à 2 minutes)", () => {
   });
 });
 
+describe("media.createVideo — durée automatique (sans durationSeconds)", () => {
+  const callerFor = () => appRouter.createCaller(context());
+
+  it("dérive 8 s (300 crédits) d’un prompt court et l’inscrit dans la demande", async () => {
+    vi.mocked(createProjectAndJob).mockResolvedValue(undefined);
+    await expect(callerFor().media.createVideo({ prompt: "Un lever de soleil sur les dunes." })).resolves.toMatchObject({ jobId: expect.any(String) });
+    const args = vi.mocked(createProjectAndJob).mock.calls[0][0];
+    expect(args).toMatchObject({ kind: "video", creditCost: 300 });
+    expect(JSON.parse(args.requestPayload)).toMatchObject({ durationSeconds: 8, reservedCredits: 300 });
+  });
+
+  it("dérive 30 s (1 125 crédits) d’un prompt à quatre séquences", async () => {
+    vi.mocked(createProjectAndJob).mockResolvedValue(undefined);
+    await callerFor().media.createVideo({ prompt: "Un homme entre, puis il s’assoit, ensuite il mange, enfin il part." });
+    const args = vi.mocked(createProjectAndJob).mock.calls[0][0];
+    expect(args).toMatchObject({ creditCost: 1_125 });
+    expect(JSON.parse(args.requestPayload)).toMatchObject({ durationSeconds: 30 });
+  });
+
+  it("suit la durée écrite dans le prompt (2 minutes → 120 s, 4 500 crédits)", async () => {
+    vi.mocked(createProjectAndJob).mockResolvedValue(undefined);
+    await callerFor().media.createVideo({ prompt: "Un documentaire de 2 minutes sur le fleuve Chari." });
+    const args = vi.mocked(createProjectAndJob).mock.calls[0][0];
+    expect(args).toMatchObject({ creditCost: 4_500 });
+    expect(JSON.parse(args.requestPayload)).toMatchObject({ durationSeconds: 120 });
+  });
+
+  it("refuse avant toute réservation si le solde ne couvre pas la durée automatique", async () => {
+    vi.mocked(getWalletSummary).mockResolvedValue({ balanceCredits: 400 } as never);
+    await expect(callerFor().media.createVideo({ prompt: "Un documentaire de 2 minutes sur le fleuve Chari." })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    expect(createProjectAndJob).not.toHaveBeenCalled();
+  });
+
+  it("avec un clip source de 11,2 s : durée relevée à 12 s (450 crédits) au lieu d’être refusée", async () => {
+    vi.mocked(createProjectAndJob).mockResolvedValue(undefined);
+    const { durationSeconds: _ignored, ...withoutDuration } = input(12);
+    await expect(callerFor().media.createVideo(withoutDuration)).resolves.toMatchObject({ jobId: expect.any(String) });
+    const args = vi.mocked(createProjectAndJob).mock.calls[0][0];
+    expect(args).toMatchObject({ creditCost: 450 });
+    expect(JSON.parse(args.requestPayload)).toMatchObject({ durationSeconds: 12 });
+  });
+
+  it("avec un clip source, un prompt de 2 minutes reste limité à 15 s (563 crédits)", async () => {
+    vi.mocked(createProjectAndJob).mockResolvedValue(undefined);
+    const { durationSeconds: _ignored, ...withoutDuration } = input(12);
+    await callerFor().media.createVideo({ ...withoutDuration, prompt: "Une vidéo de 2 minutes : le personnage entre et salue." });
+    expect(vi.mocked(createProjectAndJob).mock.calls[0][0]).toMatchObject({ creditCost: 563 });
+  });
+
+  it("reste compatible avec un client qui envoie encore durationSeconds", async () => {
+    vi.mocked(createProjectAndJob).mockResolvedValue(undefined);
+    await callerFor().media.createVideo({ prompt: "Un chat.", durationSeconds: 45 });
+    expect(vi.mocked(createProjectAndJob).mock.calls[0][0]).toMatchObject({ creditCost: 1_688 });
+  });
+});

@@ -7,8 +7,10 @@ import { PaymentProofActions } from "@/components/payment-proof-actions";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import { useThemeContext } from "@/lib/theme-provider";
 import { trpc } from "@/lib/trpc";
-import { MOOV_RECIPIENT, buildAirtelDialUri, buildAirtelUssd, buildMoovDialUri, buildMoovUssd, parseAirtelAmount, parseMoovAmount } from "@/shared/payments";
-import { CREDIT_PACK_PRESETS_XAF, creditsForXaf } from "@/shared/pricing";
+import { TopUpProblemNotice } from "@/components/topup-problem-notice";
+import { MOOV_RECIPIENT, buildAirtelDialUri, buildAirtelUssd, buildMoovDialUri, buildMoovUssd } from "@/shared/payments";
+import { checkMobileTopUp } from "@/shared/credit-topup";
+import { creditsForXaf } from "@/shared/pricing";
 
 type Step = "method" | "mobile" | "crypto" | "done";
 type Operator = "moov" | "airtel";
@@ -38,7 +40,7 @@ export function BuyCreditsSheet({ visible, onClose }: { visible: boolean; onClos
   const { t, number } = useLocalization();
   const [step, setStep] = useState<Step>("method");
   const [operator, setOperator] = useState<Operator>("moov");
-  const [amountText, setAmountText] = useState(String(CREDIT_PACK_PRESETS_XAF[0]));
+  const [amountText, setAmountText] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [launched, setLaunched] = useState<Launched | null>(null);
   const keys = useRef<{ operator: Operator; amount: number; key: string } | null>(null);
@@ -56,10 +58,11 @@ export function BuyCreditsSheet({ visible, onClose }: { visible: boolean; onClos
   const reviewingMoov = Boolean(moovRequests.data?.some(item => item.status === "submitted"));
   const pending = startAirtel.isPending || startMoov.isPending;
   const resuming = operator === "moov" && openMoov !== null;
-  const credits = (() => { try { return creditsForXaf(resuming ? openMoov.amountXaf : operator === "moov" ? parseMoovAmount(amountText) : parseAirtelAmount(amountText)); } catch { return null; } })();
+  const topUp = checkMobileTopUp(amountText);
+  const credits = resuming && openMoov ? creditsForXaf(openMoov.amountXaf) : topUp.ok ? topUp.credits : null;
   const operatorBlocked = operator === "moov" && (!moovAvailable || reviewingMoov || moovRequests.isLoading);
 
-  const close = () => { setStep("method"); setNotice(null); setLaunched(null); setAmountText(String(CREDIT_PACK_PRESETS_XAF[0])); onClose(); };
+  const close = () => { setStep("method"); setNotice(null); setLaunched(null); setAmountText(""); onClose(); };
 
   const buy = async () => {
     if (starting.current || credits === null || operatorBlocked) return;
@@ -72,7 +75,8 @@ export function BuyCreditsSheet({ visible, onClose }: { visible: boolean; onClos
       } finally { starting.current = false; }
       return;
     }
-    const amount = operator === "moov" ? parseMoovAmount(amountText) : parseAirtelAmount(amountText);
+    if (!topUp.ok) return;
+    const amount = topUp.amountXaf;
     if (!keys.current || keys.current.operator !== operator || keys.current.amount !== amount) keys.current = { operator, amount, key: Crypto.randomUUID() };
     starting.current = true; setNotice(null);
     try {
@@ -120,11 +124,11 @@ export function BuyCreditsSheet({ visible, onClose }: { visible: boolean; onClos
               <Text translate={false} style={ui.cardTitle}>{t("{0} FCFA", number(openMoov.amountXaf))}</Text>
               <InlineNotice tone="muted">{t("Demande Moov en cours : {0} FCFA.", number(openMoov.amountXaf))}</InlineNotice>
             </> : <>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {CREDIT_PACK_PRESETS_XAF.map((amount) => <PrimaryButton key={amount} style={{ minWidth: 120, flexGrow: 1 }} title={t("{0} FCFA", number(amount))} secondary={amountText !== String(amount)} onPress={() => setAmountText(String(amount))} />)}
-              </View>
-              <Field label="Montant (FCFA)" value={amountText} onChangeText={setAmountText} placeholder="De 350 à 500 000" keyboardType="number-pad" maxLength={6} />
-              {credits !== null ? <Text translate={false} style={ui.cardTitle}>{t("{0} crédits", number(credits))}</Text> : <InlineNotice tone="warning">Saisissez un montant entier de 350 à 500 000 FCFA.</InlineNotice>}
+              <Field label="Montant à recharger (FCFA)" value={amountText} onChangeText={setAmountText} placeholder="De 350 à 500 000" keyboardType="number-pad" maxLength={9} />
+              {topUp.ok ? <>
+                <Text translate={false} style={ui.cardTitle}>{t("Vous payez {0} FCFA", number(topUp.amountXaf))}</Text>
+                <Text translate={false} style={ui.body}>{t("Vous recevez {0} crédits", number(topUp.credits))}</Text>
+              </> : <TopUpProblemNotice problem={topUp.problem} unit="fcfa" />}
             </>}
             {operator === "moov" && !moovAvailable ? <InlineNotice tone="warning">Le paiement Moov Money est momentanément indisponible. Réessayez plus tard.</InlineNotice> : null}
             {operator === "moov" && reviewingMoov ? <InlineNotice tone="warning">Votre paiement Moov est en cours de vérification.</InlineNotice> : null}

@@ -1,4 +1,5 @@
 {
+  "12345678": "12345678",
   "Texte": "Text",
   "Photo": "Photo",
   "Vidéo": "Video",
@@ -125,7 +126,6 @@
   "Un téléphone est facultatif; il n’est pas nécessaire pour créer le compte.": "A phone number is optional; you don’t need one to create an account.",
   "Pour protéger les comptes, la réponse ne confirme pas si une adresse est déjà inscrite.": "To protect accounts, the response won’t confirm whether an email address is already registered.",
   "Code de vérification": "Verification code",
-  "12345678": "12345678",
   "Vérification…": "Verifying…",
   "Vérifier mon code": "Verify my code",
   "Renvoyer dans {0} s": "Resend in {0} s",
@@ -1319,5 +1319,19 @@
   "Créez vos photos, vidéos et musiques avec Kam Focus.": "Create your photos, videos and music with Kam Focus.",
   "Lire": "Play",
   "Créer le vôtre sur Kam Focus": "Create your own on Kam Focus",
-  "Ce lien de partage n’est plus disponible.": "This share link is no longer available."
+  "Ce lien de partage n’est plus disponible.": "This share link is no longer available.",
+  "La durée de la vidéo s’adapte automatiquement à votre description et aux séquences générées.": "The video duration adapts automatically to your description and the generated sequences.",
+  "Durée estimée : {0} secondes · {1} séquence(s) · {2} crédits": "Estimated duration: {0} seconds · {1} sequence(s) · {2} credits",
+  "Montant à recharger (FCFA)": "Amount to top up (FCFA)",
+  "Vous payez {0} FCFA": "You pay {0} FCFA",
+  "Vous payez {0} USDT": "You pay {0} USDT",
+  "Vous recevez {0} crédits": "You receive {0} credits",
+  "Taux : 1 USDT = {0} FCFA.": "Rate: 1 USDT = {0} FCFA.",
+  "Crédits à acheter (1 crédit = 1 FCFA)": "Credits to buy (1 credit = 1 FCFA)",
+  "Saisissez le montant que vous voulez recharger.": "Enter the amount you want to top up.",
+  "Saisissez un nombre entier, sans virgule, point ni lettre.": "Enter a whole number, without commas, dots or letters.",
+  "Montant trop faible : le minimum est de 350 crédits.": "Amount too low: the minimum is 350 credits.",
+  "Montant trop faible : le minimum est de 350 FCFA.": "Amount too low: the minimum is 350 FCFA.",
+  "Montant trop élevé : le maximum est de 500 000 FCFA.": "Amount too high: the maximum is 500,000 FCFA.",
+  "Montant trop élevé : le maximum est de 500 000 crédits.": "Amount too high: the maximum is 500,000 credits."
 }

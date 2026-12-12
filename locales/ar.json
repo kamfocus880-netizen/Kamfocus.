@@ -1,4 +1,5 @@
 {
+  "12345678": "12345678",
   "Texte": "نص",
   "Photo": "صورة",
   "Vidéo": "فيديو",
@@ -125,7 +126,6 @@
   "Un téléphone est facultatif; il n’est pas nécessaire pour créer le compte.": "رقم الهاتف اختياري؛ ولا يلزم لإنشاء الحساب.",
   "Pour protéger les comptes, la réponse ne confirme pas si une adresse est déjà inscrite.": "لحماية الحسابات، لا تؤكد الرسالة ما إذا كان عنوان البريد الإلكتروني مسجلًا بالفعل.",
   "Code de vérification": "رمز التحقق",
-  "12345678": "12345678",
   "Vérification…": "جارٍ التحقق…",
   "Vérifier mon code": "تحقّق من الرمز",
   "Renvoyer dans {0} s": "أعِد الإرسال بعد {0} ث",
@@ -1319,5 +1319,19 @@
   "Créez vos photos, vidéos et musiques avec Kam Focus.": "أنشئ صورك ومقاطع الفيديو والموسيقى مع Kam Focus.",
   "Lire": "تشغيل",
   "Créer le vôtre sur Kam Focus": "أنشئ عملك الخاص على Kam Focus",
-  "Ce lien de partage n’est plus disponible.": "رابط المشاركة هذا لم يعد متاحًا."
+  "Ce lien de partage n’est plus disponible.": "رابط المشاركة هذا لم يعد متاحًا.",
+  "La durée de la vidéo s’adapte automatiquement à votre description et aux séquences générées.": "تتكيّف مدة الفيديو تلقائيًا مع وصفك والمقاطع المُنشأة.",
+  "Durée estimée : {0} secondes · {1} séquence(s) · {2} crédits": "المدة التقديرية: {0} ثانية · {1} مقطع/مقاطع · {2} رصيد",
+  "Montant à recharger (FCFA)": "المبلغ المراد شحنه (فرنك CFA)",
+  "Vous payez {0} FCFA": "ستدفع {0} فرنك CFA",
+  "Vous payez {0} USDT": "ستدفع {0} USDT",
+  "Vous recevez {0} crédits": "ستحصل على {0} رصيد",
+  "Taux : 1 USDT = {0} FCFA.": "السعر: 1 USDT = {0} فرنك CFA.",
+  "Crédits à acheter (1 crédit = 1 FCFA)": "الرصيد المراد شراؤه (1 رصيد = 1 فرنك CFA)",
+  "Saisissez le montant que vous voulez recharger.": "أدخل المبلغ الذي تريد شحنه.",
+  "Saisissez un nombre entier, sans virgule, point ni lettre.": "أدخل عددًا صحيحًا دون فاصلة أو نقطة أو أحرف.",
+  "Montant trop faible : le minimum est de 350 crédits.": "المبلغ منخفض جدًا: الحد الأدنى 350 رصيدًا.",
+  "Montant trop faible : le minimum est de 350 FCFA.": "المبلغ منخفض جدًا: الحد الأدنى 350 فرنك CFA.",
+  "Montant trop élevé : le maximum est de 500 000 FCFA.": "المبلغ مرتفع جدًا: الحد الأقصى 500 000 فرنك CFA.",
+  "Montant trop élevé : le maximum est de 500 000 crédits.": "المبلغ مرتفع جدًا: الحد الأقصى 500 000 رصيد."
 }

@@ -1,4 +1,5 @@
 {
+  "12345678": "12345678",
   "Texte": "লেখা",
   "Photo": "ছবি",
   "Vidéo": "ভিডিও",
@@ -125,7 +126,6 @@
   "Un téléphone est facultatif; il n’est pas nécessaire pour créer le compte.": "ফোন নম্বর ঐচ্ছিক; অ্যাকাউন্ট খুলতে এটি লাগবে না।",
   "Pour protéger les comptes, la réponse ne confirme pas si une adresse est déjà inscrite.": "অ্যাকাউন্ট সুরক্ষার জন্য, কোনো ইমেইল ঠিকানা আগে থেকে নিবন্ধিত কি না তা জানানো হবে না।",
   "Code de vérification": "যাচাইকরণ কোড",
-  "12345678": "12345678",
   "Vérification…": "যাচাই করা হচ্ছে…",
   "Vérifier mon code": "আমার কোড যাচাই করুন",
   "Renvoyer dans {0} s": "{0} সেকেন্ড পরে আবার পাঠান",
@@ -1319,5 +1319,19 @@
   "Créez vos photos, vidéos et musiques avec Kam Focus.": "Kam Focus দিয়ে আপনার ছবি, ভিডিও ও সঙ্গীত তৈরি করুন।",
   "Lire": "চালান",
   "Créer le vôtre sur Kam Focus": "Kam Focus-এ নিজের কনটেন্ট তৈরি করুন",
-  "Ce lien de partage n’est plus disponible.": "এই শেয়ার লিংকটি আর পাওয়া যাচ্ছে না।"
+  "Ce lien de partage n’est plus disponible.": "এই শেয়ার লিংকটি আর পাওয়া যাচ্ছে না।",
+  "La durée de la vidéo s’adapte automatiquement à votre description et aux séquences générées.": "ভিডিওর সময়কাল আপনার বিবরণ ও তৈরি হওয়া সিকোয়েন্স অনুযায়ী স্বয়ংক্রিয়ভাবে নির্ধারিত হয়।",
+  "Durée estimée : {0} secondes · {1} séquence(s) · {2} crédits": "আনুমানিক সময়কাল: {0} সেকেন্ড · {1} সিকোয়েন্স · {2} ক্রেডিট",
+  "Montant à recharger (FCFA)": "রিচার্জের পরিমাণ (FCFA)",
+  "Vous payez {0} FCFA": "আপনি দেবেন {0} FCFA",
+  "Vous payez {0} USDT": "আপনি দেবেন {0} USDT",
+  "Vous recevez {0} crédits": "আপনি পাবেন {0} ক্রেডিট",
+  "Taux : 1 USDT = {0} FCFA.": "হার: 1 USDT = {0} FCFA।",
+  "Crédits à acheter (1 crédit = 1 FCFA)": "কেনার ক্রেডিট (১ ক্রেডিট = ১ FCFA)",
+  "Saisissez le montant que vous voulez recharger.": "যে পরিমাণ রিচার্জ করতে চান তা লিখুন।",
+  "Saisissez un nombre entier, sans virgule, point ni lettre.": "কমা, বিন্দু বা অক্ষর ছাড়া একটি পূর্ণসংখ্যা লিখুন।",
+  "Montant trop faible : le minimum est de 350 crédits.": "পরিমাণ খুব কম: সর্বনিম্ন ৩৫০ ক্রেডিট।",
+  "Montant trop faible : le minimum est de 350 FCFA.": "পরিমাণ খুব কম: সর্বনিম্ন ৩৫০ FCFA।",
+  "Montant trop élevé : le maximum est de 500 000 FCFA.": "পরিমাণ খুব বেশি: সর্বোচ্চ ৫,০০,০০০ FCFA।",
+  "Montant trop élevé : le maximum est de 500 000 crédits.": "পরিমাণ খুব বেশি: সর্বোচ্চ ৫,০০,০০০ ক্রেডিট।"
 }

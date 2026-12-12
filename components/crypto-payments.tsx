@@ -5,13 +5,12 @@ import * as Crypto from "expo-crypto";
 import { Field, GlassCard, InlineNotice, KAM, Pill, PrimaryButton, ui } from "@/components/kam-focus-ui";
 import { LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import { trpc } from "@/lib/trpc";
-import { CREDIT_PACK_PRESETS_XAF } from "@/shared/pricing";
+import { TopUpProblemNotice } from "@/components/topup-problem-notice";
+import { checkCryptoTopUp } from "@/shared/credit-topup";
 import {
-  cryptoCreditsForAmount,
   cryptoStatusLabel,
   formatCryptoAmount,
   parseCryptoTxId,
-  usdtMicroForCredits,
   type CryptoNetworkId,
   type CryptoRequestStatus,
 } from "@/shared/crypto-payments";
@@ -154,7 +153,7 @@ function AdminCryptoRow({ item }: { item: CryptoRequest }) {
 export function CryptoPaymentForm({ onClose }: { onClose?: () => void }) {
   const { t, number } = useLocalization();
   const [networkId, setNetworkId] = useState<CryptoNetworkId | null>(null);
-  const [creditsText, setCreditsText] = useState(String(CREDIT_PACK_PRESETS_XAF[1]));
+  const [creditsText, setCreditsText] = useState("");
   const [request, setRequest] = useState<{ id: string; network: CryptoNetworkId } | null>(null);
   const [txHash, setTxHash] = useState("");
   const [done, setDone] = useState(false);
@@ -167,14 +166,8 @@ export function CryptoPaymentForm({ onClose }: { onClose?: () => void }) {
   const submit = trpc.wallet.submitCryptoTransaction.useMutation();
   const selected = options.data?.networks.find((item) => item.id === networkId) ?? options.data?.networks[0] ?? null;
   const rate = options.data?.rateFcfaPerUsdt ?? null;
-  const quote = (() => {
-    if (rate === null || !/^\d{1,7}$/.test(creditsText.trim())) return null;
-    try {
-      const credits = Number(creditsText.trim());
-      const micro = usdtMicroForCredits(credits, rate);
-      return { micro, credits: cryptoCreditsForAmount(micro, rate) };
-    } catch { return null; }
-  })();
+  const check = rate === null ? null : checkCryptoTopUp(creditsText, rate);
+  const quote = check?.ok ? { micro: check.amountMicroUnits, credits: check.credits } : null;
   const txValid = (() => { if (!request) return false; try { parseCryptoTxId(request.network, txHash.trim()); return true; } catch { return false; } })();
 
   const paid = async () => {
@@ -231,11 +224,12 @@ export function CryptoPaymentForm({ onClose }: { onClose?: () => void }) {
     {options.data.networks.length > 1 ? <View style={ui.row}>
       {options.data.networks.map((item: DepositNetwork) => <PrimaryButton key={item.id} style={{ flex: 1 }} title={t(item.label)} secondary={selected.id !== item.id} onPress={() => setNetworkId(item.id)} />)}
     </View> : null}
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-      {CREDIT_PACK_PRESETS_XAF.map((credits) => <PrimaryButton key={credits} style={{ minWidth: 120, flexGrow: 1 }} title={t("{0} crédits", number(credits))} secondary={creditsText !== String(credits)} onPress={() => setCreditsText(String(credits))} />)}
-    </View>
-    <Field label="Crédits (1 crédit = 1 FCFA)" value={creditsText} onChangeText={setCreditsText} placeholder="5000" keyboardType="number-pad" maxLength={7} />
-    {quote ? <Text translate={false} style={ui.cardTitle}>{t("{0} crédits · {1} USDT", number(quote.credits), formatCryptoAmount(quote.micro))}</Text> : <InlineNotice tone="warning">Nombre de crédits invalide.</InlineNotice>}
+    <Field label="Crédits à acheter (1 crédit = 1 FCFA)" value={creditsText} onChangeText={setCreditsText} placeholder="De 350 à 500 000" keyboardType="number-pad" maxLength={9} />
+    {rate !== null ? <Text translate={false} style={ui.body}>{t("Taux : 1 USDT = {0} FCFA.", number(rate))}</Text> : null}
+    {quote ? <>
+      <Text translate={false} style={ui.cardTitle}>{t("Vous payez {0} USDT", formatCryptoAmount(quote.micro))}</Text>
+      <Text translate={false} style={ui.body}>{t("Vous recevez {0} crédits", number(quote.credits))}</Text>
+    </> : check && !check.ok ? <TopUpProblemNotice problem={check.problem} unit="credits" /> : null}
     <InlineNotice tone="warning">{t(selected.warning)}</InlineNotice>
     <Image source={{ uri: selected.qrDataUrl }} style={{ width: 200, height: 200, alignSelf: "center" }} />
     <Text selectable translate={false} style={[ui.body, { textAlign: "center" }]}>{selected.address}</Text>

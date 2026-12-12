@@ -32,7 +32,8 @@ import { issueManualVerificationCode, ManualAuthError, verifyManualCode } from "
 import { exchangeSupabaseAccessToken, getGoogleIdentityClientId, getSupabasePublicConfig, linkVerifiedEmailToAccount, SupabaseAuthError } from "./services/supabase-auth";
 import { COMMUNITY_KINDS, COMMUNITY_REACTIONS } from "../shared/community";
 import { CREDIT_PACK_CREDITS, CREDIT_PACK_XAF, MUSIC_PRICE_CREDITS, PRICING_VERSION, VIDEO_PRICE_CREDITS, videoCreditsForDuration } from "../shared/pricing";
-import { DEFAULT_VIDEO_DURATION_SECONDS, isLongVideoDuration, videoRequestDurationSchema, type VideoRequestDurationSeconds } from "../shared/video-duration";
+import { isLongVideoDuration, videoRequestDurationSchema, type VideoRequestDurationSeconds } from "../shared/video-duration";
+import { deriveVideoDuration } from "../shared/video-auto-duration";
 import { addCommunityComment, CommunityRateLimitError, createCommunityUploadTarget, listCommunityComments, listCommunityFeed, publishCommunityPost, setCommunityCommentHidden, setCommunityPostHidden, toggleCommunityReaction } from "./services/community";
 import {
   completeAuthentication,
@@ -86,7 +87,7 @@ import { photoEditRequestSchema, type PhotoEditMode, type PhotoEditReference } f
 import { storePhotoEditReferences, validatePhotoEditReferences } from "./services/photo-edit";
 import { CryptoPaymentError, cryptoDepositOptions, getCryptoOptions, getCryptoPaymentProof, listAdminCryptoRequests, listUserCryptoRequests, reviewCryptoPayment, startCryptoPayment, submitCryptoPaymentProof, submitCryptoTransaction } from "./services/crypto-payments";
 import { userFacingJobFailure } from "../shared/job-failure";
-import { CRYPTO_NETWORK_IDS, cryptoAmountMicroUnitsSchema, cryptoContentTypeSchema, cryptoQuotedCreditsSchema, cryptoTxHashSchema, CRYPTO_PROOF_MAX_BYTES } from "../shared/crypto-payments";
+import { CRYPTO_NETWORK_IDS, cryptoAmountMicroUnitsSchema, cryptoContentTypeSchema, cryptoQuotedCreditsSchema, cryptoTxHashSchema, CRYPTO_MAX_TOPUP_CREDITS, CRYPTO_MIN_CREDITS, CRYPTO_PROOF_MAX_BYTES } from "../shared/crypto-payments";
 
 const LONG_VIDEO_SOURCE_MESSAGE = "Une vidéo source ne peut être modifiée que sur 15 secondes maximum. Retirez le clip ou choisissez 15 s ou moins.";
 
@@ -572,7 +573,7 @@ export const appRouter = router({
     cryptoOptions: verifiedProcedure.query(() => withCryptoPaymentErrors(() => cryptoDepositOptions())),
     startCryptoPayment: verifiedProcedure.input(z.object({
       amountMicroUnits: cryptoAmountMicroUnitsSchema,
-      expectedCredits: cryptoQuotedCreditsSchema,
+      expectedCredits: cryptoQuotedCreditsSchema.min(CRYPTO_MIN_CREDITS).max(CRYPTO_MAX_TOPUP_CREDITS),
       requestKey: z.string().uuid(),
       network: z.enum(CRYPTO_NETWORK_IDS).optional(),
     })).mutation(({ ctx, input }) => withCryptoPaymentErrors(async () => {
@@ -800,6 +801,7 @@ export const appRouter = router({
     }),
     createVideo: verifiedProcedure.input(z.object({
       prompt: promptSchema,
+      // Optional and no longer sent by the app: without it the duration is derived from the prompt and its sequences.
       durationSeconds: videoRequestDurationSchema.optional(),
       references: videoReferencesSchema.optional(),
       sourceVideo: videoSourceInputSchema.optional(),
@@ -817,8 +819,11 @@ export const appRouter = router({
       if (!providerConfigured("video")) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La génération vidéo n’est pas disponible pour le moment." });
       try { await validateVideoReferences(ctx.user.id, input.references ?? []); }
       catch { throw new TRPCError({ code: "BAD_REQUEST", message: "Une référence n’est pas valide ou ne vous appartient pas. Choisissez une autre photo." }); }
-      const durationSeconds = input.durationSeconds ?? DEFAULT_VIDEO_DURATION_SECONDS;
-      const creditCost = videoCreditsForDuration(durationSeconds);
+      // Automatic duration: derived from the prompt and the sequences it describes (explicit duration, scenes, dialogue, detail).
+      // A client that still sends durationSeconds keeps its exact request (API compatibility).
+      let durationSeconds: VideoRequestDurationSeconds = input.durationSeconds
+        ?? deriveVideoDuration(input.prompt, { hasSourceClip: Boolean(input.sourceVideo) }).durationSeconds;
+      let creditCost = videoCreditsForDuration(durationSeconds);
       // No minimum balance: the only requirement is that the balance covers this duration's own price.
       // Checked before any preparation or reservation (the reservation itself is atomic and re-checks).
       const wallet = await getWalletSummary(ctx.user.id);
@@ -831,7 +836,15 @@ export const appRouter = router({
         catch { throw new TRPCError({ code: "BAD_REQUEST", message: "La vidéo n’a pas pu être préparée. Choisissez un clip MP4, MOV ou WebM de 15 secondes et 8 Mo maximum, puis réessayez." }); }
         // Checked before any credit is reserved: the output must cover the whole source clip.
         const minimumDuration = minimumVideoDurationForSource(sourceVideo.durationSeconds);
-        if (minimumDuration === null || durationSeconds < minimumDuration) {
+        if (minimumDuration === null) throw new TRPCError({ code: "BAD_REQUEST", message: VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE });
+        if (input.durationSeconds === undefined) {
+          // Automatic duration: raised to cover the prepared clip, then re-priced and re-checked against the balance.
+          durationSeconds = deriveVideoDuration(input.prompt, { hasSourceClip: true, sourceClipSeconds: sourceVideo.durationSeconds }).durationSeconds;
+          creditCost = videoCreditsForDuration(durationSeconds);
+          if (wallet.balanceCredits < creditCost) {
+            throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Cette génération coûte ${creditCost} crédits. Votre solde est insuffisant.` });
+          }
+        } else if (durationSeconds < minimumDuration) {
           throw new TRPCError({ code: "BAD_REQUEST", message: VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE });
         }
       }

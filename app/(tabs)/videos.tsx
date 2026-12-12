@@ -14,25 +14,13 @@ import { useAuth } from "@/hooks/use-auth";
 import { prepareVideoReferenceUpload, VideoReferenceUploadError } from "@/lib/video-reference-upload";
 import { prepareVideoSourceUpload } from "@/lib/video-source-upload";
 import { trpc } from "@/lib/trpc";
-import { MUSIC_PRICE_CREDITS, affordableVideoDurations, videoCreditsForDuration } from "@/shared/pricing";
-import { minimumVideoDurationForSource, VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE, VIDEO_SOURCE_NOTICE } from "@/shared/video-source";
+import { MUSIC_PRICE_CREDITS, videoCreditsForDuration } from "@/shared/pricing";
+import { VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE, VIDEO_SOURCE_NOTICE } from "@/shared/video-source";
 import { VIDEO_MAX_REFERENCES, VIDEO_REFERENCE_NOTICE, type VideoReferenceInput, type VideoSuggestedId } from "@/shared/video-inspiration";
-import { DEFAULT_VIDEO_DURATION_SECONDS, MAX_SINGLE_CLIP_SECONDS, VIDEO_REQUEST_DURATION_OPTIONS, isLongVideoDuration, type VideoRequestDurationSeconds } from "@/shared/video-duration";
-import { planVideoSegments } from "@/shared/video-segments";
+import { MAX_SINGLE_CLIP_SECONDS } from "@/shared/video-duration";
+import { deriveVideoDuration } from "@/shared/video-auto-duration";
 
 type Mode = "video" | "music";
-const videoDurationLabels: Record<VideoRequestDurationSeconds, string> = {
-  8: "8 secondes",
-  10: "10 secondes",
-  12: "12 secondes",
-  15: "15 secondes",
-  30: "30 secondes",
-  45: "45 secondes",
-  60: "1 minute",
-  90: "1 min 30",
-  120: "2 minutes",
-};
-
 function ComposeChoice({ label, items, selectedId, fallbackTitle, disabled, onSelect }: {
   label: string;
   items: { id: string; title: string | null }[];
@@ -83,7 +71,6 @@ export default function VideosScreen() {
   const [videoPrompt, setVideoPrompt] = useState("");
   const [musicPrompt, setMusicPrompt] = useState("");
   const [mode, setMode] = useState<Mode>("video");
-  const [videoDuration, setVideoDuration] = useState<VideoRequestDurationSeconds>(DEFAULT_VIDEO_DURATION_SECONDS);
   const [selectedReferences, setSelectedReferences] = useState<VideoReferenceChoice[]>([]);
   const selectedReferencesRef = useRef<VideoReferenceChoice[]>([]);
   const [sourceVideo, setSourceVideo] = useState<ImagePicker.ImagePickerAsset | null>(null);
@@ -119,24 +106,18 @@ export default function VideosScreen() {
   );
   const composeVideoProject = completedVideos.find((item) => item.id === selectedComposeVideoId) ?? completedVideos[0];
   const composeMusicProject = completedMusic.find((item) => item.id === selectedComposeMusicId) ?? completedMusic[0];
-  // An edit must last at least as long as the clip it edits (checked again by the server).
-  const sourceMinimumDuration = sourceVideo?.duration != null && Number.isFinite(sourceVideo.duration)
-    ? minimumVideoDurationForSource(sourceVideo.duration / 1_000)
-    : null;
-  const durationRaisedForClip = sourceMinimumDuration !== null && videoDuration < sourceMinimumDuration;
-  // A source clip is edited in one Gemini call: long durations are not available with it.
-  const durationLoweredForClip = Boolean(sourceVideo) && isLongVideoDuration(videoDuration);
+  // The duration is automatic: derived from the prompt and the sequences it describes (same rules as the server).
+  // With a source clip it also covers that clip and stays within one 15 s call.
+  const sourceClipSeconds = sourceVideo?.duration != null && Number.isFinite(sourceVideo.duration) ? sourceVideo.duration / 1_000 : null;
+  const autoDuration = useMemo(
+    () => deriveVideoDuration(videoPrompt, { hasSourceClip: Boolean(sourceVideo), sourceClipSeconds }),
+    [videoPrompt, sourceVideo, sourceClipSeconds],
+  );
+  const durationLoweredForClip = Boolean(sourceVideo) && deriveVideoDuration(videoPrompt).durationSeconds > MAX_SINGLE_CLIP_SECONDS;
+  const durationRaisedForClip = autoDuration.reason === "clip";
   const balance = wallet.data?.balanceCredits;
-  // No minimum balance: a duration is available as soon as the balance covers its own price.
-  const affordableDurations = balance === undefined ? null : affordableVideoDurations(balance);
-  const longestAffordableDuration = affordableDurations?.at(-1) ?? null;
-  const requestedVideoDuration: VideoRequestDurationSeconds = durationRaisedForClip && sourceMinimumDuration !== null
-    ? sourceMinimumDuration : durationLoweredForClip ? MAX_SINGLE_CLIP_SECONDS : videoDuration;
-  // The selection follows the balance: it never stays on a duration the balance cannot pay.
-  const effectiveVideoDuration: VideoRequestDurationSeconds = affordableDurations && longestAffordableDuration !== null
-    && !affordableDurations.includes(requestedVideoDuration) && longestAffordableDuration >= (sourceMinimumDuration ?? 0)
-    ? longestAffordableDuration : requestedVideoDuration;
-  const longVideoParts = isLongVideoDuration(effectiveVideoDuration) ? planVideoSegments(effectiveVideoDuration).length : 0;
+  const effectiveVideoDuration = autoDuration.durationSeconds;
+  const longVideoParts = autoDuration.segments > 1 ? autoDuration.segments : 0;
   const videoCost = videoCreditsForDuration(effectiveVideoDuration);
   const musicCost = availability.data?.musicPriceCredits ?? MUSIC_PRICE_CREDITS;
   const currentCost = mode === "video" ? videoCost : musicCost;
@@ -232,7 +213,6 @@ export default function VideosScreen() {
         const preparedSource = sourceVideo ? await prepareVideoSourceUpload(sourceVideo) : undefined;
         const result = await createVideo.mutateAsync({
           prompt: videoPrompt,
-          durationSeconds: effectiveVideoDuration,
           ...(references.length ? { references } : {}),
           ...(preparedSource ? { sourceVideo: preparedSource, sourceConsent: true } : {}),
         });
@@ -322,40 +302,11 @@ export default function VideosScreen() {
         <Field label={mode === "video" ? sourceVideo ? "Action du personnage" : "Description de la scène" : "Ambiance musicale"} value={currentPrompt} onChangeText={setCurrentPrompt} placeholder={mode === "video" ? sourceVideo ? "Le personnage de la première photo entre à droite et salue…" : "Décrivez la scène. Paroles exactes entre guillemets…" : "Décrivez le genre et l’atmosphère…"} multiline maxLength={3_000} />
         {mode === "video" ? <View style={{ gap: 8 }}>
           <Text style={[ui.body, { fontWeight: "700" }]}>{t("Durée de la vidéo")}</Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {VIDEO_REQUEST_DURATION_OPTIONS.map((duration) => {
-              const selected = effectiveVideoDuration === duration;
-              const unaffordable = affordableDurations !== null && !affordableDurations.includes(duration);
-              const tooShort = (sourceMinimumDuration !== null && duration < sourceMinimumDuration)
-                || (Boolean(sourceVideo) && isLongVideoDuration(duration)) || unaffordable;
-              return <Pressable
-                key={duration}
-                accessibilityRole="radio"
-                accessibilityLabel={t("Durée de la vidéo : {0} secondes", number(duration))}
-                accessibilityState={{ selected, disabled: pending || tooShort }}
-                disabled={pending || tooShort}
-                onPress={() => setVideoDuration(duration)}
-                style={({ pressed }) => [{
-                  minWidth: 82,
-                  minHeight: 44,
-                  paddingHorizontal: 14,
-                  borderRadius: 14,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderWidth: selected ? 2 : 1,
-                  borderColor: selected ? KAM.violet : KAM.border,
-                  backgroundColor: selected ? KAM.selection : KAM.surface,
-                  opacity: pending || tooShort ? 0.55 : pressed ? 0.78 : 1,
-                }]}
-              >
-                <Text translate={false} style={{ color: selected ? KAM.violetDark : KAM.text, fontWeight: selected ? "800" : "600" }}>{t(videoDurationLabels[duration])}</Text>
-                <Text translate={false} style={{ color: KAM.muted, fontSize: 11 }}>{t("{0} crédits", number(videoCreditsForDuration(duration)))}</Text>
-              </Pressable>;
-            })}
-          </View>
+          <InlineNotice>La durée de la vidéo s’adapte automatiquement à votre description et aux séquences générées.</InlineNotice>
+          <Text translate={false} style={ui.body}>{t("Durée estimée : {0} secondes · {1} séquence(s) · {2} crédits", number(effectiveVideoDuration), number(autoDuration.sequences), number(videoCost))}</Text>
           {longVideoParts > 0 ? <InlineNotice>{t("Vidéo longue : {0} parties de 15 secondes maximum, créées l’une après l’autre puis assemblées. Comptez environ {1} minutes.", number(longVideoParts), number(longVideoParts * 2))}</InlineNotice> : null}
           {durationLoweredForClip ? <InlineNotice>{t("Avec un clip source, la durée est limitée à 15 secondes.")}</InlineNotice> : null}
-          {durationRaisedForClip && sourceMinimumDuration !== null ? <InlineNotice>{t("La durée a été ajustée à {0} secondes pour couvrir votre clip.", number(sourceMinimumDuration))}</InlineNotice> : null}
+          {durationRaisedForClip ? <InlineNotice>{t("La durée a été ajustée à {0} secondes pour couvrir votre clip.", number(effectiveVideoDuration))}</InlineNotice> : null}
         </View> : null}
         {mode === "video" && sourceVideo ? <>
           <InlineNotice>{VIDEO_SOURCE_NOTICE}</InlineNotice>
