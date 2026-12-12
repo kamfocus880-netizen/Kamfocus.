@@ -10,7 +10,7 @@ import { getDb, writeAuditLog } from "../db";
 import { hashManualCode, normalizePhone, phoneDigest, requireSessionSecret } from "./auth-security";
 import { isManualCode, MANUAL_CODE_DIGITS } from "../../shared/auth";
 
-const CODE_TTL_MS = 10 * 60_000;
+export const CODE_TTL_MS = 2 * 60 * 60_000;
 const SEND_WINDOW_MS = 60 * 60_000;
 const VERIFY_WINDOW_MS = 15 * 60_000;
 const SEND_LIMIT = 3;
