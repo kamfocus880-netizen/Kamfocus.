@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Modal, Platform, StyleSheet, View } from "react-native";
 import { FocusMark, KAM } from "@/components/kam-focus-ui";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
-import { getHomeRulesAccepted, subscribeHomeRulesAccepted } from "@/lib/home-rules-acceptance";
 import {
   ANDROID_APK_FILE_NAME,
   ANDROID_APK_PATH,
@@ -42,7 +41,6 @@ function isStandalone(): boolean {
 export function AndroidAppPrompt() {
   const { isRTL, t } = useLocalization();
   const [open, setOpen] = useState(false);
-  const [rulesPending, setRulesPending] = useState(() => getHomeRulesAccepted() === false);
 
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined" || typeof navigator === "undefined") return;
@@ -56,10 +54,7 @@ export function AndroidAppPrompt() {
     );
   }, []);
 
-  // Ne se superpose pas à la fenêtre « Quelques règles simples » : elle attend que les règles soient acceptées.
-  useEffect(() => subscribeHomeRulesAccepted(() => setRulesPending(getHomeRulesAccepted() === false)), []);
-
-  if (Platform.OS !== "web" || !open || rulesPending) return null;
+  if (Platform.OS !== "web" || !open) return null;
 
   const later = () => {
     rememberDismissal();
