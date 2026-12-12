@@ -69,3 +69,6 @@ Thumbs.db
 
 # Webdev artifacts (checkpoint zips, migrations, etc.)
 .webdev/
+
+# Rebuilt from binary-assets/ at build time
+/public/apple-touch-icon.png
