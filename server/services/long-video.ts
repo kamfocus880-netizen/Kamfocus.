@@ -16,6 +16,9 @@ import { storagePut } from "../storage";
 import { ProviderError, pollGeminiOmniFlashVideo, startGeminiOmniFlashVideo } from "./media-providers";
 import { loadVideoReferences } from "./video-references";
 import { assembleLongVideo, extractLastFrame } from "./ffmpeg-long-video";
+import { assembleVideoWithMusic } from "./ffmpeg-assembly";
+import { loadVideoMusic } from "./video-music";
+import type { StoredVideoMusic } from "../../shared/video-music";
 import { logResolutionFallback, preferredVideoResolution, resolutionRetryTarget, type VideoResolution } from "./video-resolution";
 import { MAX_GEMINI_OMNI_WAIT_MS, MAX_VIDEO_ATTEMPTS, geminiRetryDelayMs } from "./video-job-policy";
 import { isValidSegmentPlan, planVideoSegments, segmentContinuityPrompt, shouldAttachContinuityFrame } from "../../shared/video-segments";
@@ -56,6 +59,7 @@ export type LongVideoRequest = {
   durationSeconds?: number;
   reservedCredits?: number;
   videoReferences?: StoredVideoReference[];
+  backgroundMusic?: StoredVideoMusic;
   longVideo?: LongVideoState;
 };
 
@@ -134,9 +138,14 @@ export async function processLongVideoJob(job: Job, project: Project, request: L
       }
       const canvas: VideoResolution = state.segments.some((segment) => segment.resolution === "720p") || state.videoResolution === "720p"
         ? "720p" : "360p";
-      const assembled = await assembleLongVideo(parts, total, { resolution: canvas });
+      let assembled = await assembleLongVideo(parts, total, { resolution: canvas });
+      if (request.backgroundMusic) {
+        const musicBytes = await loadVideoMusic(job.userId, job.id, request.backgroundMusic);
+        assembled = await assembleVideoWithMusic(assembled, musicBytes);
+      }
       await deps.saveCompletedMedia(job.id, project.id, project.fingerprint, project.userId, assembled, "video/mp4", {
         longVideo: { segments: count, seconds: state.segments.map((segment) => segment.seconds), resolution: canvas },
+        ...(request.backgroundMusic ? { backgroundMusicApplied: true, backgroundMusicFileName: request.backgroundMusic.fileName ?? null } : {}),
       });
     } catch (error) {
       state.assemblyErrors = (state.assemblyErrors ?? 0) + 1;

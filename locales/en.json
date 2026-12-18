@@ -1361,5 +1361,22 @@
   "Mettre à jour maintenant": "Update now",
   "Après le téléchargement, ouvrez le fichier kamfocus.apk pour installer la mise à jour. Vos créations et votre compte sont conservés.": "After the download, open the kamfocus.apk file to install the update. Your creations and your account are kept.",
   "Vérifiez le numéro de version.": "Check the version number.",
-  "La mise à jour n’a pas pu être publiée. Réessayez dans un instant.": "The update could not be published. Try again in a moment."
+  "La mise à jour n’a pas pu être publiée. Réessayez dans un instant.": "The update could not be published. Try again in a moment.",
+  "Ajouter une musique": "Add music",
+  "Changer la musique": "Change music",
+  "Musique sélectionnée": "Selected music",
+  "Musique de fond": "Background music",
+  "Écouter la musique": "Play music",
+  "L’import de musique depuis le stockage est disponible sur le navigateur.": "Importing music from device storage is available in the browser.",
+  "Ce fichier audio est vide. Choisissez-en un autre.": "This audio file is empty. Choose another one.",
+  "Cette musique dépasse 8 Mo. Choisissez un fichier plus léger.": "This music file exceeds 8 MB. Choose a smaller file.",
+  "Format non pris en charge. Choisissez un fichier MP3, WAV, M4A, AAC ou OGG.": "Unsupported format. Choose an MP3, WAV, M4A, AAC or OGG file.",
+  "Images de référence": "Reference images",
+  "Ajoutez jusqu’à 10 photos pour inspirer votre musique avec Gemini Lyria.": "Add up to 10 photos to inspire your music with Gemini Lyria.",
+  "Aucune image terminée pour le moment. Créez une image ou ajoutez une photo de votre appareil.": "No completed images yet. Create an image or add a photo from your device.",
+  "Cette photo n’a pas pu être préparée.": "This photo could not be prepared.",
+  "Cette musique dépasse 8 Mo ou est vide.": "This music file exceeds 8 MB or is empty.",
+  "Impossible de lire ce fichier audio. Réessayez avec un autre fichier.": "Unable to read this audio file. Try again with another file.",
+  "La musique n’a pas pu être préparée. Choisissez un fichier MP3, WAV, M4A, AAC ou OGG de 8 Mo maximum.": "The music could not be prepared. Choose an MP3, WAV, M4A, AAC or OGG file up to 8 MB.",
+  "Une image de référence n’est pas valide ou ne vous appartient pas. Choisissez une autre photo.": "A reference image is not valid or does not belong to you. Choose another photo."
 }

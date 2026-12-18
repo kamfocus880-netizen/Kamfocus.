@@ -38,6 +38,8 @@ export function VideoInspiration({
   onPreviewProject,
   onAddProjectReference,
   sourceAction,
+  musicAction,
+  musicPreview,
 }: {
   disabled?: boolean;
   selectedReferences: VideoReferenceChoice[];
@@ -51,6 +53,10 @@ export function VideoInspiration({
   onAddProjectReference: (project: VideoImageProjectOption, previewUrl: string) => void;
   /** Optional small button(s) shown on the same row as the reference buttons, e.g. "Choisir une vidéo". */
   sourceAction?: ReactNode;
+  /** Optional button to pick a background music file from device storage. */
+  musicAction?: ReactNode;
+  /** Optional preview card for the selected background music track. */
+  musicPreview?: ReactNode;
 }) {
   const { t, number, isRTL } = useLocalization();
   useThemeContext();
@@ -143,6 +149,7 @@ export function VideoInspiration({
         <PrimaryButton title="Ajouter des photos" icon="images-outline" secondary onPress={() => void selectPhoto()} disabled={!hasRoom} style={styles.actionButton} />
         {projectPickerEnabled ? <PrimaryButton title="Mes images" icon="albums-outline" secondary onPress={() => setProjectModalVisible(true)} disabled={!hasRoom} style={styles.actionButton} /> : null}
         {sourceAction ?? null}
+        {musicAction ?? null}
       </View>
 
       {selectedReferences.length ? (
@@ -165,6 +172,7 @@ export function VideoInspiration({
           ))}
         </ScrollView>
       ) : null}
+      {musicPreview ?? null}
       {localNotice ? <InlineNotice tone="warning">{localNotice}</InlineNotice> : null}
 
       <Modal visible={projectModalVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setProjectModalVisible(false)}>
@@ -211,8 +219,8 @@ function makeStyles() {
   iconImage: { width: 82, height: 78, borderRadius: 9, backgroundColor: KAM.surfaceStrong, alignItems: "center", justifyContent: "center" },
   suggestionTitle: { color: KAM.text, fontSize: 11, fontWeight: "700", paddingHorizontal: 2, minHeight: 28 },
   selectedMark: { position: "absolute", top: 9, right: 9, width: 19, height: 19, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: KAM.violet },
-  actions: { flexDirection: "row", gap: 8 },
-  actionButton: { flex: 1, minHeight: 42, paddingVertical: 9, paddingHorizontal: 10 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  actionButton: { flexGrow: 1, flexBasis: 130, minHeight: 42, paddingVertical: 9, paddingHorizontal: 10 },
   selectedList: { gap: 8, paddingVertical: 2 },
   selectedItem: { width: 66, gap: 3, position: "relative" },
   selectedImage: { width: 62, height: 62, borderRadius: 10, backgroundColor: KAM.surfaceStrong },

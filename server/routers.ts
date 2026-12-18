@@ -84,6 +84,10 @@ import { getPushPublicKey, getWebPushStatus, removeWebPushSubscription, saveWebP
 import { countUnreadNotifications, listUserNotifications, markNotificationsRead, notifyCreditReceived, notifyFeedPost, notifyGenerationStarted, notifyPaymentReviewed, notifyPaymentStarted, notifyProofWaitingForAdmin, registerPushToken, removePushToken } from "./services/notifications";
 import { minimumVideoDurationForSource, VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE, videoSourceInputSchema, type VideoSourceClip } from "../shared/video-source";
 import { prepareVideoSource, storeVideoSource } from "./services/video-source";
+import { videoMusicInputSchema, type VideoMusicTrack } from "../shared/video-music";
+import { prepareVideoMusic, storeVideoMusic } from "./services/video-music";
+import { musicReferencesSchema, type MusicReferenceInput } from "../shared/music-references";
+import { storeMusicReferences, validateMusicReferences } from "./services/music-references";
 import { AdminDashboardError, getCreationMediaUrl, getDashboardCreations, getDashboardEvolution, getDashboardOverview, getDashboardUser, getDashboardVisits, listDashboardUsers } from "./services/admin-dashboard";
 import { recordVisit } from "./services/visit-tracking";
 import { photoEditRequestSchema, type PhotoEditMode, type PhotoEditReference } from "../shared/photo-edit";
@@ -285,6 +289,8 @@ async function createJob(input: {
   durationSeconds?: VideoRequestDurationSeconds;
   videoReferences?: VideoReferenceInput[];
   sourceVideo?: VideoSourceClip;
+  backgroundMusic?: VideoMusicTrack;
+  musicReferences?: MusicReferenceInput[];
   photoEdit?: { mode: PhotoEditMode; prompt: string; references: PhotoEditReference[]; consent: true };
   model?: string;
   idempotencyKey?: string;
@@ -316,12 +322,14 @@ async function createJob(input: {
     model,
     fingerprint,
     requestPayload: JSON.stringify({ prompt: input.prompt, aspectRatio: input.aspectRatio, durationSeconds: input.durationSeconds, reservedCredits: input.creditCost ?? 0 }),
-    prepareRequestPayload: input.videoReferences?.length || input.sourceVideo || input.photoEdit ? async () => JSON.stringify({
+    prepareRequestPayload: input.videoReferences?.length || input.sourceVideo || input.backgroundMusic || input.musicReferences?.length || input.photoEdit ? async () => JSON.stringify({
       prompt: input.prompt,
       reservedCredits: input.creditCost ?? 0,
       durationSeconds: input.durationSeconds,
-      videoReferences: await storeVideoReferences(input.userId, jobId, input.videoReferences ?? []),
+      ...(input.videoReferences?.length ? { videoReferences: await storeVideoReferences(input.userId, jobId, input.videoReferences) } : {}),
       ...(input.sourceVideo ? { sourceVideo: await storeVideoSource(input.userId, jobId, input.sourceVideo), sourceConsent: true, sourceConsentedAt: new Date().toISOString() } : {}),
+      ...(input.backgroundMusic ? { backgroundMusic: await storeVideoMusic(input.userId, jobId, input.backgroundMusic) } : {}),
+      ...(input.musicReferences?.length ? { musicReferences: await storeMusicReferences(input.userId, jobId, input.musicReferences) } : {}),
       ...(input.photoEdit ? { photoEdit: {
         mode: input.photoEdit.mode,
         prompt: input.photoEdit.prompt,
@@ -809,6 +817,7 @@ export const appRouter = router({
       references: videoReferencesSchema.optional(),
       sourceVideo: videoSourceInputSchema.optional(),
       sourceConsent: z.boolean().optional(),
+      backgroundMusic: videoMusicInputSchema.optional(),
     }).strict().superRefine((input, context) => {
       // A source clip is edited in a single Gemini call (15 s max): never accept it for a long video.
       if (input.sourceVideo && input.durationSeconds !== undefined && isLongVideoDuration(input.durationSeconds)) {
@@ -851,18 +860,32 @@ export const appRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE });
         }
       }
+      let backgroundMusic: VideoMusicTrack | undefined;
+      if (input.backgroundMusic) {
+        try { backgroundMusic = await prepareVideoMusic(input.backgroundMusic, ctx.user.id); }
+        catch (error) {
+          const message = error instanceof Error && error.message.trim()
+            ? error.message
+            : "La musique n’a pas pu être préparée. Choisissez un fichier MP3, WAV, M4A, AAC ou OGG de 8 Mo maximum.";
+          throw new TRPCError({ code: "BAD_REQUEST", message });
+        }
+      }
       try {
-        return await createJob({ userId: ctx.user.id, kind: "video", prompt: input.prompt, durationSeconds, creditCost, videoReferences: input.references, sourceVideo });
+        return await createJob({ userId: ctx.user.id, kind: "video", prompt: input.prompt, durationSeconds, creditCost, videoReferences: input.references, sourceVideo, backgroundMusic });
       } catch (error) {
         if (error instanceof Error && error.name === "InsufficientCreditsError") throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Cette génération coûte ${creditCost} crédits. Votre solde est insuffisant.` });
         throw error;
       }
     }),
-    createMusic: verifiedProcedure.input(z.object({ prompt: promptSchema })).mutation(async ({ ctx, input }) => {
+    createMusic: verifiedProcedure.input(z.object({ prompt: promptSchema, references: musicReferencesSchema.optional() }).strict()).mutation(async ({ ctx, input }) => {
       requireMediaWorker();
       if (!providerConfigured("music")) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La génération musicale n’est pas disponible pour le moment." });
+      if (input.references?.length) {
+        try { await validateMusicReferences(ctx.user.id, input.references); }
+        catch { throw new TRPCError({ code: "BAD_REQUEST", message: "Une image de référence n’est pas valide ou ne vous appartient pas. Choisissez une autre photo." }); }
+      }
       try {
-        return await createJob({ userId: ctx.user.id, kind: "music", prompt: input.prompt, creditCost: MUSIC_PRICE_CREDITS });
+        return await createJob({ userId: ctx.user.id, kind: "music", prompt: input.prompt, creditCost: MUSIC_PRICE_CREDITS, musicReferences: input.references });
       } catch (error) {
         if (error instanceof Error && error.name === "InsufficientCreditsError") {
           throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Cette piste coûte ${MUSIC_PRICE_CREDITS} crédits. Votre solde est insuffisant.` });

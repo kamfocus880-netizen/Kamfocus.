@@ -9,14 +9,18 @@ import { GenerationProgress } from "@/components/generation-progress";
 import { GeneratedMediaActions } from "@/components/generated-media-actions";
 import { VideoImageProjectOption, VideoInspiration, VideoReferenceChoice } from "@/components/video-inspiration";
 import { VideoSourcePicker } from "@/components/video-source-picker";
+import { VideoMusicPickerButton, VideoMusicPreviewCard } from "@/components/video-music-picker";
+import { MusicReferences, type MusicReferenceChoice } from "@/components/music-references";
 import { Field, GlassCard, InlineNotice, KAM, Pill, PrimaryButton, Screen, ScreenHeader, ui } from "@/components/kam-focus-ui";
 import { useAuth } from "@/hooks/use-auth";
 import { prepareVideoReferenceUpload, VideoReferenceUploadError } from "@/lib/video-reference-upload";
 import { prepareVideoSourceUpload } from "@/lib/video-source-upload";
+import { prepareVideoMusicUpload, VideoMusicUploadError, type VideoMusicSelection } from "@/lib/video-music-upload";
 import { trpc } from "@/lib/trpc";
 import { MUSIC_PRICE_CREDITS, videoCreditsForDuration } from "@/shared/pricing";
 import { VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE, VIDEO_SOURCE_NOTICE } from "@/shared/video-source";
 import { VIDEO_MAX_REFERENCES, VIDEO_REFERENCE_NOTICE, type VideoReferenceInput, type VideoSuggestedId } from "@/shared/video-inspiration";
+import { MUSIC_MAX_REFERENCES, type MusicReferenceInput } from "@/shared/music-references";
 import { MAX_SINGLE_CLIP_SECONDS } from "@/shared/video-duration";
 import { deriveVideoDuration } from "@/shared/video-auto-duration";
 
@@ -75,6 +79,9 @@ export default function VideosScreen() {
   const selectedReferencesRef = useRef<VideoReferenceChoice[]>([]);
   const [sourceVideo, setSourceVideo] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [sourceConsent, setSourceConsent] = useState(false);
+  const [backgroundMusic, setBackgroundMusic] = useState<VideoMusicSelection | null>(null);
+  const [musicReferences, setMusicReferences] = useState<MusicReferenceChoice[]>([]);
+  const musicReferencesRef = useRef<MusicReferenceChoice[]>([]);
   const submitLock = useRef(false);
   const [preparing, setPreparing] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
@@ -132,6 +139,16 @@ export default function VideosScreen() {
     selectedReferencesRef.current = selectedReferences;
   }, [selectedReferences]);
 
+  useEffect(() => {
+    musicReferencesRef.current = musicReferences;
+  }, [musicReferences]);
+
+  useEffect(() => () => {
+    if (backgroundMusic?.previewUrl) {
+      try { URL.revokeObjectURL(backgroundMusic.previewUrl); } catch { /* ignore */ }
+    }
+  }, [backgroundMusic]);
+
   const replaceReferences = (next: VideoReferenceChoice[]) => {
     if (submitLock.current) return;
     selectedReferencesRef.current = next;
@@ -188,6 +205,46 @@ export default function VideosScreen() {
     });
   };
 
+  const addMusicReference = (candidate: MusicReferenceChoice) => {
+    if (submitLock.current) return;
+    const existing = musicReferencesRef.current;
+    if (existing.some((reference) => reference.key === candidate.key)) return;
+    if (existing.length >= MUSIC_MAX_REFERENCES) {
+      setNotice(t("Vous pouvez choisir jusqu’à {0} références. Retirez-en une pour en ajouter une autre.", number(MUSIC_MAX_REFERENCES)));
+      return;
+    }
+    const next = [...existing, candidate];
+    musicReferencesRef.current = next;
+    setMusicReferences(next);
+    setNotice(null);
+  };
+
+  const removeMusicReference = (key: string) => {
+    if (submitLock.current) return;
+    const next = musicReferencesRef.current.filter((reference) => reference.key !== key);
+    musicReferencesRef.current = next;
+    setMusicReferences(next);
+  };
+
+  const selectLocalMusicPhoto = (asset: ImagePicker.ImagePickerAsset) => {
+    addMusicReference({
+      key: `music-upload:${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      kind: "upload",
+      asset,
+      title: asset.fileName?.trim() || t("Photo personnelle"),
+    });
+  };
+
+  const addMusicProjectReference = (selectedProject: VideoImageProjectOption, previewUrl: string) => {
+    addMusicReference({
+      key: `music-project:${selectedProject.id}`,
+      kind: "project",
+      projectId: selectedProject.id,
+      previewUrl,
+      title: selectedProject.title || t("Image terminée"),
+    });
+  };
+
   const submit = async () => {
     if (submitLock.current) return;
     if (!serverAuthenticated) {
@@ -211,24 +268,35 @@ export default function VideosScreen() {
           return prepareVideoReferenceUpload(reference.asset);
         }));
         const preparedSource = sourceVideo ? await prepareVideoSourceUpload(sourceVideo) : undefined;
+        const preparedMusic = backgroundMusic ? await prepareVideoMusicUpload(backgroundMusic) : undefined;
         const result = await createVideo.mutateAsync({
           prompt: videoPrompt,
           ...(references.length ? { references } : {}),
           ...(preparedSource ? { sourceVideo: preparedSource, sourceConsent: true } : {}),
+          ...(preparedMusic ? { backgroundMusic: preparedMusic } : {}),
         });
         setJobId(result.jobId);
         setProjectId(result.projectId);
         setResultKind("video");
         setNotice(t("Votre demande est lancée. La création peut prendre quelques minutes."));
       } else {
-        const result = await createMusic.mutateAsync({ prompt: musicPrompt });
+        const references: MusicReferenceInput[] = await Promise.all(musicReferencesRef.current.map(async (reference) => {
+          if (reference.kind === "project") return { kind: "project", projectId: reference.projectId };
+          const prepared = await prepareVideoReferenceUpload(reference.asset);
+          if (prepared.kind !== "upload") throw new VideoReferenceUploadError("Cette photo n’a pas pu être préparée.");
+          return { kind: "upload", image: { contentType: "image/jpeg", dataBase64: prepared.image.dataBase64 } };
+        }));
+        const result = await createMusic.mutateAsync({
+          prompt: musicPrompt,
+          ...(references.length ? { references } : {}),
+        });
         setJobId(result.jobId);
         setProjectId(result.projectId);
         setResultKind("music");
         setNotice(t("Votre demande est lancée. La création peut prendre quelques minutes."));
       }
     } catch (caught) {
-      setNotice(caught instanceof VideoReferenceUploadError || (caught instanceof Error && caught.message === VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE)
+      setNotice(caught instanceof VideoReferenceUploadError || caught instanceof VideoMusicUploadError || (caught instanceof Error && caught.message === VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE)
         ? localizeError(caught.message)
         : t("La création n’a pas pu commencer. Vérifiez votre solde ou réessayez plus tard."));
     } finally {
@@ -293,7 +361,33 @@ export default function VideosScreen() {
           onChange={(asset) => { if (submitLock.current) return; setSourceVideo(asset); setSourceConsent(false); setNotice(null); }}
           onError={setNotice}
         />}
-      /> : null}
+        musicAction={<VideoMusicPickerButton
+          compact
+          disabled={pending || composeVideo.isPending}
+          music={backgroundMusic}
+          onChange={(next) => { if (submitLock.current) return; setBackgroundMusic(next); setNotice(null); }}
+          onError={setNotice}
+        />}
+        musicPreview={backgroundMusic ? <VideoMusicPreviewCard
+          music={backgroundMusic}
+          disabled={pending || composeVideo.isPending}
+          onRemove={() => {
+            if (submitLock.current) return;
+            try { URL.revokeObjectURL(backgroundMusic.previewUrl); } catch { /* ignore */ }
+            setBackgroundMusic(null);
+          }}
+        /> : null}
+      /> : <MusicReferences
+        disabled={pending || composeVideo.isPending}
+        selectedReferences={musicReferences}
+        imageProjects={completedImageProjects}
+        projectsLoading={serverAuthenticated && projects.isLoading}
+        projectPickerEnabled={serverAuthenticated}
+        onAddPhoto={selectLocalMusicPhoto}
+        onRemoveReference={removeMusicReference}
+        onPreviewProject={previewProject}
+        onAddProjectReference={addMusicProjectReference}
+      />}
       <GlassCard>
         <View style={ui.spread}>
           <Text style={ui.cardTitle}>{mode === "video" ? sourceVideo ? "Intégrer le personnage" : "Créer une vidéo" : "Créer une musique"}</Text>

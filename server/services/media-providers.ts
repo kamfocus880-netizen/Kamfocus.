@@ -1,5 +1,6 @@
 import { ENV } from "../_core/env";
 import { VIDEO_MAX_REFERENCES, VIDEO_REFERENCE_TOTAL_MAX_BYTES, videoPromptWithReferences, type VideoImage } from "../../shared/video-inspiration";
+import { MUSIC_MAX_REFERENCES, type MusicImage } from "../../shared/music-references";
 import { videoPromptWithOriginalDialogue } from "../../shared/video-dialogue";
 import { VIDEO_SOURCE_MAX_BYTES, VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE, VIDEO_SOURCE_MAX_SECONDS, minimumVideoDurationForSource, videoPromptWithSource, type VideoSourceClip } from "../../shared/video-source";
 import type { PhotoEditImage, PhotoEditMode } from "../../shared/photo-edit";
@@ -14,6 +15,7 @@ export const HF_DEFAULT_IMAGE_MODEL = "black-forest-labs/FLUX.1-schnell";
 export const HF_DEFAULT_EDIT_MODEL = "black-forest-labs/FLUX.1-Kontext-dev";
 export const GEMINI_OMNI_FLASH_MODEL = "gemini-omni-1.2-flash";
 export const LYRIA_MODEL = "lyria-3.5";
+export const LYRIA_FALLBACK_MODELS = ["lyria-3-pro-preview", "lyria-3-clip-preview"] as const;
 const MAX_PROVIDER_ERROR_BYTES = 1 * 1024 * 1024;
 const MAX_SMALL_JSON_BYTES = 2 * 1024 * 1024;
 const MAX_LYRIA_JSON_BYTES = 55 * 1024 * 1024;
@@ -612,8 +614,77 @@ export async function pollGeminiOmniFlashVideo(interactionId: string, options: {
   return { done: true, video };
 }
 
-export async function generateLyriaMusic(prompt: string) {
+type GeminiGenerateContentPart = {
+  text?: string;
+  inlineData?: { mimeType?: string; data?: string };
+  inline_data?: { mime_type?: string; data?: string };
+};
+type GeminiGenerateContentResponse = {
+  candidates?: Array<{ content?: { parts?: GeminiGenerateContentPart[] } }>;
+};
+
+async function generateLyriaFromReferences(prompt: string, referenceImages: MusicImage[]) {
+  const images = referenceImages.slice(0, MUSIC_MAX_REFERENCES);
+  const parts: Array<{ inline_data: { mime_type: string; data: string } } | { text: string }> = [
+    ...images.map((img) => ({
+      inline_data: { mime_type: img.contentType, data: img.data.toString("base64") },
+    })),
+    { text: prompt },
+  ];
+  const models = [LYRIA_MODEL, ...LYRIA_FALLBACK_MODELS];
+  let lastError: unknown;
+  for (let i = 0; i < models.length; i += 1) {
+    const model = models[i];
+    const response = await fetch(`${GOOGLE_API}/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: {
+        "x-goog-api-key": ENV.geminiApiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ contents: [{ parts }] }),
+      signal: AbortSignal.timeout(180_000),
+    });
+    if (!response.ok) {
+      const err = await providerError(response, "Google Lyria");
+      if ((response.status === 404 || response.status === 503) && i < models.length - 1) {
+        lastError = err;
+        continue;
+      }
+      throw err;
+    }
+    const result = await readJson<GeminiGenerateContentResponse>(response, MAX_LYRIA_JSON_BYTES);
+    const responseParts = result.candidates?.[0]?.content?.parts ?? [];
+    const audioPart = responseParts.find((part) => {
+      const inline = part.inlineData ?? part.inline_data;
+      return typeof inline?.data === "string" && inline.data.length > 0;
+    });
+    const inline = audioPart?.inlineData ?? audioPart?.inline_data;
+    if (typeof inline?.data !== "string" || !inline.data) {
+      throw new Error("Google Lyria n’a pas renvoyé de piste audio exploitable.");
+    }
+    const data = decodeBase64(inline.data, MAX_AUDIO_BYTES, "La piste audio renvoyée dépasse la limite autorisée.");
+    if (data.length === 0) throw new Error("Google Lyria a renvoyé une piste audio vide.");
+    const contentType = ("mimeType" in inline ? inline.mimeType : undefined)
+      ?? ("mime_type" in inline ? inline.mime_type : undefined)
+      ?? "audio/mpeg";
+    if (!["audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav"].includes(contentType)) {
+      throw new Error("Google Lyria a renvoyé un format audio inattendu.");
+    }
+    const lyrics = responseParts
+      .filter((part) => typeof part.text === "string")
+      .map((part) => part.text!.trim())
+      .filter(Boolean)
+      .join("\n") || null;
+    return { data, contentType, lyrics };
+  }
+  throw lastError ?? new Error("Google Lyria n’est pas disponible pour le moment.");
+}
+
+export async function generateLyriaMusic(prompt: string, referenceImages: MusicImage[] = []) {
   if (!ENV.geminiApiKey) throw new Error("La clé Google Gemini n’est pas disponible côté serveur.");
+  if (referenceImages.length > 0) {
+    return generateLyriaFromReferences(prompt, referenceImages);
+  }
   const response = await fetch(`${GOOGLE_API}/interactions`, {
     method: "POST",
     headers: {

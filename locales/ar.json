@@ -1361,5 +1361,22 @@
   "Mettre à jour maintenant": "حدّث الآن",
   "Après le téléchargement, ouvrez le fichier kamfocus.apk pour installer la mise à jour. Vos créations et votre compte sont conservés.": "بعد التنزيل، افتح ملف kamfocus.apk لتثبيت التحديث. يتم الاحتفاظ بإبداعاتك وحسابك.",
   "Vérifiez le numéro de version.": "تحقق من رقم الإصدار.",
-  "La mise à jour n’a pas pu être publiée. Réessayez dans un instant.": "تعذّر نشر التحديث. أعد المحاولة بعد قليل."
+  "La mise à jour n’a pas pu être publiée. Réessayez dans un instant.": "تعذّر نشر التحديث. أعد المحاولة بعد قليل.",
+  "Ajouter une musique": "إضافة موسيقى",
+  "Changer la musique": "تغيير الموسيقى",
+  "Musique sélectionnée": "الموسيقى المختارة",
+  "Musique de fond": "موسيقى خلفية",
+  "Écouter la musique": "تشغيل الموسيقى",
+  "L’import de musique depuis le stockage est disponible sur le navigateur.": "استيراد الموسيقى من وحدة التخزين متاح عبر المتصفح.",
+  "Ce fichier audio est vide. Choisissez-en un autre.": "ملف الصوت هذا فارغ. اختر ملفًا آخر.",
+  "Cette musique dépasse 8 Mo. Choisissez un fichier plus léger.": "يتجاوز ملف الموسيقى هذا 8 ميغابايت. اختر ملفًا أصغر.",
+  "Format non pris en charge. Choisissez un fichier MP3, WAV, M4A, AAC ou OGG.": "تنسيق غير مدعوم. اختر ملف MP3 أو WAV أو M4A أو AAC أو OGG.",
+  "Images de référence": "صور مرجعية",
+  "Ajoutez jusqu’à 10 photos pour inspirer votre musique avec Gemini Lyria.": "أضف ما يصل إلى 10 صور لإلهام موسيقاك باستخدام Gemini Lyria.",
+  "Aucune image terminée pour le moment. Créez une image ou ajoutez une photo de votre appareil.": "لا توجد صور مكتملة حاليًا. أنشئ صورة أو أضف صورة من جهازك.",
+  "Cette photo n’a pas pu être préparée.": "تعذّر تجهيز هذه الصورة.",
+  "Cette musique dépasse 8 Mo ou est vide.": "يتجاوز ملف الموسيقى هذا 8 ميغابايت أو أنه فارغ.",
+  "Impossible de lire ce fichier audio. Réessayez avec un autre fichier.": "تعذّرت قراءة ملف الصوت هذا. حاول مرة أخرى بملف آخر.",
+  "La musique n’a pas pu être préparée. Choisissez un fichier MP3, WAV, M4A, AAC ou OGG de 8 Mo maximum.": "تعذّر تجهيز الموسيقى. اختر ملف MP3 أو WAV أو M4A أو AAC أو OGG بحد أقصى 8 ميغابايت.",
+  "Une image de référence n’est pas valide ou ne vous appartient pas. Choisissez une autre photo.": "إحدى الصور المرجعية غير صالحة أو لا تعود إلى حسابك. اختر صورة أخرى."
 }

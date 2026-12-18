@@ -12,6 +12,10 @@ import { loadVideoReferences } from "./video-references";
 import type { StoredVideoReference } from "../../shared/video-inspiration";
 import { loadVideoSource } from "./video-source";
 import type { StoredVideoSource } from "../../shared/video-source";
+import { loadVideoMusic } from "./video-music";
+import type { StoredVideoMusic } from "../../shared/video-music";
+import { loadMusicReferences } from "./music-references";
+import type { StoredMusicReference } from "../../shared/music-references";
 import { isLongVideoDuration, type VideoRequestDurationSeconds } from "../../shared/video-duration";
 import { processLongVideoJob } from "./long-video";
 import { preparePhotoEditInput, preparePhotoEditOriginal, loadPhotoEditImages } from "./photo-edit";
@@ -106,6 +110,8 @@ export type MediaRequest = {
   composition?: { videoProjectId: string; musicProjectId: string };
   videoReferences?: StoredVideoReference[];
   sourceVideo?: StoredVideoSource;
+  backgroundMusic?: StoredVideoMusic;
+  musicReferences?: StoredMusicReference[];
   photoEdit?: { mode: PhotoEditMode; prompt: string; references: StoredPhotoEditReference[]; consent?: boolean; consentedAt?: string };
   /** Resolution actually requested for this attempt (defaults to preferredVideoResolution()). */
   videoResolution?: VideoResolution;
@@ -394,18 +400,31 @@ export async function processClaimedJob(job: typeof generationJobs.$inferSelect)
         await failJob(job, project, result.error, request.reservedCredits ?? 0);
         return;
       }
+      let finalVideoBytes = result.video.data;
+      let finalVideoType = result.video.contentType;
+      let videoUsage: unknown = null;
+      if (request.backgroundMusic) {
+        await updateGenerationProgress(job.id, 90, "Ajout de votre musique à la vidéo.");
+        const musicBytes = await loadVideoMusic(job.userId, job.id, request.backgroundMusic);
+        finalVideoBytes = await assembleVideoWithMusic(finalVideoBytes, musicBytes);
+        finalVideoType = "video/mp4";
+        videoUsage = { backgroundMusicApplied: true, backgroundMusicFileName: request.backgroundMusic.fileName ?? null };
+      }
       await updateGenerationProgress(job.id, 92, "Votre vidéo est prête, dernière étape.");
-      await saveCompletedMedia(job.id, project.id, project.fingerprint, project.userId, result.video.data, result.video.contentType, null);
+      await saveCompletedMedia(job.id, project.id, project.fingerprint, project.userId, finalVideoBytes, finalVideoType, videoUsage);
       return;
     }
 
+    const musicRefs = request.musicReferences?.length
+      ? await loadMusicReferences(job.userId, job.id, request.musicReferences)
+      : [];
     const result = await runEstimatedStage(job.id, {
       startPercent: 12,
       maxPercent: 76,
       estimatedDurationMs: 240_000,
       label: "Votre musique prend forme.",
-    }, async () => generateLyriaMusic(request.prompt));
-    await saveCompletedMedia(job.id, project.id, project.fingerprint, project.userId, result.data, result.contentType, null);
+    }, async () => generateLyriaMusic(request.prompt, musicRefs));
+    await saveCompletedMedia(job.id, project.id, project.fingerprint, project.userId, result.data, result.contentType, result.lyrics ? { lyrics: result.lyrics } : null);
   } catch (error) {
     await handleProviderFailure(job, project, request, error);
   }
