@@ -97,7 +97,7 @@ describe("robots.txt and sitemap.xml", () => {
       for (const loc of ["https://kamfocus.com/", "https://kamfocus.com/login", "https://kamfocus.com/privacy", "https://kamfocus.com/terms"]) {
         expect(xml).toContain(`<loc>${loc}</loc>`);
       }
-      expect(xml).toContain("<lastmod>2026-12-09</lastmod>");
+      expect(xml).toContain("<lastmod>2026-12-19</lastmod>");
       expect(xml).not.toContain("/admin");
     } finally {
       await new Promise<void>((resolve) => srv.close(() => resolve()));

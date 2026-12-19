@@ -21,6 +21,7 @@ const CLIENT_DIRS = ["app", "components", "lib", "hooks", "constants"];
 const SKIPPED_FILES = new Set([
   "lib/localization/core.ts", // fallback sentences are already written in every language
   "lib/localization/runtime.tsx", // restart hint is written in every language
+  "app/+html.tsx", // static HTML shell: noscript SEO links stay in French for crawlers
   "components/legal-static.tsx", // static legal HTML: one document per language lives in shared/legal-content.ts
   "components/admin-moov-payments.tsx", // operator-only screen (the owner works in French)
   "components/admin-airtel-payments.tsx",

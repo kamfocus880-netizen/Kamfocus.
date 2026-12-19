@@ -8,6 +8,7 @@ const SHELL_CACHE = "kamfocus-shell-v1";
 const DEFAULT_ICON = "/icon-192.png";
 const DEFAULT_BADGE = "/icon-192.png";
 const NAV_TIMEOUT_MS = 3500;
+const SEO_PAGE_PATHS = new Set(["/generateur-video-ia", "/generateur-photo-ia", "/generateur-musique-ia", "/faq", "/generateur-video-ia.html", "/generateur-photo-ia.html", "/generateur-musique-ia.html", "/faq.html"]);
 
 self.addEventListener("install", () => { self.skipWaiting(); });
 self.addEventListener("activate", (event) => {
@@ -64,11 +65,13 @@ self.addEventListener("fetch", (event) => {
   if (req.mode === "navigate") {
     event.respondWith((async () => {
       const cache = await caches.open(SHELL_CACHE);
-      const cached = (await cache.match(req)) || (await cache.match("/"));
+      // Pages publiques SEO (HTML statique) : jamais utilisées comme secours de l’application, et inversement.
+      const isSeoPage = SEO_PAGE_PATHS.has(url.pathname.replace(/\/+$/, "") || "/");
+      const cached = (await cache.match(req)) || (isSeoPage ? undefined : await cache.match("/"));
       const networkPromise = fetch(req).then((res) => {
         if (res && res.ok && res.type === "basic") {
           cache.put(req, res.clone()).catch(() => undefined);
-          cache.put("/", res.clone()).catch(() => undefined);
+          if (!isSeoPage) cache.put("/", res.clone()).catch(() => undefined);
         }
         return res;
       });

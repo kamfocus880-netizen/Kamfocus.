@@ -3,6 +3,10 @@ Allow: /login
 Allow: /privacy
 Allow: /terms
 Allow: /data-deletion
+Allow: /generateur-video-ia
+Allow: /generateur-photo-ia
+Allow: /generateur-musique-ia
+Allow: /faq
 Disallow: /api/
 Disallow: /media/
 Disallow: /admin
