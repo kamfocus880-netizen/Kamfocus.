@@ -23,6 +23,7 @@ const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const MAX_VIDEO_INTERACTION_JSON_BYTES = Math.ceil(MAX_VIDEO_BYTES * 4 / 3) + MAX_SMALL_JSON_BYTES;
 const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
+const LYRIA_TIMEOUT_MS = 180_000;
 const GEMINI_API_REVISION = "2026-05-20";
 
 export class ProviderError extends Error {
@@ -626,7 +627,26 @@ type GeminiGenerateContentResponse = {
   candidates?: Array<{ content?: { parts?: GeminiGenerateContentPart[] } }>;
 };
 
-async function generateLyriaFromReferences(prompt: string, referenceImages: MusicImage[]) {
+type LyriaMusic = { data: Buffer; contentType: string; lyrics: string | null };
+
+function normalizeAudioContentType(value: unknown): string {
+  const mime = typeof value === "string" ? value.split(";")[0].trim().toLowerCase() : "";
+  if (!mime) return "audio/mpeg";
+  return mime === "audio/wave" ? "audio/wav" : mime;
+}
+
+function lyriaResult(encoded: string, mime: unknown, lyrics: string | null): LyriaMusic {
+  const data = decodeBase64(encoded, MAX_AUDIO_BYTES, "La piste audio renvoyée dépasse la limite autorisée.");
+  if (data.length === 0) throw new Error("Google Lyria a renvoyé une piste audio vide.");
+  const contentType = normalizeAudioContentType(mime);
+  if (!["audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave"].includes(contentType)) {
+    throw new Error("Google Lyria a renvoyé un format audio inattendu.");
+  }
+  return { data, contentType, lyrics };
+}
+
+/** One Lyria call through models/{model}:generateContent (also used with reference images). */
+async function generateLyriaViaGenerateContent(model: string, prompt: string, referenceImages: MusicImage[]): Promise<LyriaMusic> {
   const images = referenceImages.slice(0, MUSIC_MAX_REFERENCES);
   const parts: Array<{ inline_data: { mime_type: string; data: string } } | { text: string }> = [
     ...images.map((img) => ({
@@ -634,60 +654,38 @@ async function generateLyriaFromReferences(prompt: string, referenceImages: Musi
     })),
     { text: prompt },
   ];
-  const models = [LYRIA_MODEL, ...LYRIA_FALLBACK_MODELS];
-  let lastError: unknown;
-  for (let i = 0; i < models.length; i += 1) {
-    const model = models[i];
-    const response = await fetch(`${GOOGLE_API}/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: {
-        "x-goog-api-key": ENV.geminiApiKey,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ contents: [{ parts }] }),
-      signal: AbortSignal.timeout(180_000),
-    });
-    if (!response.ok) {
-      const err = await providerError(response, "Google Lyria");
-      if ((response.status === 404 || response.status === 503) && i < models.length - 1) {
-        lastError = err;
-        continue;
-      }
-      throw err;
-    }
-    const result = await readJson<GeminiGenerateContentResponse>(response, MAX_LYRIA_JSON_BYTES);
-    const responseParts = result.candidates?.[0]?.content?.parts ?? [];
-    const audioPart = responseParts.find((part) => {
-      const inline = part.inlineData ?? part.inline_data;
-      return typeof inline?.data === "string" && inline.data.length > 0;
-    });
-    const inline = audioPart?.inlineData ?? audioPart?.inline_data;
-    if (typeof inline?.data !== "string" || !inline.data) {
-      throw new Error("Google Lyria n’a pas renvoyé de piste audio exploitable.");
-    }
-    const data = decodeBase64(inline.data, MAX_AUDIO_BYTES, "La piste audio renvoyée dépasse la limite autorisée.");
-    if (data.length === 0) throw new Error("Google Lyria a renvoyé une piste audio vide.");
-    const contentType = ("mimeType" in inline ? inline.mimeType : undefined)
-      ?? ("mime_type" in inline ? inline.mime_type : undefined)
-      ?? "audio/mpeg";
-    if (!["audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav"].includes(contentType)) {
-      throw new Error("Google Lyria a renvoyé un format audio inattendu.");
-    }
-    const lyrics = responseParts
-      .filter((part) => typeof part.text === "string")
-      .map((part) => part.text!.trim())
-      .filter(Boolean)
-      .join("\n") || null;
-    return { data, contentType, lyrics };
+  const response = await fetch(`${GOOGLE_API}/models/${encodeURIComponent(model)}:generateContent`, {
+    method: "POST",
+    headers: {
+      "x-goog-api-key": ENV.geminiApiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ contents: [{ parts }] }),
+    signal: AbortSignal.timeout(LYRIA_TIMEOUT_MS),
+  });
+  if (!response.ok) throw await providerError(response, "Google Lyria");
+  const result = await readJson<GeminiGenerateContentResponse>(response, MAX_LYRIA_JSON_BYTES);
+  const responseParts = result.candidates?.[0]?.content?.parts ?? [];
+  const audioPart = responseParts.find((part) => {
+    const inline = part.inlineData ?? part.inline_data;
+    return typeof inline?.data === "string" && inline.data.length > 0;
+  });
+  const inline = audioPart?.inlineData ?? audioPart?.inline_data;
+  if (typeof inline?.data !== "string" || !inline.data) {
+    throw new Error("Google Lyria n’a pas renvoyé de piste audio exploitable.");
   }
-  throw lastError ?? new Error("Google Lyria n’est pas disponible pour le moment.");
+  const mime = ("mimeType" in inline ? inline.mimeType : undefined)
+    ?? ("mime_type" in inline ? inline.mime_type : undefined);
+  const lyrics = responseParts
+    .filter((part) => typeof part.text === "string")
+    .map((part) => part.text!.trim())
+    .filter(Boolean)
+    .join("\n") || null;
+  return lyriaResult(inline.data, mime, lyrics);
 }
 
-export async function generateLyriaMusic(prompt: string, referenceImages: MusicImage[] = []) {
-  if (!ENV.geminiApiKey) throw new Error("La clé Google Gemini n’est pas disponible côté serveur.");
-  if (referenceImages.length > 0) {
-    return generateLyriaFromReferences(prompt, referenceImages);
-  }
+/** Lyria call through the Interactions API (primary route without reference images). */
+async function generateLyriaViaInteractions(prompt: string): Promise<LyriaMusic> {
   const response = await fetch(`${GOOGLE_API}/interactions`, {
     method: "POST",
     headers: {
@@ -696,22 +694,55 @@ export async function generateLyriaMusic(prompt: string, referenceImages: MusicI
       "Api-Revision": GEMINI_API_REVISION,
     },
     body: JSON.stringify({ model: LYRIA_MODEL, input: prompt, store: false }),
-    signal: AbortSignal.timeout(180_000),
+    signal: AbortSignal.timeout(LYRIA_TIMEOUT_MS),
   });
   if (!response.ok) throw await providerError(response, "Google Lyria");
   const result = await readJson<GeminiInteraction>(response, MAX_LYRIA_JSON_BYTES);
   const content = result.steps?.flatMap((step) => step.type === "model_output" ? step.content ?? [] : []) ?? [];
   const audioOutput = content.filter((block) => block.type === "audio").at(-1);
   if (typeof audioOutput?.data !== "string" || !audioOutput.data) throw new Error("Google Lyria n’a pas renvoyé de piste audio exploitable.");
-  const data = decodeBase64(audioOutput.data, MAX_AUDIO_BYTES, "La piste audio renvoyée dépasse la limite autorisée.");
-  if (data.length === 0) throw new Error("Google Lyria a renvoyé une piste audio vide.");
-  const contentType = audioOutput.mime_type ?? "audio/mpeg";
-  if (!["audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav"].includes(contentType)) {
-    throw new Error("Google Lyria a renvoyé un format audio inattendu.");
-  }
   const lyrics = content.filter((block) => block.type === "text" && typeof block.text === "string")
     .map((block) => block.text!.trim()).filter(Boolean).join("\n") || null;
-  return { data, contentType, lyrics };
+  return lyriaResult(audioOutput.data, audioOutput.mime_type, lyrics);
+}
+
+/** Provider refusals that another route or model cannot fix (bad request other than a missing model). */
+function lyriaFailureIsFinal(error: unknown): boolean {
+  if (!(error instanceof ProviderError)) return false;
+  if (error.status === 401 || error.status === 403) return true;
+  return false;
+}
+
+function describeLyriaError(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message.slice(0, 200)}` : "unknown error";
+}
+
+/**
+ * Generates music with Lyria. Routes are tried in order until one returns a usable track:
+ * Interactions (lyria-3.5, skipped when reference images are supplied), then
+ * generateContent on lyria-3.5, lyria-3-pro-preview and lyria-3-clip-preview.
+ * If every route fails, the first error is rethrown so the worker can retry or refund.
+ */
+export async function generateLyriaMusic(prompt: string, referenceImages: MusicImage[] = []) {
+  if (!ENV.geminiApiKey) throw new Error("La clé Google Gemini n’est pas disponible côté serveur.");
+  const routes: Array<{ label: string; run: () => Promise<LyriaMusic> }> = [];
+  if (referenceImages.length === 0) {
+    routes.push({ label: `interactions/${LYRIA_MODEL}`, run: () => generateLyriaViaInteractions(prompt) });
+  }
+  for (const model of [LYRIA_MODEL, ...LYRIA_FALLBACK_MODELS]) {
+    routes.push({ label: `generateContent/${model}`, run: () => generateLyriaViaGenerateContent(model, prompt, referenceImages) });
+  }
+  let firstError: unknown;
+  for (const route of routes) {
+    try {
+      return await route.run();
+    } catch (error) {
+      if (firstError === undefined) firstError = error;
+      console.warn(`[Lyria] ${route.label} failed — ${describeLyriaError(error)}`);
+      if (lyriaFailureIsFinal(error)) break;
+    }
+  }
+  throw firstError ?? new Error("Google Lyria n’est pas disponible pour le moment.");
 }
 
 type GeminiInteractionContent = { type?: string; data?: string; uri?: string; mime_type?: string; text?: string };
@@ -730,11 +761,44 @@ function creationVideoUri(interaction: GeminiInteraction): string | null {
   try { return `files/${googleGeneratedFileId(uri)}`; } catch { return null; }
 }
 
-function decodeBase64(encoded: string, maxBytes: number, limitMessage: string): Buffer {
+/**
+ * Validates standard base64 without a regular expression.
+ * A repeated-group regex such as `(?:[A-Za-z0-9+/]{4})*` recurses once per quartet in V8 and
+ * throws "Maximum call stack size exceeded" on multi-megabyte audio returned by Lyria
+ * (about 5.3 M characters for a full song), which made every full-length music generation fail.
+ */
+function isStandardBase64(encoded: string): boolean {
+  const length = encoded.length;
+  if (length === 0 || length % 4 !== 0) return false;
+  let end = length;
+  if (encoded.charCodeAt(end - 1) === 61 /* = */) end -= 1;
+  if (end === length - 1 && encoded.charCodeAt(end - 1) === 61) end -= 1;
+  if (length - end > 2) return false;
+  for (let i = 0; i < end; i += 1) {
+    const c = encoded.charCodeAt(i);
+    const ok = (c >= 65 && c <= 90) // A-Z
+      || (c >= 97 && c <= 122) // a-z
+      || (c >= 48 && c <= 57) // 0-9
+      || c === 43 /* + */ || c === 47 /* / */;
+    if (!ok) return false;
+  }
+  return true;
+}
+
+/** Accepts line-wrapped or URL-safe base64 and restores the canonical padded form. */
+function normalizeBase64(encoded: string): string {
+  let compact = /[\s\-_]/.test(encoded) ? encoded.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/") : encoded;
+  const remainder = compact.length % 4;
+  if (remainder === 2) compact += "==";
+  else if (remainder === 3) compact += "=";
+  return compact;
+}
+
+function decodeBase64(rawEncoded: string, maxBytes: number, limitMessage: string): Buffer {
+  const encoded = normalizeBase64(rawEncoded);
   const maxEncodedLength = Math.ceil(maxBytes / 3) * 4;
   if (encoded.length > maxEncodedLength) throw new Error(limitMessage);
-  if (encoded.length === 0 || encoded.length % 4 !== 0
-    || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
+  if (!isStandardBase64(encoded)) {
     throw new Error("Le fournisseur a renvoyé des données base64 invalides.");
   }
   const data = Buffer.from(encoded, "base64");
