@@ -24,7 +24,7 @@ describe("suggestions de styles musicaux", () => {
 
   it("reprend mot pour mot les briefs de la maquette", () => {
     expect(briefOf("orgone-funk")).toBe("Style: Orgone Funk / Soul\nTempo: 98 BPM\nInstruments: Basse électrique chaude et ronde, batterie tight (kick sur 1 & 3, snare sur 2 & 4), orgue/clavinet, guitare rythmique légère.\nGroove: Pocket funk moderne, très dansant et organique.");
-    expect(briefOf("tchadien-fanani")).toBe("Style: Musique Tchadienne Fanani (style Faradj)\nTempo: 102 BPM\nInstruments: Percussions riches (derbouka + djembe), basse ronde, clavier mélodique chaud, shaker.\nGroove: Dansant, syncopé, chaleureux, ambiance Sahel.");
+    expect(briefOf("tchadien-fanani")).toBe("Style: Musique Tchadienne Fanani (style fanani)\nTempo: 102 BPM\nInstruments: Percussions riches (derbouka + djembe), basse ronde, clavier mélodique chaud, shaker.\nGroove: Dansant, syncopé, chaleureux, ambiance Sahel.");
     expect(briefOf("afrobeat")).toBe("Style: Afrobeat moderne\nTempo: 108 BPM\nInstruments: Batterie complexe, basse groovy, guitare, cuivres discrets, percussion.\nGroove: Énergique et hypnotique.");
     expect(briefOf("modern-sahel")).toBe("Style: Modern Sahel\nTempo: 100 BPM\nInstruments: Percussions africaines, basse profonde, synthé chaud, shaker.\nGroove: Fluide et dansant.");
   });

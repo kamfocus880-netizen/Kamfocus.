@@ -31,7 +31,7 @@ export const MUSIC_STYLE_SUGGESTIONS: ReadonlyArray<MusicStyleSuggestion> = [
     id: "tchadien-fanani",
     label: "Tchadien Fanani",
     brief: [
-      "Style: Musique Tchadienne Fanani (style Faradj)",
+      "Style: Musique Tchadienne Fanani (style fanani)",
       "Tempo: 102 BPM",
       "Instruments: Percussions riches (derbouka + djembe), basse ronde, clavier mélodique chaud, shaker.",
       "Groove: Dansant, syncopé, chaleureux, ambiance Sahel.",
