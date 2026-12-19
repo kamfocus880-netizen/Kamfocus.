@@ -9,6 +9,7 @@ import { COMMUNITY_CONTENT_TYPES, COMMUNITY_KINDS, COMMUNITY_PHOTO_MAX_BYTES, CO
 import { CommunityPostCard } from "@/components/community-post-card";
 import { Field, GlassCard, InlineNotice, KAM, Pill, PrimaryButton, Screen, ScreenHeader, SmallLabel, ui } from "@/components/kam-focus-ui";
 import { HomeRulesModal } from "@/components/home-rules-modal";
+import { InviteFriendsCard } from "@/components/invite-friends-modal";
 import { useAuth } from "@/hooks/use-auth";
 import { trpc } from "@/lib/trpc";
 import { linkPlatformLabel, normalizeLinkUrl, parseSocialLink } from "@/shared/social-links";
@@ -182,6 +183,8 @@ export default function HomeScreen() {
         <Text style={ui.body}>Solde disponible pour les créations payantes.</Text>
         <PrimaryButton title="Acheter des crédits" icon="wallet-outline" onPress={() => router.push("/credits" as never)} />
       </GlassCard> : null}
+
+      <InviteFriendsCard />
 
       {isAdmin ? <GlassCard style={{ gap: 12 }}>
         <View style={ui.spread}>

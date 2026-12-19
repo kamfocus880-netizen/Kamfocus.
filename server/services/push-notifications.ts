@@ -12,7 +12,8 @@ import { isAllowedPushEndpoint, isValidVapidKeyPair, sendWebPush, type VapidKeys
  * Rien ici ne lève d’erreur vers une génération ou un paiement.
  */
 
-export type PushPayload = { title: string; body: string; url?: string; tag?: string; icon?: string; data?: Record<string, unknown> };
+export type PushAction = { action: string; title: string };
+export type PushPayload = { title: string; body: string; url?: string; tag?: string; icon?: string; actions?: PushAction[]; data?: Record<string, unknown> };
 
 const DEFAULT_ICON = "/apple-touch-icon.png";
 const MAX_FAILURES = 5;
@@ -146,6 +147,7 @@ export async function sendWebPushToUsers(userIds: number[], payload: PushPayload
       tag: payload.tag,
       icon: payload.icon ?? DEFAULT_ICON,
       lang: locale,
+      ...(payload.actions?.length ? { actions: payload.actions.map((a) => ({ action: a.action, title: clip(localizeStoredText(a.title, locale), 40) })) } : {}),
       data: payload.data ?? {},
     });
     const result = await sendWebPush({ endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } }, message, vapid, { topic: payload.tag });
@@ -158,10 +160,10 @@ export async function sendWebPushToUsers(userIds: number[], payload: PushPayload
     }
     if (result.gone) { gone.push(row.id); return; }
     const failures = row.failureCount + 1;
+    // Never auto-disable a subscription on transient failures; only 404/410 (gone) removes it.
     await db.update(pushSubscriptions).set({
       failureCount: failures,
       lastError: clip(result.error ?? "erreur", 300),
-      disabledAt: failures >= MAX_FAILURES ? new Date() : null,
     }).where(eq(pushSubscriptions.id, row.id));
   }));
   if (gone.length) await db.delete(pushSubscriptions).where(inArray(pushSubscriptions.id, gone));
@@ -187,17 +189,46 @@ export async function sendPushToUser(userId: number, payload: PushPayload): Prom
 }
 
 const lastTest = new Map<number, number>();
+const lastWelcome = new Map<number, number>();
 export const TEST_PUSH_TEXT = {
   title: "Notification de test",
   body: "Les notifications Kam Focus fonctionnent, même quand l’application est fermée.",
 };
+
+/** Welcome push sent once when a user enables notifications: promotes Android app download + Invite friends. */
+export async function sendWelcomeEngagementPush(userId: number, now = Date.now()): Promise<{ web: number; expo: number; throttled: boolean }> {
+  const previous = lastWelcome.get(userId) ?? 0;
+  if (now - previous < 12 * 60 * 60_000) return { web: 0, expo: 0, throttled: true };
+  lastWelcome.set(userId, now);
+  const result = await sendPushToUser(userId, {
+    title: "Notifications Kam Focus activées",
+    body: "Téléchargez l’app Android Kam Focus et invitez vos amis pour gagner +50 crédits par inscription !",
+    url: "/?action=download-app",
+    tag: "kf-welcome-engagement",
+    actions: [
+      { action: "download-app", title: "Télécharger l’app" },
+      { action: "invite", title: "Inviter des amis" },
+    ],
+    data: { route: "/(tabs)", type: "welcome_engagement" },
+  });
+  return { ...result, throttled: false };
+}
 
 /** "Tester une notification" button: at most one test every 20 s per account. */
 export async function sendTestPush(userId: number, now = Date.now()): Promise<{ web: number; expo: number; throttled: boolean }> {
   const previous = lastTest.get(userId) ?? 0;
   if (now - previous < 20_000) return { web: 0, expo: 0, throttled: true };
   lastTest.set(userId, now);
-  const result = await sendPushToUser(userId, { ...TEST_PUSH_TEXT, url: "/profile", tag: "kf-test", data: { route: "/(tabs)/profile", type: "test" } });
+  const result = await sendPushToUser(userId, {
+    ...TEST_PUSH_TEXT,
+    url: "/profile",
+    tag: "kf-test",
+    actions: [
+      { action: "download-app", title: "Télécharger l’app" },
+      { action: "invite", title: "Inviter des amis" },
+    ],
+    data: { route: "/(tabs)/profile", type: "test" },
+  });
   return { ...result, throttled: false };
 }
 
@@ -253,6 +284,7 @@ export async function sendPushToAllUsers(payload: PushPayload): Promise<Broadcas
           tag: payload.tag,
           icon: payload.icon ?? DEFAULT_ICON,
           lang: locale,
+          ...(payload.actions?.length ? { actions: payload.actions.map((a) => ({ action: a.action, title: clip(localizeStoredText(a.title, locale), 40) })) } : {}),
           data: payload.data ?? {},
         });
         try {
@@ -264,7 +296,6 @@ export async function sendPushToAllUsers(payload: PushPayload): Promise<Broadcas
           await db!.update(pushSubscriptions).set({
             failureCount: failures,
             lastError: clip(sent.error ?? "erreur", 300),
-            disabledAt: failures >= MAX_FAILURES ? new Date() : null,
           }).where(eq(pushSubscriptions.id, row.id));
         } catch {
           result.failed += 1;

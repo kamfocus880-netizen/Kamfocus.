@@ -80,7 +80,8 @@ import { storeVideoReferences, validateVideoReferences } from "./services/video-
 import { AdminCreditBonusError, grantAdminCreditBonus } from "./services/admin-credit-bonus";
 import { AccountDeletionError, DELETE_CONFIRMATION, deleteAccount } from "./services/account-deletion";
 import { ProfileError, getProfile, getWalletHistory, removeAvatar, setAvatar, setNotificationPrefs, updateDisplayName } from "./services/profile";
-import { getPushPublicKey, getWebPushStatus, removeWebPushSubscription, saveWebPushSubscription, sendTestPush } from "./services/push-notifications";
+import { getPushPublicKey, getWebPushStatus, removeWebPushSubscription, saveWebPushSubscription, sendTestPush, sendWelcomeEngagementPush } from "./services/push-notifications";
+import { claimReferral, getReferralSummary } from "./services/referrals";
 import { countUnreadNotifications, listUserNotifications, markNotificationsRead, notifyCreditReceived, notifyFeedPost, notifyGenerationStarted, notifyPaymentReviewed, notifyPaymentStarted, notifyProofWaitingForAdmin, registerPushToken, removePushToken } from "./services/notifications";
 import { minimumVideoDurationForSource, VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE, videoSourceInputSchema, type VideoSourceClip } from "../shared/video-source";
 import { prepareVideoSource, storeVideoSource } from "./services/video-source";
@@ -928,10 +929,15 @@ export const appRouter = router({
       endpoint: z.string().url().max(2000),
       keys: z.object({ p256dh: z.string().min(80).max(140), auth: z.string().min(16).max(64) }),
       locale: z.string().max(12).optional(),
+      welcome: z.boolean().optional(),
     })).mutation(async ({ ctx, input }) => {
       try {
         const userAgent = ctx.req.headers["user-agent"];
-        return await saveWebPushSubscription(ctx.user.id, { endpoint: input.endpoint, keys: input.keys }, typeof userAgent === "string" ? userAgent : null, input.locale);
+        const saved = await saveWebPushSubscription(ctx.user.id, { endpoint: input.endpoint, keys: input.keys }, typeof userAgent === "string" ? userAgent : null, input.locale);
+        if (input.welcome) {
+          void sendWelcomeEngagementPush(ctx.user.id).catch(() => undefined);
+        }
+        return saved;
       } catch {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Les notifications n’ont pas pu être activées sur ce navigateur." });
       }
@@ -939,6 +945,11 @@ export const appRouter = router({
     unsubscribeWebPush: verifiedProcedure.input(z.object({ endpoint: z.string().url().max(2000) }))
       .mutation(({ ctx, input }) => removeWebPushSubscription(ctx.user.id, input.endpoint)),
     sendTestPush: verifiedProcedure.mutation(({ ctx }) => sendTestPush(ctx.user.id)),
+  }),
+  referrals: router({
+    summary: verifiedProcedure.query(({ ctx }) => getReferralSummary(ctx.user.id)),
+    claim: verifiedProcedure.input(z.object({ code: z.string().trim().min(4).max(32) }).strict())
+      .mutation(({ ctx, input }) => claimReferral({ referredUserId: ctx.user.id, code: input.code })),
   }),
   analytics: router({
     /** Page vue du site web (sans cookie ni IP stockée ; voir server/services/visit-tracking.ts). */

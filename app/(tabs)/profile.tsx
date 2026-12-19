@@ -13,6 +13,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { pickAvatar } from "@/lib/avatar-upload";
 import { getApiBaseUrl } from "@/constants/app";
 import { OffAppPushControls } from "@/components/off-app-push";
+import { InviteFriendsCard } from "@/components/invite-friends-modal";
 import { readSignInIdentity, type SignInIdentity } from "@/lib/supabase-identity";
 import { getTRPCProxyClient, trpc } from "@/lib/trpc";
 import { isManualCode, MANUAL_CODE_DIGITS } from "@/shared/auth";
@@ -280,6 +281,7 @@ export default function ProfileScreen() {
             {serverUser ? <OffAppPushControls userId={serverUser.id} /> : null}
             <PrimaryButton title={t("Voir mes notifications")} icon="notifications-outline" secondary onPress={() => router.push("/notifications" as never)} />
           </GlassCard>
+      <InviteFriendsCard />
         </SettingsSection>
 
         <SettingsSection title="Apparence et langue" icon="color-palette-outline">

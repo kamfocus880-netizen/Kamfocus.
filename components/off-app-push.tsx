@@ -71,6 +71,7 @@ export function OffAppPushControls({ userId }: { userId: number }) {
     <View style={{ gap: 10 }}>
       <Text style={ui.cardTitle}>{t("Notifications hors de l’application")}</Text>
       <Text style={ui.body}>{t("Recevez une alerte quand votre création est prête, même si Kam Focus ou le navigateur est fermé.")}</Text>
+      <Text style={ui.body}>{t("Une fois activées, les notifications restent actives jusqu’à ce que vous les désactiviez ici.")}</Text>
       {isWeb ? (
         <ToggleRow
           label={t("Activer sur ce navigateur")}

@@ -44,14 +44,26 @@ export function AndroidAppPrompt() {
 
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined" || typeof navigator === "undefined") return;
-    setOpen(
-      shouldShowAndroidPrompt({
-        userAgent: navigator.userAgent,
-        standalone: isStandalone(),
-        dismissedAt: readDismissedAt(),
-        now: Date.now(),
-      }),
-    );
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("action") === "download-app") {
+      setOpen(true);
+      params.delete("action");
+      const next = params.toString();
+      const cleanUrl = window.location.pathname + (next ? `?${next}` : "") + window.location.hash;
+      try { window.history.replaceState({}, "", cleanUrl); } catch { /* ignore */ }
+    } else {
+      setOpen(
+        shouldShowAndroidPrompt({
+          userAgent: navigator.userAgent,
+          standalone: isStandalone(),
+          dismissedAt: readDismissedAt(),
+          now: Date.now(),
+        }),
+      );
+    }
+    const onOpen = () => setOpen(true);
+    window.addEventListener("kamfocus:open-download-app", onOpen);
+    return () => window.removeEventListener("kamfocus:open-download-app", onOpen);
   }, []);
 
   if (Platform.OS !== "web" || !open) return null;
