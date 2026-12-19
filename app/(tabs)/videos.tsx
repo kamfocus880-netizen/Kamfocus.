@@ -11,6 +11,8 @@ import { VideoImageProjectOption, VideoInspiration, VideoReferenceChoice } from 
 import { VideoSourcePicker } from "@/components/video-source-picker";
 import { VideoMusicPickerButton, VideoMusicPreviewCard } from "@/components/video-music-picker";
 import { MusicReferences, type MusicReferenceChoice } from "@/components/music-references";
+import { MusicStyleSuggestions } from "@/components/music-style-suggestions";
+import { applyMusicStyleSuggestion } from "@/shared/music-suggestions";
 import { Field, GlassCard, InlineNotice, KAM, Pill, PrimaryButton, Screen, ScreenHeader, ui } from "@/components/kam-focus-ui";
 import { useAuth } from "@/hooks/use-auth";
 import { prepareVideoReferenceUpload, VideoReferenceUploadError } from "@/lib/video-reference-upload";
@@ -393,6 +395,7 @@ export default function VideosScreen() {
           <Text style={ui.cardTitle}>{mode === "video" ? sourceVideo ? "Intégrer le personnage" : "Créer une vidéo" : "Créer une musique"}</Text>
           <Pill tone={serverAuthenticated ? "success" : "warning"}>{serverAuthenticated ? "COMPTE CONNECTÉ" : "CONNEXION REQUISE"}</Pill>
         </View>
+        {mode === "music" ? <MusicStyleSuggestions prompt={musicPrompt} disabled={pending || composeVideo.isPending} onSelect={(id) => { if (submitLock.current) return; setMusicPrompt((current) => applyMusicStyleSuggestion(current, id)); setNotice(null); }} /> : null}
         <Field label={mode === "video" ? sourceVideo ? "Action du personnage" : "Description de la scène" : "Ambiance musicale"} value={currentPrompt} onChangeText={setCurrentPrompt} placeholder={mode === "video" ? sourceVideo ? "Le personnage de la première photo entre à droite et salue…" : "Décrivez la scène. Paroles exactes entre guillemets…" : "Décrivez le genre et l’atmosphère…"} multiline maxLength={3_000} />
         {mode === "video" ? <View style={{ gap: 8 }}>
           <Text style={[ui.body, { fontWeight: "700" }]}>{t("Durée de la vidéo")}</Text>
