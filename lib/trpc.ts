@@ -9,6 +9,41 @@ import { accessTokenNeedsRefresh } from "@/shared/email-sign-in";
 export const trpc = createTRPCReact<AppRouter>();
 
 const apiUrl = `${getApiBaseUrl()}/api/trpc`;
+const DEFAULT_TIMEOUT_MS = 25_000;
+const UPLOAD_TIMEOUT_MS = 120_000;
+const RETRYABLE_STATUS = new Set([502, 503, 504]);
+
+async function fetchWithTimeoutAndFallback(
+  url: RequestInfo,
+  init: RequestInit,
+  timeoutMs: number,
+  canRetry: boolean,
+): Promise<Response> {
+  const maxAttempts = canRetry ? 3 : 1;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      const response = await fetch(url, {
+        ...init,
+        signal: init.signal ?? controller?.signal,
+      });
+      if (timer) clearTimeout(timer);
+      if (canRetry && RETRYABLE_STATUS.has(response.status) && attempt < maxAttempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+        continue;
+      }
+      return response;
+    } catch (error) {
+      if (timer) clearTimeout(timer);
+      lastError = error;
+      if (!canRetry || attempt >= maxAttempts - 1) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+    }
+  }
+  throw lastError;
+}
 
 function createLinks() {
   return [httpBatchLink({
@@ -26,7 +61,15 @@ function createLinks() {
         token = await Auth.getSessionToken();
       }
       if (token) headers.set("Authorization", `Bearer ${token}`);
-      return fetch(url as RequestInfo, { ...init, headers, credentials: "omit" } as RequestInit);
+      const isUpload = paths.some((path) => path.startsWith("media.") || path.startsWith("community.") || path.startsWith("profile.uploadAvatar"));
+      const method = (init.method ?? "GET").toUpperCase();
+      const canRetry = method === "GET";
+      return fetchWithTimeoutAndFallback(
+        url as RequestInfo,
+        { ...init, headers, credentials: "omit" } as RequestInit,
+        isUpload ? UPLOAD_TIMEOUT_MS : DEFAULT_TIMEOUT_MS,
+        canRetry,
+      );
     },
   })];
 }

@@ -26,8 +26,9 @@ export const PASSKEY_LOGIN_METHOD = "passkey";
 
 /** Valeur de users.loginMethod pour un compte social (Facebook, Google) sans email confirmé. */
 export const OAUTH_NO_EMAIL_LOGIN_METHOD = "supabase-oauth";
+export const SIMPLE_PHONE_LOGIN_METHOD = "phone-simple";
 
-const EMAILLESS_LOGIN_METHODS = new Set([PASSKEY_LOGIN_METHOD, OAUTH_NO_EMAIL_LOGIN_METHOD]);
+const EMAILLESS_LOGIN_METHODS = new Set([PASSKEY_LOGIN_METHOD, OAUTH_NO_EMAIL_LOGIN_METHOD, SIMPLE_PHONE_LOGIN_METHOD]);
 
 /**
  * Un compte peut ouvrir une session s’il a un email confirmé, ou s’il a été créé par Passkey.

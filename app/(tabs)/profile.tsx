@@ -235,7 +235,7 @@ export default function ProfileScreen() {
             </View>
             {serverUser.email ? <Text translate={false} selectable style={ui.body}>{serverUser.email}</Text> : null}
             <View style={{ flexDirection: "row", gap: 8 }}>
-              <Pill tone="cyan">{profile.data?.loginMethod === "passkey" ? "Passkey" : identity.method === "google" ? "Google" : identity.method === "facebook" || profile.data?.loginMethod === "supabase-oauth" ? "Facebook" : !serverUser.email ? "Passkey" : t("E-mail")}</Pill>
+              <Pill tone="cyan">{profile.data?.loginMethod === "phone-simple" ? t("Téléphone") : identity.method === "google" ? "Google" : identity.method === "facebook" || profile.data?.loginMethod === "supabase-oauth" ? "Facebook" : !serverUser.email ? t("Téléphone") : t("E-mail")}</Pill>
               <Pill tone={isAdmin ? "success" : "violet"}>{isAdmin ? t("Administrateur") : t("Membre")}</Pill>
             </View>
           </View>
@@ -327,8 +327,9 @@ export default function ProfileScreen() {
 
         <SettingsSection title="Sécurité" icon="shield-checkmark-outline">
           <GlassCard>
-            <LinkRow title={t("Mot de passe et Passkey")} onPress={() => router.push("/settings" as never)} />
-            <PrimaryButton title={signingOut ? t("Déconnexion…") : t("Se déconnecter")} icon="log-out-outline" secondary onPress={() => void signOut()} disabled={signingOut} />
+            <LinkRow title={t("Mot de passe et sécurité")} onPress={() => router.push("/settings" as never)} />
+            {!serverUser.email ? <InlineNotice tone="warning">{t("Attention : aucun email n’est encore confirmé. Si vous vous déconnectez maintenant, vous ne pourrez pas récupérer ce compte.")}</InlineNotice> : null}
+        <PrimaryButton title={signingOut ? t("Déconnexion…") : t("Se déconnecter")} icon="log-out-outline" secondary onPress={() => void signOut()} disabled={signingOut} />
             {isAdmin ? <InlineNotice tone="muted">{t("Un compte administrateur ne peut pas être supprimé.")}</InlineNotice>
               : <LinkRow danger title={t("Supprimer mon compte")} onPress={() => { setDeleteError(null); setDeleteOpen(true); }} />}
           </GlassCard>

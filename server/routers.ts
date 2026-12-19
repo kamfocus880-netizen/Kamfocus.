@@ -82,6 +82,8 @@ import { AccountDeletionError, DELETE_CONFIRMATION, deleteAccount } from "./serv
 import { ProfileError, getProfile, getWalletHistory, removeAvatar, setAvatar, setNotificationPrefs, updateDisplayName } from "./services/profile";
 import { getPushPublicKey, getWebPushStatus, removeWebPushSubscription, saveWebPushSubscription, sendTestPush, sendWelcomeEngagementPush } from "./services/push-notifications";
 import { claimReferral, getReferralSummary } from "./services/referrals";
+import { simpleSignupSchema } from "../shared/simple-signup";
+import { registerSimplePhoneAccount, SimpleSignupError } from "./services/simple-signup";
 import { countUnreadNotifications, listUserNotifications, markNotificationsRead, notifyCreditReceived, notifyFeedPost, notifyGenerationStarted, notifyPaymentReviewed, notifyPaymentStarted, notifyProofWaitingForAdmin, registerPushToken, removePushToken } from "./services/notifications";
 import { minimumVideoDurationForSource, VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE, videoSourceInputSchema, type VideoSourceClip } from "../shared/video-source";
 import { prepareVideoSource, storeVideoSource } from "./services/video-source";
@@ -539,6 +541,29 @@ export const appRouter = router({
         return { ...result.tokens, user: result.user };
       } catch (error) {
         throwAuthError(error);
+      }
+    }),
+    simpleSignup: publicProcedure.input(simpleSignupSchema).mutation(async ({ ctx, input }) => {
+      try {
+        const result = await registerSimplePhoneAccount({
+          fullName: input.fullName,
+          phone: input.phone,
+          ip: clientIp(ctx.req),
+        });
+        return {
+          user: result.user,
+          accessToken: result.tokens.accessToken,
+          refreshToken: result.tokens.refreshToken,
+        };
+      } catch (error) {
+        if (error instanceof SimpleSignupError) {
+          const code = error.kind === "conflict" ? "CONFLICT"
+            : error.kind === "rate_limit" ? "TOO_MANY_REQUESTS"
+              : error.kind === "configuration" ? "SERVICE_UNAVAILABLE"
+                : "BAD_REQUEST";
+          throw new TRPCError({ code, message: error.message });
+        }
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "L’inscription n’a pas pu aboutir. Réessayez plus tard." });
       }
     }),
     passkeys: verifiedProcedure.query(({ ctx }) => listUserPasskeys(ctx.user.id)),

@@ -15,6 +15,7 @@ import { sql } from "drizzle-orm";
 import { ensureAppSettings, getDb, readAppSettings } from "../db";
 import { startCryptoConfirmationWorker } from "../services/crypto-confirmation-worker";
 import { startMediaWorker } from "../services/media-service";
+import { startEmailReminderWorker } from "../services/email-reminder";
 import { registerWebAssets } from "./web-assets";
 import { ENV } from "./env";
 import { getPushPublicKey } from "../services/push-notifications";
@@ -138,6 +139,7 @@ async function startServer() {
   }
 
   if (ENV.mediaWorkerEnabled) startMediaWorker();
+  startEmailReminderWorker();
   startCryptoConfirmationWorker();
   const port = parseInt(process.env.PORT || "3000", 10);
   if (!Number.isInteger(port) || port <= 0) {

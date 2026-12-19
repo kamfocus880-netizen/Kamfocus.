@@ -26,6 +26,8 @@ import { PhotoSuggestion } from "@/components/photo-suggestion";
 import { AndroidAppPrompt } from "@/components/android-app-prompt";
 import { PushWelcomePrompt } from "@/components/push-welcome-prompt";
 import { InviteFriendsModal } from "@/components/invite-friends-modal";
+import { NetworkStatusBanner } from "@/components/network-status-banner";
+import { VerifyEmailModal } from "@/components/verify-email-modal";
 import { ApkUpdateModal } from "@/components/apk-update-modal";
 import { AppErrorFallback } from "@/components/app-error-boundary";
 import { queryRetryDelay, shouldRetryQuery } from "@/lib/query-retry";
@@ -141,8 +143,10 @@ export default function RootLayout() {
               <Stack.Screen name="data-deletion" />
             </Stack>
             <PhotoSuggestion />
+            <NetworkStatusBanner />
             <PushWelcomePrompt />
             <InviteFriendsModal />
+            <VerifyEmailModal />
             <AndroidAppPrompt />
             <ApkUpdateModal />
             <StatusBar style="dark" />

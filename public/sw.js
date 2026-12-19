@@ -1,12 +1,87 @@
-/* Kam Focus — service worker des notifications push hors de l’application.
- * Notifications avec son système réel, vibration, actions rapides (Télécharger l’app / Inviter des amis)
- * et réabonnement automatique lors d’une rotation navigateur. */
+/* Kam Focus — service worker rapide (cache mobile 3G/4G + notifications push hors-app avec son réel).
+ * - Assets statiques hashés & icônes : cache-first instantané.
+ * - Pages HTML (navigation) : network-first avec secours cache rapide (3,5 s) sur réseau lent ou hors ligne.
+ * - Notifications push : son système réel, vibration, actions rapides (Télécharger l’app, Inviter, Confirmer email). */
 const ORIGIN = self.location.origin;
+const STATIC_CACHE = "kamfocus-static-v1";
+const SHELL_CACHE = "kamfocus-shell-v1";
 const DEFAULT_ICON = "/icon-192.png";
 const DEFAULT_BADGE = "/icon-192.png";
+const NAV_TIMEOUT_MS = 3500;
 
 self.addEventListener("install", () => { self.skipWaiting(); });
-self.addEventListener("activate", (event) => { event.waitUntil(self.clients.claim()); });
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(
+      keys
+        .filter((key) => key !== STATIC_CACHE && key !== SHELL_CACHE)
+        .map((key) => caches.delete(key)),
+    );
+    await self.clients.claim();
+  })());
+});
+
+function isCacheableStatic(url) {
+  if (url.origin !== ORIGIN) return false;
+  const p = url.pathname;
+  if (p.startsWith("/api/") || p.startsWith("/m/") || p.startsWith("/s/") || p === "/sw.js") return false;
+  if (p.startsWith("/_expo/static/")) return true;
+  return /\.(?:js|css|png|jpg|jpeg|webp|svg|ico|woff2?|ttf|json)$/i.test(p);
+}
+
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  let url;
+  try { url = new URL(req.url); } catch (_error) { return; }
+  if (url.origin !== ORIGIN) return;
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/m/") || url.pathname.startsWith("/s/") || url.pathname === "/sw.js") {
+    return;
+  }
+
+  // 1. Static hashed JS/CSS/fonts/icons: Cache-First for instant mobile loading.
+  if (isCacheableStatic(url)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(STATIC_CACHE);
+      const cached = await cache.match(req);
+      if (cached) return cached;
+      try {
+        const res = await fetch(req);
+        if (res && res.ok && res.type === "basic") {
+          cache.put(req, res.clone()).catch(() => undefined);
+        }
+        return res;
+      } catch (err) {
+        if (cached) return cached;
+        throw err;
+      }
+    })());
+    return;
+  }
+
+  // 2. HTML navigation: Network-First with fast 3.5s fallback to cached shell on slow 3G/offline.
+  if (req.mode === "navigate") {
+    event.respondWith((async () => {
+      const cache = await caches.open(SHELL_CACHE);
+      const cached = (await cache.match(req)) || (await cache.match("/"));
+      const networkPromise = fetch(req).then((res) => {
+        if (res && res.ok && res.type === "basic") {
+          cache.put(req, res.clone()).catch(() => undefined);
+          cache.put("/", res.clone()).catch(() => undefined);
+        }
+        return res;
+      });
+      if (!cached) return networkPromise;
+      const timeoutPromise = new Promise((resolve) => setTimeout(() => resolve(cached), NAV_TIMEOUT_MS));
+      try {
+        return await Promise.race([networkPromise, timeoutPromise]);
+      } catch (_error) {
+        return cached;
+      }
+    })());
+  }
+});
 
 function sameOriginPath(raw) {
   try {
@@ -55,7 +130,6 @@ self.addEventListener("push", (event) => {
   };
   event.waitUntil((async () => {
     await self.registration.showNotification(title, options);
-    // Notify open Kam Focus tabs so they can play the real in-app notification chime.
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const client of windows) {
       if (new URL(client.url).origin !== ORIGIN) continue;
@@ -71,6 +145,7 @@ self.addEventListener("notificationclick", (event) => {
   let path = (event.notification.data && event.notification.data.url) || "/";
   if (event.action === "download-app") path = "/?action=download-app";
   else if (event.action === "invite") path = "/?action=invite";
+  else if (event.action === "verify-email") path = "/?action=verify-email";
   const target = new URL(sameOriginPath(path), ORIGIN).href;
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
@@ -98,7 +173,6 @@ function urlBase64ToUint8Array(value) {
   return bytes;
 }
 
-/* Automatic re-subscription when the browser rotates push credentials so notifications never turn off on their own. */
 self.addEventListener("pushsubscriptionchange", (event) => {
   event.waitUntil((async () => {
     try {

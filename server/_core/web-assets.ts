@@ -60,6 +60,7 @@ export function registerWebAssets(app: Express, webRoot = path.resolve(process.c
     setHeaders(res, file) {
       if (file.endsWith(".html")) res.setHeader("Cache-Control", "no-store");
       else if (/\.[a-f0-9]{32}\./.test(file)) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      else if (/\.(?:png|jpe?g|webp|svg|ico|woff2?|ttf)$/i.test(file)) res.setHeader("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
       else res.setHeader("Cache-Control", "no-cache");
     },
   }));

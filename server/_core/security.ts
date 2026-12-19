@@ -76,7 +76,7 @@ export function defaultRateRules(): RateRule[] {
   return [
     {
       name: "auth",
-      match: (p) => /^auth\.(exchangeSupabase|refresh|passkey\w*|verify\w*)$/.test(p) || p === "account.linkEmail",
+      match: (p) => /^auth\.(exchangeSupabase|refresh|simpleSignup|passkey\w*|verify\w*)$/.test(p) || p === "account.linkEmail",
       limiter: new RateLimiter(60, 10 * 60_000),
     },
     { name: "generation", match: (p) => p.startsWith("media."), limiter: new RateLimiter(30, 10 * 60_000) },

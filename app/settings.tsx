@@ -199,7 +199,7 @@ export default function SettingsScreen() {
         <SettingsSection title="Informations du profil" icon="person-circle-outline">
           <GlassCard style={{ backgroundColor: KAM.surfaceStrong }}>
             <SmallLabel>{t("Adresse courriel")}</SmallLabel>
-            {serverUser.email ? <Text selectable translate={false} style={ui.body}>{serverUser.email}</Text> : <Text style={ui.body}>{t("Compte Passkey, sans email. Ajoutez un email dans Profil pour pouvoir récupérer votre compte.")}</Text>}
+            {serverUser.email ? <Text selectable translate={false} style={ui.body}>{serverUser.email}</Text> : <Text style={ui.body}>{t("Compte sans email confirmé. Ajoutez un email dans Profil pour protéger et récupérer votre compte après une déconnexion.")}</Text>}
             <SmallLabel>{t("Identifiant du compte")}</SmallLabel>
             <Text selectable translate={false} style={ui.number}>{serverUser.id}</Text>
             <View style={ui.spread}>
@@ -209,7 +209,7 @@ export default function SettingsScreen() {
           </GlassCard>
         </SettingsSection>
 
-        <SettingsSection title="Sécurité" summary="Passkey et mot de passe" icon="shield-checkmark-outline">
+        <SettingsSection title="Sécurité" summary="Mot de passe et protection du compte" icon="shield-checkmark-outline">
           <GlassCard style={{ backgroundColor: KAM.surfaceStrong }}>
             <Text style={ui.cardTitle}>Passkey</Text>
             <Text style={ui.body}>{t("Passkeys enregistrées : {0}.", number(passkeys.data?.length ?? 0))}</Text>
@@ -225,15 +225,7 @@ export default function SettingsScreen() {
                 <Text style={{ color: KAM.violet, fontSize: 13, fontWeight: "700" }}>{removingId === item.id ? "…" : t("Supprimer")}</Text>
               </Pressable>
             </View>)}
-            {providers.data?.passkeys === false ? <InlineNotice>{t("Passkey indisponible pour le moment. Utilisez votre adresse courriel.")}</InlineNotice> : null}
-            {providers.data?.passkeys === true && !isPasskeyAvailable(true) && !(Platform.OS === "web") ? <InlineNotice>{t("Passkey indisponible pour le moment. Utilisez votre adresse courriel.")}</InlineNotice> : null}
-            {providers.data?.passkeys === true && Platform.OS === "web" && !isPasskeyAvailable(true) ? <InlineNotice>{t("Cet appareil ne prend pas en charge la Passkey.")}</InlineNotice> : null}
-            {isPasskeyAvailable(providers.data?.passkeys === true) ? <PrimaryButton
-              title={busy ? t("Enregistrement…") : t("Ajouter une Passkey")}
-              icon="finger-print-outline"
-              onPress={() => void addPasskey()}
-              disabled={busy}
-            /> : null}
+            <InlineNotice>{t("Les Passkeys sont désactivées sur Kam Focus. Utilisez votre adresse courriel et votre mot de passe pour protéger votre compte.")}</InlineNotice>
           </GlassCard>
 
           {serverUser.email ? <GlassCard style={{ backgroundColor: KAM.surfaceStrong }}>
@@ -263,7 +255,7 @@ export default function SettingsScreen() {
               disabled={busy || !password || !confirmation}
             />
           </GlassCard> : <GlassCard style={{ backgroundColor: KAM.surfaceStrong }}>
-            <Text style={ui.body}>{t("Votre compte utilise une Passkey, sans mot de passe. Après avoir ajouté un email dans Profil, vous pourrez aussi définir un mot de passe.")}</Text>
+            <Text style={ui.body}>{t("Votre compte n’a pas encore d’email confirmé. Ajoutez un email dans Profil pour pouvoir définir un mot de passe et récupérer votre compte après une déconnexion.")}</Text>
           </GlassCard>}
         </SettingsSection>
 

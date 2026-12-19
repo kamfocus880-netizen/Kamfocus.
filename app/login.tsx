@@ -35,8 +35,8 @@ import { GoogleIdentityButton } from "@/components/google-identity-button";
 import { loadGoogleIdentityClientId, signInWithGoogleCredential } from "@/lib/google-identity";
 import { FacebookSignInButton } from "@/components/facebook-sign-in-button";
 import { facebookSignInErrorMessage, isFacebookProviderEnabled, signInWithFacebook } from "@/lib/facebook-auth";
-import { authenticateWithPasskey, isPasskeyAvailable } from "@/lib/passkey-auth";
-import { PasskeySignupSheet } from "@/components/passkey-signup-sheet";
+import { acceptServerSession } from "@/lib/server-auth";
+import { normalizePhoneNumber } from "@/shared/simple-signup";
 import { trpc } from "@/lib/trpc";
 import { InAppBrowserNotice } from "@/components/in-app-browser-notice";
 import { useBrowserEnvironment } from "@/lib/browser-environment";
@@ -91,9 +91,11 @@ export default function EmailLoginScreen() {
   const [setupRestoreAttempt, setSetupRestoreAttempt] = useState(0);
   const operationInFlight = useRef(false);
   const browser = useBrowserEnvironment();
-  const [passkeySignupOpen, setPasskeySignupOpen] = useState(false);
-  // Dans WhatsApp, Facebook, Instagram… les Passkeys sont peu fiables : on guide vers Safari / Chrome.
-  const passkeysUsable = !browser.inApp && isPasskeyAvailable(providers.data?.passkeys === true);
+  const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
+  // Les Passkeys sont désactivées pour tous les comptes (téléphone et email).
+  const passkeysUsable = false;
+  const simpleSignupMutation = trpc.auth.simpleSignup.useMutation();
   // Le bouton Facebook n’apparaît que si le fournisseur Facebook est activé dans Supabase.
   const [facebookEnabled, setFacebookEnabled] = useState(false);
   // Bouton Google d’origine kamfocus.com (web) : actif seulement si le serveur fournit l’ID client ; sinon redirection classique.
@@ -444,17 +446,32 @@ export default function EmailLoginScreen() {
     </>
   );
 
-  const signInWithPasskey = async () => {
-    if (operationInFlight.current || !passkeysUsable) return;
+  const submitSimpleSignup = async () => {
+    if (operationInFlight.current) return;
+    const trimmedName = fullName.trim();
+    if (trimmedName.length < 2) {
+      setNotice(t("Saisissez votre nom complet (au moins 2 caractères)."));
+      setNoticeTone("warning");
+      return;
+    }
+    if (!normalizePhoneNumber(phone)) {
+      setNotice(t("Saisissez un numéro de téléphone valide (6 à 15 chiffres)."));
+      setNoticeTone("warning");
+      return;
+    }
     operationInFlight.current = true;
     setBusy(true);
     setNotice(null);
     try {
-      await authenticateWithPasskey();
-      setNotice(t("Connexion Passkey réussie. Redirection en cours…"));
+      const result = await simpleSignupMutation.mutateAsync({ fullName: trimmedName, phone: phone.trim() });
+      await acceptServerSession(result);
+      setNotice(t("Compte créé ! Redirection en cours…"));
       setNoticeTone("success");
-    } catch {
-      setNotice(t("La connexion Passkey n’a pas abouti. Utilisez votre adresse courriel puis réessayez."));
+    } catch (caught) {
+      const msg = caught instanceof Error && caught.message.trim()
+        ? t(caught.message)
+        : t("L’inscription n’a pas pu aboutir. Réessayez plus tard.");
+      setNotice(msg);
       setNoticeTone("warning");
     } finally {
       operationInFlight.current = false;
@@ -490,7 +507,7 @@ export default function EmailLoginScreen() {
       : mode === "signin"
         ? "Créez facilement vos photos, vidéos et musiques grâce à l’IA, et retrouvez toutes vos créations en un seul endroit."
         : mode === "signup"
-          ? "Confirmez votre adresse avec un code reçu par courriel. Le mot de passe est facultatif et aucun numéro de téléphone n’est requis."
+          ? "Inscription rapide avec votre nom complet et votre numéro, sans email ni confirmation de numéro."
           : "Un code courriel vous permettra de définir un nouveau mot de passe pour votre compte existant.";
 
   return (
@@ -526,13 +543,7 @@ export default function EmailLoginScreen() {
             setSetupRestoreAttempt((attempt) => attempt + 1);
           }} disabled={busy}>Réessayer la vérification</TextAction>}
           <PrimaryButton title={busy ? "Connexion en cours…" : "Se connecter"} onPress={() => void signIn()} disabled={busy || !email.trim() || !password} />
-          {passkeysUsable ? <PrimaryButton
-            title={busy ? t("Vérification…") : t("Se connecter avec une Passkey")}
-            icon="finger-print-outline"
-            secondary
-            onPress={() => void signInWithPasskey()}
-            disabled={busy}
-          /> : null}
+
           <PrimaryButton title="Créer un compte" icon="person-add-outline" secondary onPress={() => void chooseMode("signup")} disabled={busy} />
           <TextAction onPress={() => void chooseMode("recovery")} disabled={busy}>Mot de passe oublié ?</TextAction>
           <InlineNotice tone="muted">Votre compte et vos projets restent liés; aucune session invitée ou locale n’est créée.</InlineNotice>
@@ -541,14 +552,37 @@ export default function EmailLoginScreen() {
 
       {step === "form" && (mode === "signup" || mode === "recovery") && (
         <>
-          {mode === "signup" && passkeysUsable ? <>
-            <PrimaryButton
-              title={browser.ios ? "Créer un compte avec Face ID / Touch ID (Passkey)" : "Créer un compte avec une Passkey"}
-              icon="finger-print-outline"
-              onPress={() => setPasskeySignupOpen(true)}
-              disabled={busy}
+          {mode === "signup" ? <>
+            <Field
+              label="Nom complet"
+              value={fullName}
+              onChangeText={(value) => { setFullName(value); setNotice(null); }}
+              placeholder="Ex. Abdoulaye Habib"
+              autoCapitalize="words"
+              maxLength={80}
+              autoComplete="name"
+              textContentType="name"
             />
-            <Text style={{ color: KAM.muted, fontSize: 12, textAlign: "center" }}>La façon la plus rapide : sans mot de passe ni code à recopier.</Text>
+            <Field
+              label="Numéro de téléphone"
+              value={phone}
+              onChangeText={(value) => { setPhone(value); setNotice(null); }}
+              placeholder="Ex. +235 66 00 00 00"
+              keyboardType="phone-pad"
+              autoCapitalize="none"
+              maxLength={32}
+              autoComplete="tel"
+              textContentType="telephoneNumber"
+            />
+            {notice && <InlineNotice tone={noticeTone}>{notice}</InlineNotice>}
+            <PrimaryButton
+              title={busy ? "Création du compte…" : "Créer mon compte"}
+              icon="person-add-outline"
+              onPress={() => void submitSimpleSignup()}
+              disabled={busy || !fullName.trim() || !phone.trim()}
+            />
+            <InlineNotice tone="muted">Sans email ni confirmation de numéro. Aucune récupération de compte n’est possible tant que vous n’avez pas confirmé un email.</InlineNotice>
+            <Text style={{ color: KAM.muted, fontSize: 12, textAlign: "center" }}>ou continuer autrement</Text>
           </> : null}
           {mode === "signup" ? googleBlock : null}
           <Field
@@ -631,16 +665,7 @@ export default function EmailLoginScreen() {
           <TextAction onPress={() => void cancelSetupAndReturn("signin")} disabled={busy}>Retour à la connexion</TextAction>
         </>
       )}
-      <PasskeySignupSheet
-        visible={passkeySignupOpen}
-        onClose={() => setPasskeySignupOpen(false)}
-        onCreated={() => {
-          setPasskeySignupOpen(false);
-          // The shared auth hook observes the server-authenticated session and performs navigation.
-          setNotice(t("Compte créé avec votre Passkey. Redirection en cours…"));
-          setNoticeTone("success");
-        }}
-      />
+
       <LegalLinks />
     </Screen>
   );
