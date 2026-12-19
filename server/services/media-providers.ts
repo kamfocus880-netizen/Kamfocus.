@@ -568,7 +568,10 @@ export async function pollGeminiOmniFlashVideo(interactionId: string, options: {
         ? `Google Gemini Omni Flash a atteint son quota ou sa limite de débit${suffix}.`
         : failure.retry === "transient"
           ? `Google Gemini Omni Flash a rencontré une erreur temporaire${suffix}.`
-          : `La génération vidéo Google Gemini Omni Flash a échoué${suffix}.`,
+          : failure.safety
+            // Google content filter (e.g. code "content_blocked"): tell the user it is a safety refusal, not a transient error.
+            ? "La demande a été refusée par les règles de sécurité de Google (contenu bloqué). Modifiez la description ou les photos."
+            : `La génération vidéo Google Gemini Omni Flash a échoué${suffix}.`,
       ...(failure.retry ? { retry: failure.retry } : {}),
       ...(failure.resolutionRejected ? { resolutionRejected: true } : {}),
     };
