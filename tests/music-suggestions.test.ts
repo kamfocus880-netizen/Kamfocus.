@@ -24,7 +24,7 @@ describe("suggestions de styles musicaux", () => {
 
   it("reprend mot pour mot les briefs de la maquette", () => {
     expect(briefOf("orgone-funk")).toBe("Style: Orgone Funk / Soul\nTempo: 98 BPM\nInstruments: Basse électrique chaude et ronde, batterie tight (kick sur 1 & 3, snare sur 2 & 4), orgue/clavinet, guitare rythmique légère.\nGroove: Pocket funk moderne, très dansant et organique.");
-    expect(briefOf("tchadien-fanani")).toBe("Style: Musique Tchadienne Fanani (style fanani)\nTempo: 122 BPM\nInstruments: Orchestre Fanani tchadien moderne de N'Djamena au son studio propre et chaleureux : percussions authentiques en avant (daluka / derbouka en terre cuite, tambours à main sahéliens / tam-tam, claquements de mains rythmiques en contretemps, maracas / shakers légers) ; oud mélodique aux riffs vifs et pincés, clavier / orgue électronique et accordéon sahélien jouant des thèmes accrocheurs en gamme pentatonique tchado-soudanaise, guitare électrique claire aux arpèges fluides, basse électrique chaude et ronde. Voix : chant principal expressif, chaleureux et joyeux au phrasé pentatonique sahélien avec légers ornements naturels (sans Auto-Tune robotique), soutenu par des chœurs entraînants en appel-réponse.\nGroove: Authentique Fanani tchadien / fête populaire de N'Djamena (tradition sahélo-soudanaise des fananin) : cadence ternaire 6/8 ou 12/8 dansante, balancement polyrythmique 3:2 façon daluka / tum-tum, mélodies pentatoniques à cinq notes, énergie festive, dansante, nostalgique et conviviale (pas d'Afrobeats, pas de trap ni de beat électro 4/4). Mix studio moderne net et équilibré : percussions précises, basse ronde, oud et clavier lumineux, voix claire au premier plan.");
+    expect(briefOf("tchadien-fanani")).toBe("Style: Musique Tchadienne Fanani (style fanani)\nTempo: 120 BPM\nInstruments: Son authentique de clavier arrangeur oriental de mariage et de fête de N'Djamena (synthétiseur arrangeur Yamaha / Korg / Casio joué en one-man-band : chaleureux, énergique, médiums en avant, ni Afrobeats 808 moderne ni groupe folklorique acoustique). Rythme : beat de boîte à rythmes quantifié, entraînant et galopant, avec kick électronique punchy, roulements rapides et continus en doubles-croches de darbuka, bongo et tam-tam synthétiques, claquements de mains électroniques nets et secs en contretemps. Basse : basse synthé FM ronde et rebondissante jouant des motifs walking rythmiques dans le médium-grave (pas de graves 808 profonds et grondants). Mélodie : lead lumineux et nasillard d'orgue électrique / accordéon synthé, stabs de cuivres synthé staccato percutants, accents de flûte synthé ou de cordes synthé. Gamme pentatonique arabe tchado-soudanaise avec de légères notes de passage de maqam arabe (Bayati / Rast) sur une harmonie de tonique statique et hypnotique. Voix : chant masculin solo, énergique, légèrement rauque et granuleux, bien en avant, phrasé rythmique rapide avec de courtes mélismes émouvantes en fin de phrase, voix naturelle avec réverbe de salle live chaleureuse et écho (pas d'Auto-Tune robotique, pas de grand chœur pop).\nGroove: Fanani tchadien de mariage et de fête populaire de N'Djamena, son clavier arrangeur live : tempo dansant rapide autour de 120 BPM au rebond galopant, accompagnement automatique de clavier arrangeur, appel-réponse incessant et serré entre la voix et le clavier : le chanteur livre une phrase et le clavier répond aussitôt par un riff rapide et virtuose d'orgue synthé ou de cuivres synthé. Énergie festive, dansante et entraînante ; mix chaud et médiums en avant, voix naturelle au premier plan, clavier qui dialogue en permanence avec le chant.");
     expect(briefOf("afrobeat")).toBe("Style: Afrobeat moderne\nTempo: 108 BPM\nInstruments: Batterie complexe, basse groovy, guitare, cuivres discrets, percussion.\nGroove: Énergique et hypnotique.");
     expect(briefOf("modern-sahel")).toBe("Style: Modern Sahel\nTempo: 100 BPM\nInstruments: Percussions africaines, basse profonde, synthé chaud, shaker.\nGroove: Fluide et dansant.");
   });
@@ -36,15 +36,17 @@ describe("suggestions de styles musicaux", () => {
     expect(applyMusicStyleSuggestion("", "soul-instrumental")).toBe(soul);
   });
 
-  it("décrit pour Tchadien Fanani le vrai style fanani tchadien (pentatonique, 6/8, daluka, oud, clavier)", () => {
+  it("décrit pour Tchadien Fanani le vrai style fanani tchadien (clavier arrangeur de N'Djamena, darbuka synthé, appel-réponse voix/clavier)", () => {
     const fanani = briefOf("tchadien-fanani");
-    expect(fanani.startsWith("Style: Musique Tchadienne Fanani (style fanani)\nTempo: 122 BPM\n")).toBe(true);
-    for (const marker of ["6/8", "daluka", "derbouka", "claquements de mains", "oud", "pentatonique", "clavier", "accordéon", "appel-réponse"]) {
+    expect(fanani.startsWith("Style: Musique Tchadienne Fanani (style fanani)\nTempo: 120 BPM\n")).toBe(true);
+    for (const marker of ["clavier arrangeur", "darbuka", "bongo", "tam-tam", "claquements de mains", "basse synthé FM", "orgue électrique", "accordéon", "cuivres synthé", "pentatonique", "maqam", "appel-réponse", "voix naturelle"]) {
       expect(fanani).toContain(marker);
     }
     expect(fanani.toLowerCase()).not.toContain("faradj");
     expect(fanani).not.toContain("sub-basse");
     expect(fanani).not.toContain("Auto-Tune stylistique");
+    expect(fanani).not.toContain("6/8");
+    expect(fanani).not.toMatch(/\boud\b/);
     expect(applyMusicStyleSuggestion("", "tchadien-fanani")).toBe(fanani);
   });
 
