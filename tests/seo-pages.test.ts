@@ -98,7 +98,7 @@ describe("sitemap.xml et robots.txt (SEO)", () => {
       expect(locs).toContain("https://kamfocus.com" + route);
     }
     expect(new Set(locs).size).toBe(locs.length);
-    expect(xml.match(/<lastmod>2026-12-19<\/lastmod>/g)).toHaveLength(locs.length);
+    expect(xml.match(/<lastmod>2026-12-(19|20)<\/lastmod>/g)).toHaveLength(locs.length);
     expect(xml.trim().startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
     expect((xml.match(/<url>/g) ?? []).length).toBe((xml.match(/<\/url>/g) ?? []).length);
     expect(xml.trim().endsWith("</urlset>")).toBe(true);

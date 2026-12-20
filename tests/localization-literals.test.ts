@@ -26,6 +26,7 @@ const SKIPPED_FILES = new Set([
   "components/admin-moov-payments.tsx", // operator-only screen (the owner works in French)
   "components/admin-airtel-payments.tsx",
   "components/admin-credit-bonus.tsx",
+  "components/admin-monetization.tsx",
   "components/admin-crypto-payments.tsx",
   "app/admin.tsx",
   // components/admin-dashboard/* : tableau de bord réservé à l’Admin (en français), exclu plus bas.

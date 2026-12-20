@@ -8,6 +8,7 @@ import { AdminAirtelPayments } from "@/components/admin-airtel-payments";
 import { AdminMoovPayments } from "@/components/admin-moov-payments";
 import { AdminCryptoPayments } from "@/components/crypto-payments";
 import { AdminCreditBonus } from "@/components/admin-credit-bonus";
+import { AdminCreatorSubscriptions, AdminMonetizationSettings, AdminProOrders } from "@/components/admin-monetization";
 import { AdminAppUpdate } from "@/components/admin-dashboard/app-update";
 import { useAuth } from "@/hooks/use-auth";
 import { trpc } from "@/lib/trpc";
@@ -18,7 +19,7 @@ import { AdminVisits } from "@/components/admin-dashboard/visits";
 import { AdminCreations } from "@/components/admin-dashboard/creations";
 import { AdminEvolution } from "@/components/admin-dashboard/evolution";
 
-type AdminTab = "overview" | "users" | "visits" | "creations" | "evolution" | "payments" | "tools";
+type AdminTab = "overview" | "users" | "visits" | "creations" | "evolution" | "payments" | "monetization" | "tools";
 const ADMIN_TABS: Array<{ value: AdminTab; label: string }> = [
   { value: "overview", label: "Vue d’ensemble" },
   { value: "users", label: "Utilisateurs" },
@@ -26,6 +27,7 @@ const ADMIN_TABS: Array<{ value: AdminTab; label: string }> = [
   { value: "creations", label: "Créations" },
   { value: "evolution", label: "Évolution" },
   { value: "payments", label: "Paiements" },
+  { value: "monetization", label: "Monétisation" },
   { value: "tools", label: "Outils" },
 ];
 
@@ -117,6 +119,13 @@ export default function AdminDashboardScreen() {
       {allowed && tab === "visits" ? <AdminVisits onOpenUser={openUser} /> : null}
       {allowed && tab === "creations" ? <AdminCreations onOpenUser={openUser} /> : null}
       {allowed && tab === "evolution" ? <AdminEvolution /> : null}
+      {allowed && tab === "monetization" ? (
+        <>
+          <AdminCreatorSubscriptions allowed={allowed} />
+          <AdminProOrders allowed={allowed} />
+          <AdminMonetizationSettings allowed={allowed} />
+        </>
+      ) : null}
       {allowed && tab === "payments" ? (
         <>
           <AdminAirtelPayments allowed={allowed} />

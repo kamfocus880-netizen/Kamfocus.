@@ -1,4 +1,7 @@
 import { useThemeContext } from "@/lib/theme-provider";
+import { LowCreditBanner, PaymentMethodsBadge } from "@/components/low-credit-banner";
+import { MonetizationSlot } from "@/components/monetization-slot";
+
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, View } from "react-native";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
@@ -150,6 +153,7 @@ export default function PhotosScreen() {
   return (
     <Screen>
       <ScreenHeader eyebrow={t("CRÉATION D’IMAGES")} title={t("Photos")} subtitle={t("Créez, améliorez ou fusionnez des photos.")} />
+      <LowCreditBanner />
       {serverAuthLoading ? <ActivityIndicator color={KAM.violet} /> : null}
       {!serverAuthenticated && !serverAuthLoading ? <GlassCard>
         <InlineNotice tone="warning">Connectez-vous avec votre compte pour créer des images et retrouver vos créations.</InlineNotice>
@@ -244,6 +248,7 @@ export default function PhotosScreen() {
         {jobId && job.data?.status === "completed" && projectId ? <ShareLinkButtons source="project" id={projectId} /> : null}
         {job.error ? <InlineNotice tone="warning">Le résultat n’a pas pu être actualisé. Consultez vos projets.</InlineNotice> : null}
       </GlassCard>
+      <MonetizationSlot />
     </Screen>
   );
 }

@@ -10,6 +10,9 @@ import { CommunityPostCard } from "@/components/community-post-card";
 import { Field, GlassCard, InlineNotice, KAM, Pill, PrimaryButton, Screen, ScreenHeader, SmallLabel, ui } from "@/components/kam-focus-ui";
 import { HomeRulesModal } from "@/components/home-rules-modal";
 import { InviteFriendsCard } from "@/components/invite-friends-modal";
+import { LowCreditBanner, PaymentMethodsBadge } from "@/components/low-credit-banner";
+import { MonetizationSlot } from "@/components/monetization-slot";
+import { ProServiceCard } from "@/components/pro-service-card";
 import { useAuth } from "@/hooks/use-auth";
 import { trpc } from "@/lib/trpc";
 import { linkPlatformLabel, normalizeLinkUrl, parseSocialLink } from "@/shared/social-links";
@@ -181,8 +184,11 @@ export default function HomeScreen() {
       {serverAuthenticated ? <GlassCard>
         <View style={ui.spread}><Text style={ui.cardTitle}>Mes crédits</Text><Text style={{ color: KAM.cyan, fontWeight: "800", fontSize: 18 }}>{wallet.data?.balanceCredits == null ? "…" : number(wallet.data.balanceCredits)}</Text></View>
         <Text style={ui.body}>Solde disponible pour les créations payantes.</Text>
+        <PaymentMethodsBadge />
         <PrimaryButton title="Acheter des crédits" icon="wallet-outline" onPress={() => router.push("/credits" as never)} />
       </GlassCard> : null}
+
+      {serverAuthenticated ? <LowCreditBanner /> : null}
 
       <InviteFriendsCard />
 
@@ -230,6 +236,8 @@ export default function HomeScreen() {
         <PrimaryButton title="Créer une image" icon="aperture-outline" onPress={() => router.push("/(tabs)/photos" as never)} />
         <PrimaryButton title="Créer une vidéo ou une musique" icon="videocam-outline" secondary onPress={() => router.push("/(tabs)/videos" as never)} />
       </View>
+      <ProServiceCard />
+      <MonetizationSlot />
     </Screen>
   );
 }

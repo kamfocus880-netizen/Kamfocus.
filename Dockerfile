@@ -40,7 +40,7 @@ COPY --from=build /app/assets/video-characters ./assets/video-characters
 COPY --from=build /app/assets/share ./assets/share
 COPY --from=build /app/public/routes.json /app/public/robots.txt /app/public/sitemap.xml ./web-dist/
 # Pages publiques SEO (HTML statique lisible par Google sans JavaScript) : recopiées après l’export Expo.
-COPY --from=build /app/public/generateur-video-ia.html /app/public/generateur-photo-ia.html /app/public/generateur-musique-ia.html /app/public/faq.html ./web-dist/
+COPY --from=build /app/public/generateur-video-ia.html /app/public/generateur-photo-ia.html /app/public/generateur-musique-ia.html /app/public/faq.html /app/public/commander-pro.html /app/public/commander-pro.js /app/public/monetization-slot.js ./web-dist/
 
 EXPOSE 3000
 USER node

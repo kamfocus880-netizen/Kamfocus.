@@ -5,6 +5,9 @@ import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization
 import type * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { BuyCreditsSheet } from "@/components/buy-credits-sheet";
+import { LowCreditBanner, PaymentMethodsBadge } from "@/components/low-credit-banner";
+import { MonetizationSlot } from "@/components/monetization-slot";
+
 import { GenerationProgress } from "@/components/generation-progress";
 import { GeneratedMediaActions } from "@/components/generated-media-actions";
 import { VideoImageProjectOption, VideoInspiration, VideoReferenceChoice } from "@/components/video-inspiration";
@@ -341,6 +344,7 @@ export default function VideosScreen() {
         <InlineNotice tone="warning">Un compte connecté est nécessaire pour créer des vidéos ou de la musique, assembler et retrouver vos projets.</InlineNotice>
         <PrimaryButton title="Se connecter" icon="log-in-outline" onPress={() => router.push("/login" as never)} />
       </GlassCard> : null}
+      {serverAuthenticated ? <LowCreditBanner creationCost={currentCost} onRecharge={() => setBuyOpen(true)} /> : null}
       <View style={{ flexDirection: "row", gap: 10 }}>
         <PrimaryButton title="Vidéo" icon="videocam-outline" secondary={mode !== "video"} disabled={pending || composeVideo.isPending} onPress={() => setMode("video")} style={{ flex: 1 }} />
         <PrimaryButton title="Musique" icon="musical-notes-outline" secondary={mode !== "music"} disabled={pending || composeVideo.isPending} onPress={() => setMode("music")} style={{ flex: 1 }} />
@@ -450,6 +454,7 @@ export default function VideosScreen() {
         <Text style={ui.body}>La musique est mélangée au son d’origine de la vidéo.</Text>
         <PrimaryButton title={composeVideo.isPending ? "Préparation…" : "Assembler mes créations"} icon="film-outline" secondary onPress={() => void compose()} disabled={!serverAuthenticated || !composeVideoProject || !composeMusicProject || composeVideo.isPending || pending || activeJob || availability.data?.mediaWorker !== true} />
       </GlassCard>
+      <MonetizationSlot />
       <BuyCreditsSheet visible={buyOpen} onClose={() => setBuyOpen(false)} />
 </Screen>
   );

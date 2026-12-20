@@ -5,6 +5,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerStorageProxy } from "./storageProxy";
 import { registerShareRoutes } from "./share-routes";
 import { registerApkDownload } from "./apk-download";
+import { registerMonetizationRoutes } from "./monetization-routes";
 import { readAppRelease } from "../services/app-release";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
@@ -95,6 +96,7 @@ async function startServer() {
   registerStorageProxy(app);
   registerShareRoutes(app);
   registerApkDownload(app);
+  registerMonetizationRoutes(app);
 
   app.get("/api/health", async (_req, res) => {
     try {

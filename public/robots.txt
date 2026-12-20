@@ -7,6 +7,7 @@ Allow: /generateur-video-ia
 Allow: /generateur-photo-ia
 Allow: /generateur-musique-ia
 Allow: /faq
+Allow: /commander-pro
 Disallow: /api/
 Disallow: /media/
 Disallow: /admin

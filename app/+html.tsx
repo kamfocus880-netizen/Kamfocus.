@@ -103,6 +103,7 @@ export default function Root({ children }: PropsWithChildren) {
             <a href="/generateur-photo-ia">Générateur de photo IA</a>
             <a href="/generateur-musique-ia">Générateur de musique IA</a>
             <a href="/faq">FAQ</a>
+            <a href="/commander-pro">Commander une pub / un clip pro</a>
           </nav>
         </noscript>
       </body>

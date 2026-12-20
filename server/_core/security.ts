@@ -172,7 +172,7 @@ export function buildContentSecurityPolicy(scriptHashes: string[]): string {
   return [
     "default-src 'self'",
     // Google Identity Services (bouton « Continuer avec Google » d’origine kamfocus.com) : script, cadre et feuille de style de Google uniquement.
-    `script-src 'self' ${scriptHashes.join(" ")} https://accounts.google.com/gsi/client`.replace(/\s+/g, " "),
+    `script-src 'self' ${scriptHashes.join(" ")} https://accounts.google.com/gsi/client https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.googleadservices.com https://adservice.google.com`.replace(/\s+/g, " "),
     "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
     "img-src 'self' data: blob: https:",
     "media-src 'self' data: blob: https:",
@@ -181,7 +181,7 @@ export function buildContentSecurityPolicy(scriptHashes: string[]): string {
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     // Lecteurs intégrés du fil (liens partagés par l’Admin) : uniquement ces plateformes.
-    "frame-src 'self' https://accounts.google.com/gsi/ https://www.youtube-nocookie.com https://www.youtube.com https://www.tiktok.com https://www.instagram.com https://www.facebook.com https://web.facebook.com https://www.snapchat.com",
+    "frame-src 'self' https://accounts.google.com/gsi/ https://www.youtube-nocookie.com https://www.youtube.com https://www.tiktok.com https://www.instagram.com https://www.facebook.com https://web.facebook.com https://www.snapchat.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.google.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

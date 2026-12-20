@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Linking, Modal, Platform, ScrollView, Share, View } from "react-native";
 import * as Crypto from "expo-crypto";
 import { Field, InlineNotice, KAM, PrimaryButton, ui } from "@/components/kam-focus-ui";
@@ -10,6 +10,7 @@ import { trpc } from "@/lib/trpc";
 import { TopUpProblemNotice } from "@/components/topup-problem-notice";
 import { MOOV_RECIPIENT, buildAirtelDialUri, buildAirtelUssd, buildMoovDialUri, buildMoovUssd } from "@/shared/payments";
 import { checkMobileTopUp } from "@/shared/credit-topup";
+import { PAYMENT_METHODS_BADGE, QUICK_STARTER_PACKS_XAF } from "@/shared/monetization";
 import { creditsForXaf } from "@/shared/pricing";
 
 type Step = "method" | "mobile" | "crypto" | "done";
@@ -35,7 +36,7 @@ async function openDialer(uri: string): Promise<boolean> {
   } catch { return false; }
 }
 
-export function BuyCreditsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function BuyCreditsSheet({ visible, onClose, initialAmountXaf }: { visible: boolean; onClose: () => void; initialAmountXaf?: number | null }) {
   useThemeContext();
   const { t, number } = useLocalization();
   const [step, setStep] = useState<Step>("method");
@@ -62,6 +63,10 @@ export function BuyCreditsSheet({ visible, onClose }: { visible: boolean; onClos
   const credits = topUp.ok ? topUp.credits : null;
   const replacesOpenMoov = operator === "moov" && openMoov !== null && topUp.ok && topUp.amountXaf !== openMoov.amountXaf;
   const operatorBlocked = operator === "moov" && (!moovAvailable || reviewingMoov || moovRequests.isLoading);
+
+  useEffect(() => {
+    if (visible && initialAmountXaf) { setAmountText(String(initialAmountXaf)); setStep("mobile"); }
+  }, [visible, initialAmountXaf]);
 
   const close = () => { setStep("method"); setNotice(null); setLaunched(null); setAmountText(""); onClose(); };
 
@@ -103,6 +108,7 @@ export function BuyCreditsSheet({ visible, onClose }: { visible: boolean; onClos
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: 32, gap: 12 }}>
           {step === "method" ? <>
+            <Text translate={false} style={[ui.body, { textAlign: "center", fontWeight: "700" }]}>{PAYMENT_METHODS_BADGE}</Text>
             <PrimaryButton title="Mobile Money" icon="phone-portrait-outline" onPress={() => setStep("mobile")} />
             <PrimaryButton title="Crypto" icon="logo-bitcoin" secondary onPress={() => setStep("crypto")} />
           </> : null}
@@ -113,6 +119,17 @@ export function BuyCreditsSheet({ visible, onClose }: { visible: boolean; onClos
               <PrimaryButton style={{ flex: 1 }} title="Airtel Money" secondary={operator !== "airtel"} onPress={() => { setOperator("airtel"); setNotice(null); }} />
             </View>
             <>
+              <Text style={[ui.body, { fontWeight: "700" }]}>Packs rapides</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }} testID="quick-starter-packs">
+                {QUICK_STARTER_PACKS_XAF.map((pack) => {
+                  const selected = topUp.ok && topUp.amountXaf === pack;
+                  return <Pressable key={pack} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={t("{0} FCFA", number(pack))}
+                    onPress={() => { setAmountText(String(pack)); setNotice(null); }}
+                    style={{ borderRadius: 12, borderWidth: 1.5, borderColor: selected ? KAM.violet : KAM.border, backgroundColor: selected ? KAM.selection : KAM.surfaceStrong, paddingHorizontal: 14, paddingVertical: 10 }}>
+                    <Text translate={false} style={{ color: KAM.text, fontWeight: "800", fontSize: 14 }}>{t("{0} FCFA", number(pack))}</Text>
+                  </Pressable>;
+                })}
+              </View>
               <Field label="Montant à recharger (FCFA)" value={amountText} onChangeText={setAmountText} placeholder="De 100 à 50 000" keyboardType="number-pad" maxLength={9} />
               {topUp.ok ? <>
                 <Text translate={false} style={ui.cardTitle}>{t("Vous payez {0} FCFA", number(topUp.amountXaf))}</Text>

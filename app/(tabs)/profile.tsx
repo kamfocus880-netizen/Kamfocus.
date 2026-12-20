@@ -19,6 +19,8 @@ import { getTRPCProxyClient, trpc } from "@/lib/trpc";
 import { isManualCode, MANUAL_CODE_DIGITS } from "@/shared/auth";
 import { useThemeContext } from "@/lib/theme-provider";
 import type { AppLocale } from "@/lib/localization/core";
+import { CreatorStatusLine } from "@/components/creator-status-line";
+import { PaymentMethodsBadge } from "@/components/low-credit-banner";
 
 const ADMIN_WHATSAPP = "https://wa.me/23566698848";
 const SUPPORT_EMAIL = "kamfocus880@gmail.com";
@@ -254,6 +256,8 @@ export default function ProfileScreen() {
             <Text style={ui.cardTitle}>{t("Mes crédits")}</Text>
             <Text translate={false} style={ui.number}>{number(wallet.data?.balanceCredits ?? 0)}</Text>
           </View>
+          <CreatorStatusLine />
+          <PaymentMethodsBadge />
           <PrimaryButton title={t("Acheter des crédits")} icon="wallet-outline" onPress={() => setBuyOpen(true)} />
           <SettingsSection title="Historique" icon="receipt-outline">
             <WalletHistory />

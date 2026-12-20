@@ -9,6 +9,10 @@ import { trpc } from "@/lib/trpc";
 import { airtelStatusLabel, buildMoovDialUri, buildMoovUssd, moovStatusLabel, paymentReferenceSchema, type AirtelRequestStatus, type MoovRequestStatus } from "@/shared/payments";
 import { CryptoRequestsList } from "@/components/crypto-payments";
 import { BuyCreditsSheet } from "@/components/buy-credits-sheet";
+import { CreatorPlanCard } from "@/components/creator-plan-card";
+import { PaymentMethodsBadge } from "@/components/low-credit-banner";
+import { ProServiceCard } from "@/components/pro-service-card";
+import { QUICK_STARTER_PACKS_XAF } from "@/shared/monetization";
 import { PaymentProofActions } from "@/components/payment-proof-actions";
 
 type RequestView = { id: string; amountXaf: number; quotedCredits: number | null; status: AirtelRequestStatus; transactionReference: string | null; createdAt: Date | string; acceptedAt: Date | string | null; quoteExpiresAt: Date | string | null };
@@ -92,7 +96,9 @@ function MoovRequestCard({ item, recipient }: { item: MoovRequestView; recipient
 export default function CreditsScreen() {
   useThemeContext();
   const { serverAuthenticated, serverAuthLoading } = useAuth();
+  const { number } = useLocalization();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetAmount, setSheetAmount] = useState<number | null>(null);
   const wallet = trpc.wallet.summary.useQuery(undefined, { enabled: serverAuthenticated, refetchInterval: serverAuthenticated ? 15_000 : false });
   const requests = trpc.wallet.airtelRequests.useQuery(undefined, { enabled: serverAuthenticated, refetchInterval: serverAuthenticated ? 15_000 : false });
   const moovRequests = trpc.wallet.moovRequests.useQuery(undefined, { enabled: serverAuthenticated, refetchInterval: serverAuthenticated ? 15_000 : false });
@@ -106,9 +112,15 @@ export default function CreditsScreen() {
     <PrimaryButton title="Retour" secondary icon="arrow-back-outline" onPress={() => router.back()} />
     <GlassCard>
       <Text style={ui.cardTitle}>Mon solde</Text><Text style={ui.number}>{wallet.data?.balanceCredits ?? "…"}</Text><Text style={ui.body}>crédits disponibles</Text>
-      <PrimaryButton title="Acheter des crédits" icon="wallet-outline" onPress={() => setSheetOpen(true)} />
+      <PaymentMethodsBadge />
+      <Text style={[ui.body, { fontWeight: "700" }]}>Packs rapides · 1 crédit = 1 FCFA</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }} testID="credits-quick-packs">
+        {QUICK_STARTER_PACKS_XAF.map((pack) => <PrimaryButton key={pack} title={`${number(pack)} FCFA`} secondary onPress={() => { setSheetAmount(pack); setSheetOpen(true); }} style={{ flexGrow: 1 }} />)}
+      </View>
+      <PrimaryButton title="Acheter des crédits" icon="wallet-outline" onPress={() => { setSheetAmount(null); setSheetOpen(true); }} />
       <PrimaryButton title="Actualiser mon solde" secondary onPress={() => void wallet.refetch()} disabled={wallet.isFetching} />
     </GlassCard>
+    <CreatorPlanCard onPay={(price) => { setSheetAmount(price); setSheetOpen(true); }} />
     <View style={ui.spread}><Text style={ui.cardTitle}>Mes demandes</Text><PrimaryButton title="Actualiser" secondary disabled={requests.isFetching || moovRequests.isFetching} onPress={() => { void requests.refetch(); void moovRequests.refetch(); void wallet.refetch(); }} /></View>
     {requests.isLoading || moovRequests.isLoading ? <ActivityIndicator color={KAM.violet} /> : null}
     {requests.error || moovRequests.error ? <InlineNotice tone="warning">Certaines demandes ne peuvent pas être chargées. Réessayez.</InlineNotice> : null}
@@ -116,6 +128,7 @@ export default function CreditsScreen() {
     {requests.data?.map((item: RequestView) => <AirtelRequestCard key={`airtel-${item.id}`} item={item} />)}
     {moovItems.map((item: MoovRequestView) => <MoovRequestCard key={`moov-${item.id}`} item={item} recipient={moovRecipient} />)}
     <CryptoRequestsList />
-    <BuyCreditsSheet visible={sheetOpen} onClose={() => setSheetOpen(false)} />
+    <ProServiceCard />
+    <BuyCreditsSheet visible={sheetOpen} initialAmountXaf={sheetAmount} onClose={() => { setSheetOpen(false); setSheetAmount(null); }} />
   </Screen>;
 }

@@ -81,6 +81,14 @@ import { AdminCreditBonusError, grantAdminCreditBonus } from "./services/admin-c
 import { AccountDeletionError, DELETE_CONFIRMATION, deleteAccount } from "./services/account-deletion";
 import { ProfileError, getProfile, getWalletHistory, removeAvatar, setAvatar, setNotificationPrefs, updateDisplayName } from "./services/profile";
 import { getPushPublicKey, getWebPushStatus, removeWebPushSubscription, saveWebPushSubscription, sendTestPush, sendWelcomeEngagementPush } from "./services/push-notifications";
+import {
+  CreatorSubscriptionError, activateCreatorSubscription, cancelCreatorRequest, getAdEligibility, getCreatorStatusForUser,
+  listCreatorSubscriptionsForAdmin, listProOrders, loadMonetizationSettings, renewCreatorForUser, requestCreatorSubscription,
+  revokeCreatorSubscription, saveMonetizationSettings, updateProOrderStatus,
+} from "./services/monetization";
+import {
+  CREATOR_PAYMENT_METHODS, PRO_ORDER_STATUSES, normalizeAdsenseClientId, normalizeSponsorUrl, normalizeWhatsappNumber, shouldShowAdsInApp,
+} from "../shared/monetization";
 import { claimReferral, getReferralSummary } from "./services/referrals";
 import { simpleSignupSchema } from "../shared/simple-signup";
 import { registerSimplePhoneAccount, SimpleSignupError } from "./services/simple-signup";
@@ -970,6 +978,86 @@ export const appRouter = router({
     unsubscribeWebPush: verifiedProcedure.input(z.object({ endpoint: z.string().url().max(2000) }))
       .mutation(({ ctx, input }) => removeWebPushSubscription(ctx.user.id, input.endpoint)),
     sendTestPush: verifiedProcedure.mutation(({ ctx }) => sendTestPush(ctx.user.id)),
+  }),
+  monetization: router({
+    /** Droit d’afficher une publicité dans l’application : compte gratuit n’ayant jamais acheté et sans pack Créateur actif. */
+    adEligibility: verifiedProcedure.query(async ({ ctx }) => {
+      const eligibility = await getAdEligibility(ctx.user.id);
+      return { ...eligibility, showAds: shouldShowAdsInApp({ authenticated: true, ...eligibility }) };
+    }),
+    creatorStatus: verifiedProcedure.query(({ ctx }) => getCreatorStatusForUser(ctx.user.id)),
+    requestCreator: verifiedProcedure.input(z.object({
+      paymentMethod: z.enum(CREATOR_PAYMENT_METHODS),
+      paymentReference: z.string().trim().max(80).optional(),
+    }).strict()).mutation(async ({ ctx, input }) => {
+      try {
+        return await requestCreatorSubscription({ userId: ctx.user.id, ...input });
+      } catch (error) {
+        if (error instanceof CreatorSubscriptionError) throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+        throw error;
+      }
+    }),
+    cancelCreatorRequest: verifiedProcedure.input(z.object({ id: z.number().int().positive() }).strict())
+      .mutation(({ ctx, input }) => cancelCreatorRequest(ctx.user.id, input.id)),
+    adminSettings: adminProcedure.query(() => loadMonetizationSettings()),
+    adminSaveSettings: adminProcedure.input(z.object({
+      adsenseClientId: z.string().max(60).optional(),
+      sponsorEnabled: z.boolean().optional(),
+      sponsorTitle: z.string().max(80).optional(),
+      sponsorText: z.string().max(240).optional(),
+      sponsorUrl: z.string().max(500).optional(),
+      sponsorCta: z.string().max(40).optional(),
+      proWhatsapp: z.string().max(30).optional(),
+      creatorPriceXaf: z.number().int().min(100).max(1_000_000).optional(),
+      creatorCredits: z.number().int().min(0).max(1_000_000).optional(),
+      creatorDays: z.number().int().min(1).max(366).optional(),
+    }).strict()).mutation(async ({ input }) => {
+      const values: Record<string, string> = {};
+      if (input.adsenseClientId !== undefined) {
+        const id = normalizeAdsenseClientId(input.adsenseClientId);
+        if (id === null) throw new TRPCError({ code: "BAD_REQUEST", message: "Identifiant AdSense invalide : il doit ressembler à ca-pub- suivi de 16 chiffres." });
+        values.adsenseClientId = id;
+      }
+      if (input.proWhatsapp !== undefined) {
+        const phone = normalizeWhatsappNumber(input.proWhatsapp);
+        if (phone === null) throw new TRPCError({ code: "BAD_REQUEST", message: "Numéro WhatsApp invalide : utilisez le format international, par exemple +235 …" });
+        values.proWhatsapp = phone;
+      }
+      if (input.sponsorUrl !== undefined) {
+        const url = normalizeSponsorUrl(input.sponsorUrl);
+        if (url === null) throw new TRPCError({ code: "BAD_REQUEST", message: "Lien du sponsor invalide : utilisez une adresse https:// ou un chemin /…" });
+        values.sponsorUrl = url;
+      }
+      if (input.sponsorEnabled !== undefined) values.sponsorEnabled = input.sponsorEnabled ? "true" : "false";
+      for (const key of ["sponsorTitle", "sponsorText", "sponsorCta"] as const) if (input[key] !== undefined) values[key] = input[key]!.trim();
+      for (const key of ["creatorPriceXaf", "creatorCredits", "creatorDays"] as const) if (input[key] !== undefined) values[key] = String(input[key]);
+      return saveMonetizationSettings(values);
+    }),
+    adminCreatorList: adminProcedure.input(z.object({ filter: z.enum(["pending", "active", "all"]).default("all") }).optional())
+      .query(({ input }) => listCreatorSubscriptionsForAdmin(input?.filter ?? "all")),
+    adminCreatorActivate: adminProcedure.input(z.object({ id: z.number().int().positive() }).strict())
+      .mutation(async ({ ctx, input }) => {
+        try { return await activateCreatorSubscription({ id: input.id, adminUserId: ctx.user.id }); }
+        catch (error) { if (error instanceof CreatorSubscriptionError) throw new TRPCError({ code: "BAD_REQUEST", message: error.message }); throw error; }
+      }),
+    adminCreatorRenew: adminProcedure.input(z.object({ userId: z.number().int().positive(), paymentMethod: z.enum(CREATOR_PAYMENT_METHODS).default("airtel") }).strict())
+      .mutation(async ({ ctx, input }) => {
+        try { return await renewCreatorForUser({ ...input, adminUserId: ctx.user.id }); }
+        catch (error) { if (error instanceof CreatorSubscriptionError) throw new TRPCError({ code: "BAD_REQUEST", message: error.message }); throw error; }
+      }),
+    adminCreatorRevoke: adminProcedure.input(z.object({ id: z.number().int().positive(), reject: z.boolean().default(false) }).strict())
+      .mutation(async ({ ctx, input }) => {
+        try { return await revokeCreatorSubscription({ ...input, adminUserId: ctx.user.id }); }
+        catch (error) { if (error instanceof CreatorSubscriptionError) throw new TRPCError({ code: "BAD_REQUEST", message: error.message }); throw error; }
+      }),
+    adminProOrders: adminProcedure.input(z.object({ status: z.enum([...PRO_ORDER_STATUSES, "all"]).default("all") }).optional())
+      .query(({ input }) => listProOrders(input?.status ?? "all")),
+    adminUpdateProOrder: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(PRO_ORDER_STATUSES) }).strict())
+      .mutation(async ({ input }) => {
+        const updated = await updateProOrderStatus(input.id, input.status);
+        if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Commande introuvable." });
+        return updated;
+      }),
   }),
   referrals: router({
     summary: verifiedProcedure.query(({ ctx }) => getReferralSummary(ctx.user.id)),

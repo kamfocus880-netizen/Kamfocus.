@@ -98,6 +98,11 @@ export function InviteFriendsModal() {
     await copyLink();
   };
 
+  const shareFacebook = async () => {
+    const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
+    try { await Linking.openURL(fbUrl); } catch { await copyLink(); }
+  };
+
   const shareWhatsApp = async () => {
     const waUrl = `https://wa.me/?text=${encodeURIComponent(`${shareText} ${shareUrl}`)}`;
     try { await Linking.openURL(waUrl); } catch { await copyLink(); }
@@ -144,6 +149,9 @@ export function InviteFriendsModal() {
               </View>
 
               <PrimaryButton title="Partager le lien" icon="share-social-outline" onPress={() => void nativeShare()} />
+              <View style={styles.secondaryRow}>
+                <PrimaryButton title="Facebook" icon="logo-facebook" secondary onPress={() => void shareFacebook()} style={{ flex: 1 }} />
+              </View>
               <View style={styles.secondaryRow}>
                 <PrimaryButton title="Copier le lien" icon="copy-outline" secondary onPress={() => void copyLink()} style={{ flex: 1 }} />
                 <PrimaryButton title="WhatsApp" icon="logo-whatsapp" secondary onPress={() => void shareWhatsApp()} style={{ flex: 1 }} />
