@@ -10,7 +10,7 @@ export function CreatorStatusLine() {
   const { serverAuthenticated } = useAuth();
   const status = trpc.monetization.creatorStatus.useQuery(undefined, { enabled: serverAuthenticated, staleTime: 30_000 });
   if (!serverAuthenticated || !status.data) return null;
-  if (status.data.active) return <><Pill tone="success">★ CRÉATEUR</Pill><Text translate={false} style={ui.body}>{t("Pack Créateur actif jusqu’au {0} · zéro publicité.", date(status.data.active.expiresAt ?? status.data.active.createdAt))}</Text></>;
+  if (status.data.active) return <><Pill tone="success">CRÉATEUR</Pill><Text translate={false} style={ui.body}>{t("Pack Créateur actif jusqu’au {0} · zéro publicité.", date(status.data.active.expiresAt ?? status.data.active.createdAt))}</Text></>;
   if (status.data.pending) return <Pill tone="warning">PACK CRÉATEUR EN ATTENTE</Pill>;
   return null;
 }

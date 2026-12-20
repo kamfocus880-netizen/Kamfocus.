@@ -3,6 +3,7 @@ import { AppState, Image, Linking, Modal, Platform, ScrollView, StyleSheet, View
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import { KAM } from "@/components/kam-focus-ui";
+import { useThemeContext } from "@/lib/theme-provider";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import { getApiBaseUrl } from "@/constants/app";
 import {
@@ -52,6 +53,8 @@ async function readSnooze(): Promise<{ versionCode: number; at: number } | null>
  * « Plus tard » (mise à jour facultative seulement) masque l’écran 6 h.
  */
 export function ApkUpdateModal() {
+  useThemeContext();
+  const styles = makeStyles();
   const { isRTL, t } = useLocalization();
   const [update, setUpdate] = useState<AppUpdateInfo | null>(null);
   const [opening, setOpening] = useState(false);
@@ -156,7 +159,8 @@ export function ApkUpdateModal() {
   );
 }
 
-const styles = StyleSheet.create({
+function makeStyles() {
+  return StyleSheet.create({
   backdrop: { flex: 1, alignItems: "center", justifyContent: "center", padding: 20, backgroundColor: "rgba(10, 20, 40, 0.72)" },
   card: { width: "100%", maxWidth: 380, alignItems: "center", gap: 12, padding: 22, borderRadius: 24, borderWidth: 1, borderColor: KAM.border, backgroundColor: KAM.surface },
   iconRing: { width: 92, height: 92, borderRadius: 26, padding: 4, backgroundColor: "#FFFFFF", borderWidth: 2, borderColor: KAM.violet, alignItems: "center", justifyContent: "center", overflow: "hidden" },
@@ -168,16 +172,17 @@ const styles = StyleSheet.create({
   badgeOldText: { color: KAM.muted, fontSize: 13, fontWeight: "700" },
   arrow: { color: KAM.violet, fontSize: 18, fontWeight: "800" },
   badgeNew: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: KAM.violet },
-  badgeNewText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+  badgeNewText: { color: KAM.onPrimary, fontSize: 13, fontWeight: "800" },
   mandatory: { color: "#B45309", fontSize: 12, fontWeight: "700", textAlign: "center" },
   notes: { alignSelf: "stretch", gap: 6, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: KAM.border, backgroundColor: "rgba(109, 93, 246, 0.06)" },
   notesTitle: { color: KAM.text, fontSize: 13, fontWeight: "800" },
   notesText: { color: KAM.text, fontSize: 13, lineHeight: 19 },
   actions: { alignSelf: "stretch", gap: 8, marginTop: 2 },
   primary: { minHeight: 50, borderRadius: 14, alignItems: "center", justifyContent: "center", paddingHorizontal: 14, backgroundColor: KAM.violet },
-  primaryText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
+  primaryText: { color: KAM.onPrimary, fontSize: 15, fontWeight: "800" },
   secondary: { minHeight: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", paddingHorizontal: 14, borderWidth: 1, borderColor: KAM.border },
   secondaryText: { color: KAM.muted, fontSize: 13, fontWeight: "700" },
   hint: { color: KAM.muted, fontSize: 11, lineHeight: 16, textAlign: "center" },
   pressed: { opacity: 0.85 },
 });
+}

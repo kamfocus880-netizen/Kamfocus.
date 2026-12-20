@@ -1,3 +1,4 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useThemeContext } from "@/lib/theme-provider";
 import { LowCreditBanner, PaymentMethodsBadge } from "@/components/low-credit-banner";
 import { MonetizationSlot } from "@/components/monetization-slot";
@@ -218,7 +219,7 @@ export default function PhotosScreen() {
             onPress={() => setConsent((checked) => !checked)}
             style={{ paddingVertical: 5 }}
           >
-            <Text style={ui.body}>{consent ? "☑" : "☐"} J’autorise l’envoi de ces photos pour traitement et confirme avoir le droit de les utiliser.</Text>
+            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 9 }}><Ionicons name={consent ? "checkbox" : "square-outline"} size={21} color={consent ? KAM.violet : KAM.muted} accessibilityElementsHidden importantForAccessibility="no" /><Text style={[ui.body, { flex: 1 }]}>J’autorise l’envoi de ces photos pour traitement et confirme avoir le droit de les utiliser.</Text></View>
           </Pressable>
           <InlineNotice tone="muted">L’original n’est pas remplacé. Un visage ou un détail peut changer; gardez votre photo source.</InlineNotice>
         </>}

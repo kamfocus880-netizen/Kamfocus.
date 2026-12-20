@@ -3,9 +3,12 @@ import { Platform, StyleSheet, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LocalizedText as Text } from "@/lib/localization/runtime";
 import { KAM } from "@/components/kam-focus-ui";
+import { useThemeContext } from "@/lib/theme-provider";
 
 /** Bandeau discret de secours réseau : informe l’utilisateur hors ligne et disparaît automatiquement au retour du réseau. */
 export function NetworkStatusBanner() {
+  useThemeContext();
+  const styles = makeStyles();
   const [offline, setOffline] = useState(false);
 
   useEffect(() => {
@@ -26,14 +29,15 @@ export function NetworkStatusBanner() {
   return (
     <View style={styles.wrap} pointerEvents="none">
       <View style={styles.pill}>
-        <Ionicons name="cloud-offline-outline" size={15} color="#FFFFFF" />
+        <Ionicons name="cloud-offline-outline" size={15} color={KAM.onPrimary} />
         <Text style={styles.text}>Connexion interrompue — reconnexion automatique…</Text>
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+function makeStyles() {
+  return StyleSheet.create({
   wrap: {
     position: "absolute",
     top: 10,
@@ -54,8 +58,9 @@ const styles = StyleSheet.create({
     borderColor: KAM.violet,
   },
   text: {
-    color: "#FFFFFF",
+    color: KAM.onPrimary,
     fontSize: 12,
     fontWeight: "700",
   },
 });
+}

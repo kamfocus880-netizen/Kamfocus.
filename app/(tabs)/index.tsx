@@ -1,3 +1,4 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useThemeContext } from "@/lib/theme-provider";
 import { useLayoutEffect, useState } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
@@ -163,7 +164,7 @@ export default function HomeScreen() {
       {serverAuthenticated ? <HomeRulesModal /> : null}
       <View style={ui.spread}>
         <View style={ui.row}>
-          <View style={{ width: 44, height: 44, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: KAM.selection }}><Text style={{ fontSize: 23 }}>✦</Text></View>
+          <View style={{ width: 44, height: 44, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: KAM.selection }}><Ionicons name="sparkles-outline" size={22} color={KAM.violet} accessibilityElementsHidden importantForAccessibility="no" /></View>
           <View>
             <SmallLabel>LE FIL DE LA COMMUNAUTÉ</SmallLabel>
             <Text style={{ color: KAM.text, fontSize: 19, fontWeight: "800" }}>Kam Focus</Text>

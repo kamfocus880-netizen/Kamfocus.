@@ -9,8 +9,8 @@
   "orientation": "portrait",
   "lang": "fr",
   "dir": "auto",
-  "background_color": "#0F0B1E",
-  "theme_color": "#7654C8",
+  "background_color": "#08090D",
+  "theme_color": "#08090D",
   "icons": [
     {
       "src": "/icon-192.png",

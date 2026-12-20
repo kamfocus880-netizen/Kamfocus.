@@ -3,15 +3,15 @@ import { SITE_ORIGIN } from "@/shared/seo";
 import Head from "expo-router/head";
 
 export const LEGAL_PAGE_STYLE = `
-.kf-legal{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",Arial,sans-serif;color:#10233b;background:#f6f9fc;margin:0;line-height:1.6}
+.kf-legal{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",Arial,sans-serif;color:#F8F6F1;background:#08090D;color-scheme:dark;margin:0;line-height:1.6}
 .kf-legal main{max-width:820px;margin:0 auto;padding:28px 20px 40px}
-.kf-legal .brand{font-size:20px;font-weight:800;margin:0 0 18px}
+.kf-legal .brand{font-size:20px;font-weight:800;margin:0 0 18px;color:#F3D37A;letter-spacing:.06em}
 .kf-legal h1{font-size:28px;margin:0 0 6px}
 .kf-legal h2{font-size:18px;margin:22px 0 6px}
 .kf-legal p{margin:0 0 8px;font-size:15px}
-.kf-legal .meta{color:#5b6b7f;font-size:14px}
+.kf-legal .meta{color:#A7AEBC;font-size:14px}
 .kf-legal nav{margin-top:28px;display:flex;flex-wrap:wrap;gap:16px}
-.kf-legal a{color:#0b6fa4;font-weight:700;text-decoration:underline}
+.kf-legal a{color:#F3D37A;font-weight:700;text-decoration:underline}
 `;
 
 /** Plain HTML fallback rendered into the static export, so crawlers and browsers without JavaScript read the legal text. */

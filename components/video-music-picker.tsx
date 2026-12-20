@@ -142,7 +142,7 @@ export function VideoMusicPreviewCard({
         onPress={togglePlay}
         style={({ pressed }) => [styles.playButton, pressed && styles.pressed]}
       >
-        <Ionicons name={playing ? "pause" : "play"} size={18} color="#FFFFFF" />
+        <Ionicons name={playing ? "pause" : "play"} size={18} color={KAM.onPrimary} />
       </Pressable>
       <View style={styles.info}>
         <Text translate={false} numberOfLines={1} style={styles.name}>{music.name}</Text>

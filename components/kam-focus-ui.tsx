@@ -38,7 +38,7 @@ export function ScreenHeader({
     <View style={styles.header}>
       <View style={styles.brandRow}>
         <View style={styles.brandChip}>
-          <Ionicons name="cloud" size={14} color={KAM.violet} />
+          <Ionicons name="diamond-outline" size={14} color={KAM.violet} accessibilityElementsHidden importantForAccessibility="no" />
           <Text translate={false} style={styles.brandName}>KAM FOCUS</Text>
         </View>
         <View style={[ui.row, { gap: 10 }]}>
@@ -133,7 +133,7 @@ export function PrimaryButton({
         style,
       ]}
     >
-      {icon ? <Ionicons name={icon} size={18} color={disabled || secondary ? KAM.muted : "#FFFFFF"} /> : null}
+      {icon ? <Ionicons name={icon} size={18} color={disabled || secondary ? KAM.muted : KAM.onPrimary} /> : null}
       <Text style={[styles.buttonText, secondary && styles.buttonTextSecondary, disabled && styles.buttonTextDisabled]}>{title}</Text>
     </Pressable>
   );
@@ -276,13 +276,13 @@ function makeStyles() {
     eyebrow: { color: KAM.violetDark, fontSize: 10, fontWeight: "800", letterSpacing: 1.5 },
     title: { color: KAM.text, fontSize: 29, fontWeight: "800", letterSpacing: -0.7 },
     subtitle: { color: KAM.muted, fontSize: 14, lineHeight: 21, maxWidth: 420 },
-    card: { borderRadius: 20, padding: 18, backgroundColor: KAM.surface, borderWidth: 1, borderColor: KAM.border, gap: 13, shadowColor: KAM.text, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.08, shadowRadius: 9, elevation: 2 },
+    card: { borderRadius: 20, padding: 18, backgroundColor: KAM.surface, borderWidth: 1, borderColor: KAM.border, gap: 13, shadowColor: "#000000", shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.18, shadowRadius: 14, elevation: 2 },
     button: { minHeight: 50, paddingHorizontal: 18, paddingVertical: 13, borderRadius: 15, backgroundColor: KAM.violet, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 9 },
     buttonSecondary: { backgroundColor: KAM.surfaceStrong, borderWidth: 1, borderColor: KAM.border },
     buttonDisabled: { backgroundColor: KAM.surfaceStrong, borderWidth: 1, borderColor: KAM.border },
     buttonTextDisabled: { color: KAM.muted },
     buttonPressed: { transform: [{ scale: 0.985 }], opacity: 0.9 },
-    buttonText: { color: "#FFFFFF", fontWeight: "800", fontSize: 14 },
+    buttonText: { color: KAM.onPrimary, fontWeight: "800", fontSize: 14 },
     buttonTextSecondary: { color: KAM.text },
     pill: { alignSelf: "flex-start", borderWidth: 1, borderRadius: 100, paddingHorizontal: 10, paddingVertical: 5 },
     pillText: { fontSize: 11, fontWeight: "700" },

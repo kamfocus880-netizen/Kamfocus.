@@ -40,7 +40,7 @@ export function AppErrorFallback({ error, retry }: { error: Error; retry: () => 
         <Text style={{ fontSize: 22, fontWeight: "700", color: colors.text }}>{t(ERROR_FALLBACK_TITLE)}</Text>
         <Text style={{ fontSize: 15, lineHeight: 22, color: colors.muted }}>{t(ERROR_FALLBACK_BODY)}</Text>
         <Pressable accessibilityRole="button" onPress={() => void retry()} style={{ backgroundColor: colors.violet, borderRadius: 14, paddingVertical: 14, alignItems: "center" }}>
-          <Text style={{ color: "#FFFFFF", fontSize: 16, fontWeight: "700" }}>{t("Réessayer")}</Text>
+          <Text style={{ color: colors.onPrimary, fontSize: 16, fontWeight: "700" }}>{t("Réessayer")}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={goHome} style={{ borderRadius: 14, paddingVertical: 12, alignItems: "center", borderWidth: 1, borderColor: colors.border }}>
           <Text style={{ color: colors.violetDark, fontSize: 15, fontWeight: "600" }}>{t("Retour à l’accueil")}</Text>

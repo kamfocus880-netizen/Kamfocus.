@@ -8,9 +8,10 @@ function reader(values: Record<string, string>) {
 }
 
 describe("thème par défaut", () => {
-  it("l’ancien thème violet est le thème par défaut", () => {
+  it("le thème luxe noir & or est le thème par défaut", () => {
     expect(DEFAULT_APP_THEME).toBe("classic");
-    expect(CLASSIC_THEME.violet).toBe("#7654C8");
+    expect(CLASSIC_THEME.violet).toBe("#D4AF37");
+    expect(CLASSIC_THEME.background).toBe("#08090D");
   });
 
   it("sans choix enregistré, aucun thème n’est imposé (le défaut s’applique)", async () => {

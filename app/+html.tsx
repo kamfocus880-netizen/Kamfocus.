@@ -41,10 +41,13 @@ export const HOME_STRUCTURED_DATA = {
   ],
 } as const;
 
+/** Fond obsidienne et sélection dorée avant même le rendu React (évite un flash clair au chargement). */
+const LUXURY_BASE_CSS = "html,body{background-color:#08090D;color:#F8F6F1}::selection{background:rgba(212,175,55,.35);color:#F8F6F1}html{scrollbar-color:rgba(212,175,55,.45) #0F1118}input,textarea{caret-color:#D4AF37}";
+
 const HOME_STRUCTURED_DATA_JSON = JSON.stringify(HOME_STRUCTURED_DATA).replace(/</g, "\\u003c");
 
 /** Pages publiques de présentation, liées discrètement pour les robots et les navigateurs sans JavaScript. */
-const SEO_LINKS_CSS = "#kf-seo-links{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:960px;margin:24px auto;padding:16px 20px;text-align:center;font-size:14px;color:#5d5578}#kf-seo-links a{color:#7654C8;font-weight:600;margin:0 8px}";
+const SEO_LINKS_CSS = "#kf-seo-links{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:960px;margin:24px auto;padding:16px 20px;text-align:center;font-size:14px;color:#A7AEBC;background:#08090D}#kf-seo-links a{color:#F3D37A;font-weight:600;margin:0 8px}";
 
 /**
  * Static HTML shell of the web export. The site is French by default (language detection then
@@ -59,7 +62,7 @@ export default function Root({ children }: PropsWithChildren) {
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
-        <meta name="theme-color" content="#7654C8" />
+        <meta name="theme-color" content="#08090D" />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
         <link rel="manifest" href="/manifest.json" />
@@ -88,6 +91,7 @@ export default function Root({ children }: PropsWithChildren) {
           <style>{SEO_LINKS_CSS}</style>
         </noscript>
         <ScrollViewStyleReset />
+        <style id="kf-luxury-base" dangerouslySetInnerHTML={{ __html: LUXURY_BASE_CSS }} />
       </head>
       <body>
         <div id="kf-loader" role="progressbar" aria-label="Kam Focus">

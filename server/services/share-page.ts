@@ -33,31 +33,31 @@ export type SharePageInput = {
 };
 
 const STYLE = `
-:root{color-scheme:light}*{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:#F6F4FB;color:#30254B;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Arabic","Noto Sans Bengali",sans-serif;display:flex;flex-direction:column;align-items:center}
-header{width:100%;max-width:560px;padding:16px 18px 6px;font-weight:800;letter-spacing:.4px;color:#4E318F;font-size:18px}
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#08090D;color:#F8F6F1;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Arabic","Noto Sans Bengali",sans-serif;display:flex;flex-direction:column;align-items:center}
+header{width:100%;max-width:560px;padding:16px 18px 6px;font-weight:800;letter-spacing:.4px;color:#F3D37A;font-size:18px;letter-spacing:1.2px}
 main{width:100%;max-width:560px;padding:8px 18px 28px;display:flex;flex-direction:column;gap:14px}
 h1{font-size:20px;line-height:1.3;margin:6px 0 0}
-p{margin:0;line-height:1.5;color:#655A76;overflow-wrap:anywhere}
-.stage{position:relative;border-radius:18px;overflow:hidden;background:#08050C;display:flex;align-items:center;justify-content:center;min-height:200px}
-.stage video,.stage img{display:block;width:100%;max-height:72vh;object-fit:contain;background:#08050C}
-.stage audio{width:100%;padding:12px;background:#fff}
-.music{background:linear-gradient(135deg,#4E318F,#7654C8);flex-direction:column;padding-top:0}
+p{margin:0;line-height:1.5;color:#A7AEBC;overflow-wrap:anywhere}
+.stage{position:relative;border-radius:18px;overflow:hidden;background:#05060A;display:flex;align-items:center;justify-content:center;min-height:200px}
+.stage video,.stage img{display:block;width:100%;max-height:72vh;object-fit:contain;background:#05060A}
+.stage audio{width:100%;padding:12px;background:#0F1118}
+.music{background:linear-gradient(135deg,#161924,#3A2F14);flex-direction:column;padding-top:0}
 .music img{max-height:300px}
-.play{position:absolute;inset:0;margin:auto;width:76px;height:76px;border:0;border-radius:50%;background:rgba(118,84,200,.94);color:#fff;font-size:0;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 24px rgba(0,0,0,.35)}
-.play::before{content:"";margin-inline-start:6px;border-style:solid;border-width:15px 0 15px 25px;border-color:transparent transparent transparent #fff}
+.play{position:absolute;inset:0;margin:auto;width:76px;height:76px;border:0;border-radius:50%;background:rgba(212,175,55,.95);color:#0B0B0F;font-size:0;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.play::before{content:"";margin-inline-start:6px;border-style:solid;border-width:15px 0 15px 25px;border-color:transparent transparent transparent #0B0B0F}
 [dir=rtl] .play::before{margin-inline-start:0;margin-inline-end:6px}
 .play[hidden]{display:none}
 .actions{display:flex;flex-direction:column;gap:10px}
-.btn{display:flex;align-items:center;justify-content:center;min-height:52px;padding:12px 18px;border-radius:15px;font-size:16px;font-weight:800;text-decoration:none;text-align:center;border:1px solid rgba(91,67,145,.3)}
-.btn.primary{background:#7654C8;border-color:#7654C8;color:#fff}
-.btn.secondary{background:#fff;color:#4E318F}
+.btn{display:flex;align-items:center;justify-content:center;min-height:52px;padding:12px 18px;border-radius:15px;font-size:16px;font-weight:800;text-decoration:none;text-align:center;border:1px solid rgba(212,175,55,.28)}
+.btn.primary{background:linear-gradient(135deg,#F3D37A,#D4AF37 55%,#B88928);border-color:#D4AF37;color:#0B0B0F}
+.btn.secondary{background:#161924;color:#F3D37A}
 .notfound{text-align:center;padding:48px 8px}
 `.replace(/\n/g, "");
 
 function layout(locale: AppLocale, head: string, body: string): string {
   const dir = isRtlLocale(locale) ? "rtl" : "ltr";
-  return `<!doctype html><html lang="${locale}" dir="${dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#7654C8"><link rel="icon" href="/favicon.ico">${head}<style>${STYLE}</style></head><body><header>Kam Focus</header>${body}<script src="/share-player.js" defer></script></body></html>`;
+  return `<!doctype html><html lang="${locale}" dir="${dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#08090D"><link rel="icon" href="/favicon.ico">${head}<style>${STYLE}</style></head><body><header>Kam Focus</header>${body}<script src="/share-player.js" defer></script></body></html>`;
 }
 
 export function renderSharePage(input: SharePageInput): string {

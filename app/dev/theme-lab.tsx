@@ -7,8 +7,8 @@ import { getAppThemePalette, type AppTheme } from "@/lib/app-theme";
 import { useThemeContext } from "@/lib/theme-provider";
 
 const themeChoices: { value: AppTheme; label: string }[] = [
-  { value: "classic", label: "Ancien thème" },
-  { value: "sky", label: "Ciel bleu" },
+  { value: "classic", label: "Luxe noir & or" },
+  { value: "sky", label: "Ivoire & or" },
 ];
 
 export default function ThemeLabScreen() {

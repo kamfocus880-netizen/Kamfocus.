@@ -1,3 +1,4 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useThemeContext } from "@/lib/theme-provider";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
@@ -413,7 +414,7 @@ export default function VideosScreen() {
           <InlineNotice>{VIDEO_SOURCE_NOTICE}</InlineNotice>
           {!selectedReferences.length ? <InlineNotice tone="warning">Ajoutez une photo du personnage. La première photo guide le personnage principal.</InlineNotice> : null}
           <Pressable accessibilityRole="checkbox" accessibilityLabel="J’ai l’autorisation d’utiliser ces contenus et l’accord des personnes représentées." accessibilityState={{ checked: sourceConsent, disabled: pending }} disabled={pending} onPress={() => setSourceConsent((value) => !value)} style={{ paddingVertical: 8 }}>
-            <Text style={ui.body}>{sourceConsent ? "☑" : "☐"} J’ai l’autorisation d’utiliser ces contenus et l’accord des personnes représentées.</Text>
+            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 9 }}><Ionicons name={sourceConsent ? "checkbox" : "square-outline"} size={21} color={sourceConsent ? KAM.violet : KAM.muted} accessibilityElementsHidden importantForAccessibility="no" /><Text style={[ui.body, { flex: 1 }]}>J’ai l’autorisation d’utiliser ces contenus et l’accord des personnes représentées.</Text></View>
           </Pressable>
         </> : null}
         {mode === "video" && !sourceVideo && selectedReferences.length > 0 ? <InlineNotice>{VIDEO_REFERENCE_NOTICE}</InlineNotice> : null}

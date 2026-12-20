@@ -220,8 +220,8 @@ describe("Page /commander-pro, sitemap et robots", () => {
     for (const needle of ['id="kf-pro-order"', 'name="name"', 'name="contact"', 'value="pub_video"', 'value="clip_musical"', 'value="pack_visuels"', 'value="musique_sur_mesure"', 'name="budget"', 'name="brief"', 'href="https://wa.me/23566698848"', 'data-kf-monetization', '/commander-pro.js']) {
       expect(html).toContain(needle);
     }
-    expect(html).toContain("#7654C8");
-    expect(html).toContain("#F6F4FB");
+    expect(html).toContain("#D4AF37");
+    expect(html).toContain("#08090D");
     expect(html).not.toContain("aggregateRating");
   });
 

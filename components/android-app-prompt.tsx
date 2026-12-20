@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Modal, Platform, StyleSheet, View } from "react-native";
 import { FocusMark, KAM } from "@/components/kam-focus-ui";
+import { useThemeContext } from "@/lib/theme-provider";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import {
   ANDROID_APK_FILE_NAME,
@@ -39,6 +40,8 @@ function isStandalone(): boolean {
  * Jamais sur iPhone, ordinateur ou application installée ; « Plus tard » la masque 24 h.
  */
 export function AndroidAppPrompt() {
+  useThemeContext();
+  const styles = makeStyles();
   const { isRTL, t } = useLocalization();
   const [open, setOpen] = useState(false);
 
@@ -116,7 +119,8 @@ export function AndroidAppPrompt() {
   );
 }
 
-const styles = StyleSheet.create({
+function makeStyles() {
+  return StyleSheet.create({
   backdrop: { flex: 1, alignItems: "center", justifyContent: "center", padding: 20, backgroundColor: "rgba(10, 20, 40, 0.6)" },
   card: {
     width: "100%",
@@ -133,8 +137,9 @@ const styles = StyleSheet.create({
   message: { color: KAM.muted, fontSize: 13, lineHeight: 19, textAlign: "center" },
   actions: { alignSelf: "stretch", gap: 8, marginTop: 4 },
   primary: { minHeight: 46, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 14, backgroundColor: KAM.violet },
-  primaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+  primaryText: { color: KAM.onPrimary, fontSize: 14, fontWeight: "800" },
   secondary: { minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 14, borderWidth: 1, borderColor: KAM.border },
   secondaryText: { color: KAM.muted, fontSize: 13, fontWeight: "700" },
   pressed: { opacity: 0.85 },
 });
+}

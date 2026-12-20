@@ -23,6 +23,7 @@ const EXAMPLE_PHOTO = require("../assets/suggestions/photo-example.jpg");
  * Montée dans la racine (app/_layout.tsx) pour suivre l’ouverture et non les changements d’écran.
  */
 export function PhotoSuggestion() {
+  const styles = makeStyles();
   useThemeContext();
   const { isRTL } = useLocalization();
   const pathname = usePathname();
@@ -123,7 +124,7 @@ export function PhotoSuggestion() {
                   style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
                 >
                   <Text style={styles.primaryText}>{"Essayer"}</Text>
-                  <Ionicons name={isRTL ? "arrow-back" : "arrow-forward"} size={17} color="#FFFFFF" />
+                  <Ionicons name={isRTL ? "arrow-back" : "arrow-forward"} size={17} color={KAM.onPrimary} />
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
@@ -141,7 +142,8 @@ export function PhotoSuggestion() {
   );
 }
 
-const styles = StyleSheet.create({
+function makeStyles() {
+  return StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: "rgba(10, 20, 40, 0.55)" },
   backdropNarrow: { justifyContent: "flex-end" },
   backdropWide: { alignItems: "center", justifyContent: "center", padding: 24 },
@@ -165,8 +167,9 @@ const styles = StyleSheet.create({
   actions: { gap: 8, marginTop: 8 },
   actionsWide: { marginTop: 14 },
   primary: { minHeight: 50, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: KAM.violet, paddingHorizontal: 18 },
-  primaryText: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
+  primaryText: { color: KAM.onPrimary, fontSize: 16, fontWeight: "800" },
   secondary: { minHeight: 46, borderRadius: 14, alignItems: "center", justifyContent: "center", paddingHorizontal: 18 },
   secondaryText: { color: KAM.muted, fontSize: 15, fontWeight: "700" },
   pressed: { opacity: 0.85 },
 });
+}

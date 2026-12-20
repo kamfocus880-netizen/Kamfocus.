@@ -1,14 +1,15 @@
 /** @type {const} */
 const themeColors = {
-  primary: { light: '#176EB5', dark: '#0a7ea4' },
-  background: { light: '#E6F6FF', dark: '#151718' },
-  surface: { light: '#FFFFFF', dark: '#1e2022' },
-  foreground: { light: '#12334B', dark: '#ECEDEE' },
-  muted: { light: '#4C6D82', dark: '#9BA1A6' },
-  border: { light: '#B8D7E8', dark: '#334155' },
-  success: { light: '#27734A', dark: '#4ADE80' },
-  warning: { light: '#805400', dark: '#FBBF24' },
-  error: { light: '#B34553', dark: '#F87171' },
+  // Palette « luxe » : clair = ivoire & or antique, sombre = obsidienne & or champagne.
+  primary: { light: '#7E5A12', dark: '#D4AF37' },
+  background: { light: '#FAF8F4', dark: '#08090D' },
+  surface: { light: '#FFFFFF', dark: '#0F1118' },
+  foreground: { light: '#1E1914', dark: '#F8F6F1' },
+  muted: { light: '#665E53', dark: '#A7AEBC' },
+  border: { light: '#D9C79C', dark: '#3A3322' },
+  success: { light: '#1F6B45', dark: '#34D399' },
+  warning: { light: '#805400', dark: '#F0B94A' },
+  error: { light: '#B34553', dark: '#F28B96' },
 };
 
 module.exports = { themeColors };

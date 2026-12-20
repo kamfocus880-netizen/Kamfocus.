@@ -6,7 +6,7 @@ import { LocalizedText, type LocalizedTextProps } from "@/lib/localization/runti
 import { GlassCard, InlineNotice, KAM, ui } from "@/components/kam-focus-ui";
 import { getApiBaseUrl } from "@/constants/app";
 
-export const KIND_COLORS = { video: "#7654C8", image: "#2F8FD8", music: "#E08A1E" } as const;
+export const KIND_COLORS = { video: "#D4AF37", image: "#9DB7E8", music: "#E08A1E" } as const;
 export const KIND_LABELS: Record<string, string> = { video: "Vidéo", image: "Photo", music: "Musique" };
 export const KIND_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = { video: "videocam-outline", image: "image-outline", music: "musical-notes-outline" };
 export const STATUS_LABELS: Record<string, string> = { completed: "Réussie", failed: "Échouée", queued: "En attente", processing: "En cours" };
@@ -140,7 +140,7 @@ export function Chips<V extends string | number>({ options, value, onChange }: {
             onPress={() => onChange(option.value)}
             style={{ paddingHorizontal: 11, paddingVertical: 7, borderRadius: 99, borderWidth: 1, borderColor: active ? KAM.violet : KAM.border, backgroundColor: active ? KAM.violet : KAM.surface }}
           >
-            <T style={{ color: active ? "#FFFFFF" : KAM.text, fontSize: 12, fontWeight: "700" }}>{option.label}</T>
+            <T style={{ color: active ? KAM.onPrimary : KAM.text, fontSize: 12, fontWeight: "700" }}>{option.label}</T>
           </Pressable>
         );
       })}

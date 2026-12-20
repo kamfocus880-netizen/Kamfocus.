@@ -22,8 +22,8 @@ const languageLabels: Record<AppLocale, string> = {
 };
 
 const themeChoices = [
-  { value: "classic", label: "Ancien thème" },
-  { value: "sky", label: "Ciel bleu" },
+  { value: "classic", label: "Luxe noir & or" },
+  { value: "sky", label: "Ivoire & or" },
 ] as const;
 
 export default function SettingsScreen() {

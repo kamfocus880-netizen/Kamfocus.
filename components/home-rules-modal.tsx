@@ -127,7 +127,7 @@ function makeStyles() {
     button: { minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 14, backgroundColor: KAM.violet },
     buttonDisabled: { opacity: 0.6 },
     buttonPressed: { opacity: 0.85 },
-    buttonText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+    buttonText: { color: KAM.onPrimary, fontSize: 13, fontWeight: "800" },
     note: { color: KAM.muted, fontSize: 11, lineHeight: 15, textAlign: "center" },
   });
 }

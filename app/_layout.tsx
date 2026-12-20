@@ -7,7 +7,8 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 import { AppState, Platform } from "react-native";
 import "@/lib/_core/nativewind-pressable";
-import { ThemeProvider } from "@/lib/theme-provider";
+import { ThemeProvider, useThemeContext } from "@/lib/theme-provider";
+
 import { LocaleProvider } from "@/lib/localization/runtime";
 import {
   SafeAreaFrameContext,
@@ -31,6 +32,12 @@ import { VerifyEmailModal } from "@/components/verify-email-modal";
 import { ApkUpdateModal } from "@/components/apk-update-modal";
 import { AppErrorFallback } from "@/components/app-error-boundary";
 import { queryRetryDelay, shouldRetryQuery } from "@/lib/query-retry";
+
+/** Icônes de barre d’état claires sur le thème obsidienne, sombres sur le thème ivoire. */
+function ThemedStatusBar() {
+  const { theme } = useThemeContext();
+  return <StatusBar style={theme === "sky" ? "dark" : "light"} />;
+}
 
 /** Écran de secours en français si un écran plante (au lieu d’une page blanche). */
 export function ErrorBoundary(props: ErrorBoundaryProps) {
@@ -149,7 +156,7 @@ export default function RootLayout() {
             <VerifyEmailModal />
             <AndroidAppPrompt />
             <ApkUpdateModal />
-            <StatusBar style="dark" />
+            <ThemedStatusBar />
           </QueryClientProvider>
         </trpc.Provider>
       </GestureHandlerRootView>

@@ -19,7 +19,7 @@ export function NotificationBell() {
       accessibilityLabel="Notifications"
       hitSlop={10}
       onPress={() => router.push("/notifications" as never)}
-      style={styles.bell}
+      style={[styles.bell, { backgroundColor: KAM.surface, borderWidth: 1, borderColor: KAM.border }]}
     >
       <Ionicons name={count > 0 ? "notifications" : "notifications-outline"} size={20} color={KAM.violet} />
       {count > 0 ? (
@@ -32,7 +32,7 @@ export function NotificationBell() {
 }
 
 const styles = StyleSheet.create({
-  bell: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF" },
+  bell: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: KAM.surface },
   badge: { position: "absolute", top: -3, right: -4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: "#E5484D", alignItems: "center", justifyContent: "center" },
   badgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "800" },
 });

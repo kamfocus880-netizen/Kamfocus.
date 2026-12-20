@@ -1,3 +1,4 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Linking, Modal, Platform, ScrollView, Share, View } from "react-native";
 import * as Crypto from "expo-crypto";
@@ -104,7 +105,7 @@ export function BuyCreditsSheet({ visible, onClose, initialAmountXaf }: { visibl
       <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, maxHeight: "88%", backgroundColor: KAM.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderColor: KAM.border, width: "100%", maxWidth: 560, alignSelf: "center" }}>
         <View style={[ui.spread, { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 8 }]}>
           <Text style={ui.cardTitle}>{title}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Fermer" onPress={close} hitSlop={12}><Text style={{ color: KAM.muted, fontSize: 22, fontWeight: "700" }} translate={false}>✕</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Fermer" onPress={close} hitSlop={12}><Ionicons name="close" size={22} color={KAM.muted} accessibilityElementsHidden importantForAccessibility="no" /></Pressable>
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: 32, gap: 12 }}>
           {step === "method" ? <>

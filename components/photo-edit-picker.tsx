@@ -237,7 +237,7 @@ function makeStyles() {
     justifyContent: "center",
     backgroundColor: KAM.cyan,
   },
-  orderText: { color: "#FFFFFF", fontSize: 10, fontWeight: "900" },
+  orderText: { color: KAM.onPrimary, fontSize: 10, fontWeight: "900" },
   chooseButton: { minHeight: 42, paddingVertical: 9, paddingHorizontal: 10 },
   disabled: { opacity: 0.45 },
   pressed: { opacity: 0.8 },

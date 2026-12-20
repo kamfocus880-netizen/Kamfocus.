@@ -139,7 +139,7 @@ export function VideoInspiration({
                 <View style={styles.iconImage}><Ionicons name={suggestion.icon ?? "sparkles-outline"} size={29} color={KAM.cyan} /></View>
               )}
               <Text translate={false} numberOfLines={2} style={styles.suggestionTitle}>{title}</Text>
-              {active ? <View style={styles.selectedMark}><Ionicons name="checkmark" size={12} color="#FFFFFF" /></View> : null}
+              {active ? <View style={styles.selectedMark}><Ionicons name="checkmark" size={12} color={KAM.onPrimary} /></View> : null}
             </Pressable>
           );
         })}

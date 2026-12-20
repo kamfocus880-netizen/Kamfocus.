@@ -3,22 +3,24 @@ import { SKY_THEME } from "@/lib/sky-theme";
 export type AppTheme = "classic" | "sky";
 export type AppThemePalette = { [Key in keyof typeof SKY_THEME]: string };
 
-/** « Ancien thème »: the historical violet palette, matching the purple logo.
- *  It is the default again since December 2026; « Ciel bleu » stays selectable. */
+/** « Luxe noir & or » : thème par défaut depuis décembre 2026 — fond obsidienne, accents or champagne.
+ *  La clé historique « classic » est conservée pour que les choix déjà enregistrés restent valides.
+ *  « Ivoire & or » (clé « sky ») reste sélectionnable comme variante claire. */
 export const CLASSIC_THEME: AppThemePalette = {
-  background: "#F6F4FB",
-  surface: "#FFFFFF",
-  surfaceStrong: "#FAF8FD",
-  border: "rgba(91,67,145,0.2)",
-  text: "#30254B",
-  muted: "#655A76",
-  violet: "#7654C8",
-  violetDark: "#4E318F",
-  cyan: "#5B58A8",
-  success: "#27734A",
-  warning: "#805400",
-  danger: "#B34553",
-  selection: "rgba(118,84,200,0.13)",
+  background: "#08090D",
+  surface: "#0F1118",
+  surfaceStrong: "#161924",
+  border: "rgba(212,175,55,0.22)",
+  text: "#F8F6F1",
+  muted: "#A7AEBC",
+  violet: "#D4AF37",
+  violetDark: "#F3D37A",
+  cyan: "#E6C878",
+  success: "#34D399",
+  warning: "#F0B94A",
+  danger: "#F28B96",
+  selection: "rgba(212,175,55,0.14)",
+  onPrimary: "#0B0B0F",
 };
 
 export const DEFAULT_APP_THEME: AppTheme = "classic";
