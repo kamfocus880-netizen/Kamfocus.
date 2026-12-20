@@ -19,6 +19,7 @@ import { adminProcedure, generationProcedure, publicProcedure, router, verifiedP
 import { storageGetClientUrl } from "./storage";
 import { createFingerprint } from "./services/fingerprint";
 import { huggingFaceEditModel, huggingFaceImageModel, GEMINI_OMNI_FLASH_MODEL, LYRIA_MODEL } from "./services/media-providers";
+import { murekaMusicModel } from "./services/mureka-music";
 import { createVideoComposition } from "./services/media-service";
 import { AppReleaseError, publishAppUpdate, readAppRelease } from "./services/app-release";
 import { MAX_VERSION_CODE, SEMVER_PATTERN, isSafeApkUrl } from "../shared/app-update";
@@ -171,6 +172,7 @@ const authenticationResponseSchema = z.object({
 
 function providerConfigured(kind: MediaKind): boolean {
   if (kind === "image") return Boolean(ENV.huggingFaceToken || ENV.geminiApiKey);
+  if (kind === "music") return Boolean(ENV.murekaApiKey || ENV.geminiApiKey);
   return Boolean(ENV.geminiApiKey);
 }
 
@@ -302,6 +304,9 @@ async function createJob(input: {
   sourceVideo?: VideoSourceClip;
   backgroundMusic?: VideoMusicTrack;
   musicReferences?: MusicReferenceInput[];
+  musicLyrics?: string;
+  musicInstrumental?: boolean;
+  musicReferenceAudio?: VideoMusicTrack;
   photoEdit?: { mode: PhotoEditMode; prompt: string; references: PhotoEditReference[]; consent: true };
   model?: string;
   idempotencyKey?: string;
@@ -317,8 +322,8 @@ async function createJob(input: {
   const projectId = stableId("project");
   const jobId = stableId("job");
   const fingerprint = createFingerprint();
-  const provider = input.kind === "image" ? "huggingface" : "google-gemini";
-  const model = input.model ?? (input.kind === "image" ? huggingFaceImageModel() : input.kind === "video" ? GEMINI_OMNI_FLASH_MODEL : LYRIA_MODEL);
+  const provider = input.kind === "image" ? "huggingface" : input.kind === "music" && ENV.murekaApiKey ? "mureka" : "google-gemini";
+  const model = input.model ?? (input.kind === "image" ? huggingFaceImageModel() : input.kind === "video" ? GEMINI_OMNI_FLASH_MODEL : ENV.murekaApiKey ? murekaMusicModel() : LYRIA_MODEL);
   if (input.idempotencyKey) {
     const existing = await getUserJob(input.userId, jobId);
     if (existing) return { jobId: existing.id, projectId: existing.projectId };
@@ -332,15 +337,25 @@ async function createJob(input: {
     provider,
     model,
     fingerprint,
-    requestPayload: JSON.stringify({ prompt: input.prompt, aspectRatio: input.aspectRatio, durationSeconds: input.durationSeconds, reservedCredits: input.creditCost ?? 0 }),
-    prepareRequestPayload: input.videoReferences?.length || input.sourceVideo || input.backgroundMusic || input.musicReferences?.length || input.photoEdit ? async () => JSON.stringify({
+    requestPayload: JSON.stringify({
+      prompt: input.prompt,
+      aspectRatio: input.aspectRatio,
+      durationSeconds: input.durationSeconds,
+      reservedCredits: input.creditCost ?? 0,
+      ...(input.musicLyrics ? { musicLyrics: input.musicLyrics } : {}),
+      ...(input.musicInstrumental ? { musicInstrumental: true } : {}),
+    }),
+    prepareRequestPayload: input.videoReferences?.length || input.sourceVideo || input.backgroundMusic || input.musicReferences?.length || input.musicReferenceAudio || input.photoEdit ? async () => JSON.stringify({
       prompt: input.prompt,
       reservedCredits: input.creditCost ?? 0,
       durationSeconds: input.durationSeconds,
+      ...(input.musicLyrics ? { musicLyrics: input.musicLyrics } : {}),
+      ...(input.musicInstrumental ? { musicInstrumental: true } : {}),
       ...(input.videoReferences?.length ? { videoReferences: await storeVideoReferences(input.userId, jobId, input.videoReferences) } : {}),
       ...(input.sourceVideo ? { sourceVideo: await storeVideoSource(input.userId, jobId, input.sourceVideo), sourceConsent: true, sourceConsentedAt: new Date().toISOString() } : {}),
       ...(input.backgroundMusic ? { backgroundMusic: await storeVideoMusic(input.userId, jobId, input.backgroundMusic) } : {}),
       ...(input.musicReferences?.length ? { musicReferences: await storeMusicReferences(input.userId, jobId, input.musicReferences) } : {}),
+      ...(input.musicReferenceAudio ? { musicReferenceAudio: await storeVideoMusic(input.userId, jobId, input.musicReferenceAudio) } : {}),
       ...(input.photoEdit ? { photoEdit: {
         mode: input.photoEdit.mode,
         prompt: input.photoEdit.prompt,
@@ -911,15 +926,40 @@ export const appRouter = router({
         throw error;
       }
     }),
-    createMusic: verifiedProcedure.input(z.object({ prompt: promptSchema, references: musicReferencesSchema.optional() }).strict()).mutation(async ({ ctx, input }) => {
+    createMusic: verifiedProcedure.input(z.object({
+      prompt: promptSchema,
+      lyrics: z.string().trim().max(5_000).optional(),
+      instrumental: z.boolean().optional(),
+      referenceAudio: videoMusicInputSchema.optional(),
+      references: musicReferencesSchema.optional(),
+    }).strict()).mutation(async ({ ctx, input }) => {
       requireMediaWorker();
       if (!providerConfigured("music")) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La génération musicale n’est pas disponible pour le moment." });
       if (input.references?.length) {
         try { await validateMusicReferences(ctx.user.id, input.references); }
         catch { throw new TRPCError({ code: "BAD_REQUEST", message: "Une image de référence n’est pas valide ou ne vous appartient pas. Choisissez une autre photo." }); }
       }
+      let musicReferenceAudio: VideoMusicTrack | undefined;
+      if (input.referenceAudio) {
+        try { musicReferenceAudio = await prepareVideoMusic(input.referenceAudio, ctx.user.id); }
+        catch (error) {
+          const message = error instanceof Error && error.message.trim()
+            ? error.message
+            : "La chanson de référence n’a pas pu être préparée. Choisissez un fichier MP3, M4A, WAV, AAC ou OGG de 8 Mo maximum.";
+          throw new TRPCError({ code: "BAD_REQUEST", message });
+        }
+      }
       try {
-        return await createJob({ userId: ctx.user.id, kind: "music", prompt: input.prompt, creditCost: MUSIC_PRICE_CREDITS, musicReferences: input.references });
+        return await createJob({
+          userId: ctx.user.id,
+          kind: "music",
+          prompt: input.prompt,
+          creditCost: MUSIC_PRICE_CREDITS,
+          musicReferences: input.references,
+          musicLyrics: input.lyrics || undefined,
+          musicInstrumental: input.instrumental === true,
+          musicReferenceAudio,
+        });
       } catch (error) {
         if (error instanceof Error && error.name === "InsufficientCreditsError") {
           throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Cette piste coûte ${MUSIC_PRICE_CREDITS} crédits. Votre solde est insuffisant.` });

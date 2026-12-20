@@ -18,12 +18,16 @@ export function VideoMusicPickerButton({
   music,
   onChange,
   onError,
+  addLabel = "Ajouter une musique",
+  changeLabel = "Changer la musique",
 }: {
   disabled?: boolean;
   compact?: boolean;
   music: VideoMusicSelection | null;
   onChange: (next: VideoMusicSelection | null) => void;
   onError: (message: string | null) => void;
+  addLabel?: string;
+  changeLabel?: string;
 }) {
   const { t } = useLocalization();
   useThemeContext();
@@ -70,7 +74,7 @@ export function VideoMusicPickerButton({
 
   return (
     <PrimaryButton
-      title={music ? "Changer la musique" : "Ajouter une musique"}
+      title={music ? changeLabel : addLabel}
       icon="musical-notes-outline"
       secondary
       disabled={disabled}

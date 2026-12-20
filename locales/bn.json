@@ -1463,5 +1463,14 @@
   "SPONSORISÉ": "স্পনসরড",
   "Luxe noir & or": "কালো ও সোনালি বিলাস",
   "Ivoire & or": "আইভরি ও সোনালি",
-  "CRÉATEUR": "ক্রিয়েটর"
+  "CRÉATEUR": "ক্রিয়েটর",
+  "Avec voix": "ভোকালসহ",
+  "Instrumental": "ইনস্ট্রুমেন্টাল",
+  "Paroles (facultatif)": "গানের কথা (ঐচ্ছিক)",
+  "Laissez vide pour des paroles automatiques, ou écrivez vos couplets et refrains…": "স্বয়ংক্রিয় গানের কথার জন্য খালি রাখুন, অথবা আপনার স্তবক ও কোরাস লিখুন…",
+  "Chanson de référence audio (facultatif)": "রেফারেন্স অডিও ট্র্যাক (ঐচ্ছিক)",
+  "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) pour guider le style et le rythme.": "স্টাইল ও ছন্দ নির্দেশ করতে একটি রেফারেন্স ট্র্যাক (MP3 বা M4A, সর্বোচ্চ ৮ এমবি) আপলোড করুন।",
+  "Ajouter une chanson de référence": "রেফারেন্স ট্র্যাক যোগ করুন",
+  "Changer la chanson de référence": "রেফারেন্স ট্র্যাক পরিবর্তন করুন",
+  "La chanson de référence n’a pas pu être préparée. Choisissez un fichier MP3, M4A, WAV, AAC ou OGG de 8 Mo maximum.": "রেফারেন্স ট্র্যাকটি প্রস্তুত করা যায়নি। সর্বোচ্চ ৮ এমবি আকারের MP3, M4A, WAV, AAC বা OGG ফাইল বেছে নিন।"
 }

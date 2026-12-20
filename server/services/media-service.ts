@@ -2,7 +2,9 @@ import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { generationJobs, projects } from "../../drizzle/schema";
 import { createProjectAndJob, getDb, getProjectForUser, refundCreditsForJob } from "../db";
+import { ENV } from "../_core/env";
 import { notifyOwner } from "../_core/notification";
+import { generateMurekaMusic, murekaMusicModel } from "./mureka-music";
 import { notifyGenerationFinished } from "./notifications";
 import { StorageUnavailableError, storageGetSignedUrl, storagePut } from "../storage";
 import { assembleVideoWithMusic } from "./ffmpeg-assembly";
@@ -112,6 +114,9 @@ export type MediaRequest = {
   sourceVideo?: StoredVideoSource;
   backgroundMusic?: StoredVideoMusic;
   musicReferences?: StoredMusicReference[];
+  musicLyrics?: string;
+  musicInstrumental?: boolean;
+  musicReferenceAudio?: StoredVideoMusic;
   photoEdit?: { mode: PhotoEditMode; prompt: string; references: StoredPhotoEditReference[]; consent?: boolean; consentedAt?: string };
   /** Resolution actually requested for this attempt (defaults to preferredVideoResolution()). */
   videoResolution?: VideoResolution;
@@ -122,6 +127,7 @@ export type MediaRequest = {
 export function mediaProviderFor(kind: MediaKind) {
   if (kind === "image") return { provider: "huggingface", model: huggingFaceImageModel() };
   if (kind === "video") return { provider: "google-gemini", model: GEMINI_OMNI_FLASH_MODEL };
+  if (ENV.murekaApiKey) return { provider: "mureka", model: murekaMusicModel() };
   return { provider: "google-gemini", model: LYRIA_MODEL };
 }
 
@@ -412,6 +418,38 @@ export async function processClaimedJob(job: typeof generationJobs.$inferSelect)
       }
       await updateGenerationProgress(job.id, 92, "Votre vidéo est prête, dernière étape.");
       await saveCompletedMedia(job.id, project.id, project.fingerprint, project.userId, finalVideoBytes, finalVideoType, videoUsage);
+      return;
+    }
+
+    if (ENV.murekaApiKey) {
+      const referenceAudioData = request.musicReferenceAudio
+        ? await loadVideoMusic(job.userId, job.id, request.musicReferenceAudio)
+        : undefined;
+      const result = await runEstimatedStage(job.id, {
+        startPercent: 12,
+        maxPercent: 86,
+        estimatedDurationMs: 90_000,
+        label: "Votre musique prend forme.",
+      }, async (report) => generateMurekaMusic({
+        prompt: request.prompt,
+        lyrics: request.musicLyrics,
+        instrumental: request.musicInstrumental,
+        referenceAudio: referenceAudioData && request.musicReferenceAudio ? {
+          data: referenceAudioData,
+          contentType: request.musicReferenceAudio.contentType,
+          fileName: request.musicReferenceAudio.fileName,
+        } : undefined,
+        report,
+      }));
+      await saveCompletedMedia(job.id, project.id, project.fingerprint, project.userId, result.data, result.contentType, {
+        provider: "mureka",
+        model: result.model,
+        taskId: result.taskId,
+        ...(result.title ? { title: result.title } : {}),
+        ...(result.lyrics ? { lyrics: result.lyrics } : {}),
+        ...(request.musicInstrumental ? { instrumental: true } : {}),
+        ...(request.musicReferenceAudio?.fileName ? { referenceAudioFileName: request.musicReferenceAudio.fileName } : {}),
+      });
       return;
     }
 

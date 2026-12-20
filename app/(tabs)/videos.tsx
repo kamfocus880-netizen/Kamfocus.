@@ -80,6 +80,9 @@ export default function VideosScreen() {
   const { serverAuthenticated, serverAuthLoading } = useAuth();
   const [videoPrompt, setVideoPrompt] = useState("");
   const [musicPrompt, setMusicPrompt] = useState("");
+  const [musicLyrics, setMusicLyrics] = useState("");
+  const [musicInstrumental, setMusicInstrumental] = useState(false);
+  const [musicReferenceAudio, setMusicReferenceAudio] = useState<VideoMusicSelection | null>(null);
   const [mode, setMode] = useState<Mode>("video");
   const [selectedReferences, setSelectedReferences] = useState<VideoReferenceChoice[]>([]);
   const selectedReferencesRef = useRef<VideoReferenceChoice[]>([]);
@@ -292,8 +295,12 @@ export default function VideosScreen() {
           if (prepared.kind !== "upload") throw new VideoReferenceUploadError("Cette photo n’a pas pu être préparée.");
           return { kind: "upload", image: { contentType: "image/jpeg", dataBase64: prepared.image.dataBase64 } };
         }));
+        const preparedReferenceAudio = musicReferenceAudio ? await prepareVideoMusicUpload(musicReferenceAudio) : undefined;
         const result = await createMusic.mutateAsync({
           prompt: musicPrompt,
+          ...(musicLyrics.trim() && !musicInstrumental ? { lyrics: musicLyrics.trim() } : {}),
+          ...(musicInstrumental ? { instrumental: true } : {}),
+          ...(preparedReferenceAudio ? { referenceAudio: preparedReferenceAudio } : {}),
           ...(references.length ? { references } : {}),
         });
         setJobId(result.jobId);
@@ -402,6 +409,50 @@ export default function VideosScreen() {
         </View>
         {mode === "music" ? <MusicStyleSuggestions prompt={musicPrompt} disabled={pending || composeVideo.isPending} onSelect={(id) => { if (submitLock.current) return; setMusicPrompt((current) => applyMusicStyleSuggestion(current, id)); setNotice(null); }} /> : null}
         <Field label={mode === "video" ? sourceVideo ? "Action du personnage" : "Description de la scène" : "Ambiance musicale"} value={currentPrompt} onChangeText={setCurrentPrompt} placeholder={mode === "video" ? sourceVideo ? "Le personnage de la première photo entre à droite et salue…" : "Décrivez la scène. Paroles exactes entre guillemets…" : "Décrivez le genre et l’atmosphère…"} multiline maxLength={3_000} />
+        {mode === "music" ? <View style={{ gap: 10 }}>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Pressable
+              accessibilityRole="radio"
+              accessibilityState={{ selected: !musicInstrumental, disabled: pending || composeVideo.isPending }}
+              disabled={pending || composeVideo.isPending}
+              onPress={() => setMusicInstrumental(false)}
+              style={{ flex: 1, minHeight: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: !musicInstrumental ? KAM.violet : KAM.border, backgroundColor: !musicInstrumental ? KAM.selection : KAM.surfaceStrong }}
+            >
+              <Text style={[ui.body, { fontWeight: "700", color: !musicInstrumental ? KAM.text : KAM.muted }]}>Avec voix</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="radio"
+              accessibilityState={{ selected: musicInstrumental, disabled: pending || composeVideo.isPending }}
+              disabled={pending || composeVideo.isPending}
+              onPress={() => setMusicInstrumental(true)}
+              style={{ flex: 1, minHeight: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: musicInstrumental ? KAM.violet : KAM.border, backgroundColor: musicInstrumental ? KAM.selection : KAM.surfaceStrong }}
+            >
+              <Text style={[ui.body, { fontWeight: "700", color: musicInstrumental ? KAM.text : KAM.muted }]}>Instrumental</Text>
+            </Pressable>
+          </View>
+          {!musicInstrumental ? <Field label="Paroles (facultatif)" value={musicLyrics} onChangeText={setMusicLyrics} placeholder="Laissez vide pour des paroles automatiques, ou écrivez vos couplets et refrains…" multiline maxLength={5_000} /> : null}
+          <View style={{ gap: 8 }}>
+            <Text style={[ui.body, { fontWeight: "700" }]}>Chanson de référence audio (facultatif)</Text>
+            <InlineNotice>Importez une chanson de référence (MP3 ou M4A, 8 Mo max) pour guider le style et le rythme.</InlineNotice>
+            <VideoMusicPickerButton
+              disabled={pending || composeVideo.isPending}
+              music={musicReferenceAudio}
+              addLabel="Ajouter une chanson de référence"
+              changeLabel="Changer la chanson de référence"
+              onChange={(next) => { if (submitLock.current) return; setMusicReferenceAudio(next); setNotice(null); }}
+              onError={setNotice}
+            />
+            {musicReferenceAudio ? <VideoMusicPreviewCard
+              music={musicReferenceAudio}
+              disabled={pending || composeVideo.isPending}
+              onRemove={() => {
+                if (submitLock.current) return;
+                try { URL.revokeObjectURL(musicReferenceAudio.previewUrl); } catch { /* ignore */ }
+                setMusicReferenceAudio(null);
+              }}
+            /> : null}
+          </View>
+        </View> : null}
         {mode === "video" ? <View style={{ gap: 8 }}>
           <Text style={[ui.body, { fontWeight: "700" }]}>{t("Durée de la vidéo")}</Text>
           <InlineNotice>La durée de la vidéo s’adapte automatiquement à votre description et aux séquences générées.</InlineNotice>

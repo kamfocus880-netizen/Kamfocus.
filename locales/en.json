@@ -1463,5 +1463,14 @@
   "SPONSORISÉ": "SPONSORED",
   "Luxe noir & or": "Black & gold luxury",
   "Ivoire & or": "Ivory & gold",
-  "CRÉATEUR": "CREATOR"
+  "CRÉATEUR": "CREATOR",
+  "Avec voix": "With vocals",
+  "Instrumental": "Instrumental",
+  "Paroles (facultatif)": "Lyrics (optional)",
+  "Laissez vide pour des paroles automatiques, ou écrivez vos couplets et refrains…": "Leave empty for automatic lyrics, or write your verses and choruses…",
+  "Chanson de référence audio (facultatif)": "Reference audio track (optional)",
+  "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) pour guider le style et le rythme.": "Upload a reference track (MP3 or M4A, up to 8 MB) to guide the style and rhythm.",
+  "Ajouter une chanson de référence": "Add reference track",
+  "Changer la chanson de référence": "Change reference track",
+  "La chanson de référence n’a pas pu être préparée. Choisissez un fichier MP3, M4A, WAV, AAC ou OGG de 8 Mo maximum.": "The reference track could not be prepared. Choose an MP3, M4A, WAV, AAC, or OGG file up to 8 MB."
 }

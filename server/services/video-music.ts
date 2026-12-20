@@ -29,8 +29,22 @@ type ProbeJson = {
 };
 
 function isCanonicalBase64(encoded: string): boolean {
-  if (!encoded.length || encoded.length % 4 !== 0) return false;
-  return /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded);
+  const length = encoded.length;
+  if (length === 0 || length % 4 !== 0) return false;
+  let end = length;
+  if (encoded.charCodeAt(end - 1) === 61 /* = */) end -= 1;
+  if (end === length - 1 && encoded.charCodeAt(end - 1) === 61) end -= 1;
+  if (length - end > 2) return false;
+  for (let i = 0; i < end; i += 1) {
+    const c = encoded.charCodeAt(i);
+    const ok = (c >= 65 && c <= 90)
+      || (c >= 97 && c <= 122)
+      || (c >= 48 && c <= 57)
+      || c === 43
+      || c === 47;
+    if (!ok) return false;
+  }
+  return true;
 }
 
 function decodeVideoMusic(input: VideoMusicInput): VideoMusicTrack {

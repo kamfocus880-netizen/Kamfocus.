@@ -10,6 +10,10 @@ export const ENV = {
   /** Optional: force "hf-inference" or "fal-ai" when a model is served by both. */
   huggingFaceProvider: process.env.HF_IMAGE_PROVIDER ?? "",
   geminiApiKey: process.env.GEMINI_API_KEY ?? "",
+  /** Official Mureka API key (music generation with vocals, instrumentals & audio reference). */
+  murekaApiKey: process.env.MUREKA_API_KEY ?? "",
+  /** Optional override for Mureka model (e.g. "mureka-9", "mureka-9.5", "auto"). */
+  murekaModel: process.env.MUREKA_MODEL ?? "",
   sessionJwtSecret: process.env.KAM_FOCUS_SESSION_JWT_SECRET ?? "",
   phoneIndexSecret: process.env.KAM_FOCUS_PHONE_INDEX_SECRET ?? "",
   adminEmails: process.env.KAM_FOCUS_ADMIN_EMAILS ?? "",
