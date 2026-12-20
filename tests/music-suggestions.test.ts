@@ -24,7 +24,7 @@ describe("suggestions de styles musicaux", () => {
 
   it("reprend mot pour mot les briefs de la maquette", () => {
     expect(briefOf("orgone-funk")).toBe("Style: Orgone Funk / Soul\nTempo: 98 BPM\nInstruments: Basse électrique chaude et ronde, batterie tight (kick sur 1 & 3, snare sur 2 & 4), orgue/clavinet, guitare rythmique légère.\nGroove: Pocket funk moderne, très dansant et organique.");
-    expect(briefOf("tchadien-fanani")).toBe("Style: Musique Tchadienne Fanani (style fanani)\nTempo: 102 BPM\nInstruments: Percussions riches (derbouka + djembe), basse ronde, clavier mélodique chaud, shaker.\nGroove: Dansant, syncopé, chaleureux, ambiance Sahel.");
+    expect(briefOf("tchadien-fanani")).toBe("Style: Musique Tchadienne Fanani (style fanani)\nTempo: 100 BPM\nInstruments: Production studio numérique moderne, propre et soignée (pas de son lo-fi, boueux ni de groupe acoustique live) : grosse caisse électronique profonde et punchy qui porte la syncope, rimshots boisés secs et claps synthétiques sur les contretemps et subdivisions syncopées, shakers rapides en doubles-croches continues qui donnent l'élan ; sub-basse électronique profonde, ronde, mélodique et très syncopée, verrouillée sur la grosse caisse ; synthé staccato brillant et pincé (arpèges et riffs rythmiques aigus façon guitare électrique étouffée ou kora) et nappes de synthé atmosphériques chaudes et tenues qui gonflent au refrain. Voix : chant principal mélodique, doux, chaud, légèrement nasal, qui suit le rythme syncopé avec de légers mélismes en fin de phrase ; Auto-Tune stylistique net et assumé ; mix vocal studio mouillé avec une réverbération luxuriante et des échos/delays bien audibles en fin de phrase ; discrètes ad-libs d'ambiance en intro ; chœurs larges superposés, harmonies et unissons au refrain.\nGroove: Fanani tchadien moderne / pop sahélienne / Afrobeats : rebond roulant très syncopé, mid-tempo dansant en 4/4, entraînant, émouvant, chaleureux et sincère (pas de four-on-the-floor, pas de folk acoustique). Mix et mastering studio moderne radio-ready : bas du spectre punchy et présent (grosse caisse et sub-basse ancrées au centre), aigus nets et brillants (shakers, synthés pincés, voix accordée), champ stéréo large (shakers, nappes, chœurs panoramiques).");
     expect(briefOf("afrobeat")).toBe("Style: Afrobeat moderne\nTempo: 108 BPM\nInstruments: Batterie complexe, basse groovy, guitare, cuivres discrets, percussion.\nGroove: Énergique et hypnotique.");
     expect(briefOf("modern-sahel")).toBe("Style: Modern Sahel\nTempo: 100 BPM\nInstruments: Percussions africaines, basse profonde, synthé chaud, shaker.\nGroove: Fluide et dansant.");
   });
@@ -34,6 +34,16 @@ describe("suggestions de styles musicaux", () => {
     expect(soul).toBe("Style: Soul Instrumental\nTempo: 92 BPM\nInstruments: Basse chaude, batterie douce et groovy, orgue Hammond / piano électrique Rhodes, guitare soul, cuivres feutrés.\nGroove: Chaleureux, fluide et organique.");
     expect(soul).not.toContain("Instrumental moderne");
     expect(applyMusicStyleSuggestion("", "soul-instrumental")).toBe(soul);
+  });
+
+  it("décrit pour Tchadien Fanani le son studio moderne de la référence (style fanani)", () => {
+    const fanani = briefOf("tchadien-fanani");
+    expect(fanani.startsWith("Style: Musique Tchadienne Fanani (style fanani)\nTempo: 100 BPM\n")).toBe(true);
+    for (const marker of ["shakers rapides en doubles-croches", "sub-basse", "kora", "Auto-Tune", "réverbération", "delays", "chœurs", "stéréo large", "radio-ready"]) {
+      expect(fanani).toContain(marker);
+    }
+    expect(fanani).not.toContain("derbouka");
+    expect(applyMusicStyleSuggestion("", "tchadien-fanani")).toBe(fanani);
   });
 
   it("chaque style a un brief distinct au même format (Style, Tempo, Instruments, Groove)", () => {

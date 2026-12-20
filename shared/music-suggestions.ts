@@ -32,9 +32,9 @@ export const MUSIC_STYLE_SUGGESTIONS: ReadonlyArray<MusicStyleSuggestion> = [
     label: "Tchadien Fanani",
     brief: [
       "Style: Musique Tchadienne Fanani (style fanani)",
-      "Tempo: 102 BPM",
-      "Instruments: Percussions riches (derbouka + djembe), basse ronde, clavier mélodique chaud, shaker.",
-      "Groove: Dansant, syncopé, chaleureux, ambiance Sahel.",
+      "Tempo: 100 BPM",
+      "Instruments: Production studio numérique moderne, propre et soignée (pas de son lo-fi, boueux ni de groupe acoustique live) : grosse caisse électronique profonde et punchy qui porte la syncope, rimshots boisés secs et claps synthétiques sur les contretemps et subdivisions syncopées, shakers rapides en doubles-croches continues qui donnent l'élan ; sub-basse électronique profonde, ronde, mélodique et très syncopée, verrouillée sur la grosse caisse ; synthé staccato brillant et pincé (arpèges et riffs rythmiques aigus façon guitare électrique étouffée ou kora) et nappes de synthé atmosphériques chaudes et tenues qui gonflent au refrain. Voix : chant principal mélodique, doux, chaud, légèrement nasal, qui suit le rythme syncopé avec de légers mélismes en fin de phrase ; Auto-Tune stylistique net et assumé ; mix vocal studio mouillé avec une réverbération luxuriante et des échos/delays bien audibles en fin de phrase ; discrètes ad-libs d'ambiance en intro ; chœurs larges superposés, harmonies et unissons au refrain.",
+      "Groove: Fanani tchadien moderne / pop sahélienne / Afrobeats : rebond roulant très syncopé, mid-tempo dansant en 4/4, entraînant, émouvant, chaleureux et sincère (pas de four-on-the-floor, pas de folk acoustique). Mix et mastering studio moderne radio-ready : bas du spectre punchy et présent (grosse caisse et sub-basse ancrées au centre), aigus nets et brillants (shakers, synthés pincés, voix accordée), champ stéréo large (shakers, nappes, chœurs panoramiques).",
     ].join("\n"),
   },
   {
