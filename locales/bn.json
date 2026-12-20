@@ -1472,5 +1472,10 @@
   "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) pour guider le style et le rythme.": "স্টাইল ও ছন্দ নির্দেশ করতে একটি রেফারেন্স ট্র্যাক (MP3 বা M4A, সর্বোচ্চ ৮ এমবি) আপলোড করুন।",
   "Ajouter une chanson de référence": "রেফারেন্স ট্র্যাক যোগ করুন",
   "Changer la chanson de référence": "রেফারেন্স ট্র্যাক পরিবর্তন করুন",
-  "La chanson de référence n’a pas pu être préparée. Choisissez un fichier MP3, M4A, WAV, AAC ou OGG de 8 Mo maximum.": "রেফারেন্স ট্র্যাকটি প্রস্তুত করা যায়নি। সর্বোচ্চ ৮ এমবি আকারের MP3, M4A, WAV, AAC বা OGG ফাইল বেছে নিন।"
+  "La chanson de référence n’a pas pu être préparée. Choisissez un fichier MP3, M4A, WAV, AAC ou OGG de 8 Mo maximum.": "রেফারেন্স ট্র্যাকটি প্রস্তুত করা যায়নি। সর্বোচ্চ ৮ এমবি আকারের MP3, M4A, WAV, AAC বা OGG ফাইল বেছে নিন।",
+  "Paroles et style (facultatif)": "গানের কথা ও ধরন (ঐচ্ছিক)",
+  "Écrivez vos paroles ou décrivez le style souhaité (laissez vide pour des paroles automatiques)…": "আপনার গানের কথা লিখুন বা পছন্দের ধরন বর্ণনা করুন (স্বয়ংক্রিয় কথার জন্য খালি রাখুন)…",
+  "Décrivez le style ou l’ambiance souhaitée, ou utilisez seulement votre chanson de référence…": "পছন্দের ধরন বা আবহ বর্ণনা করুন, অথবা শুধু আপনার রেফারেন্স গান ব্যবহার করুন…",
+  "Écrivez vos paroles ou décrivez le style, ou ajoutez une chanson de référence.": "আপনার গানের কথা লিখুন বা ধরন বর্ণনা করুন, অথবা একটি রেফারেন্স গান যোগ করুন।",
+  "Chanson inspirée de la chanson de référence audio": "রেফারেন্স অডিও গান থেকে অনুপ্রাণিত গান"
 }

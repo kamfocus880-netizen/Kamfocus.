@@ -927,7 +927,8 @@ export const appRouter = router({
       }
     }),
     createMusic: verifiedProcedure.input(z.object({
-      prompt: promptSchema,
+      // Single "Paroles et style" field; may be empty when a reference audio track is provided.
+      prompt: z.string().trim().max(3_000).default(""),
       lyrics: z.string().trim().max(5_000).optional(),
       instrumental: z.boolean().optional(),
       referenceAudio: videoMusicInputSchema.optional(),
@@ -935,6 +936,9 @@ export const appRouter = router({
     }).strict()).mutation(async ({ ctx, input }) => {
       requireMediaWorker();
       if (!providerConfigured("music")) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La génération musicale n’est pas disponible pour le moment." });
+      if (!input.referenceAudio && input.prompt.length < 3 && (input.lyrics ?? "").trim().length < 3) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Écrivez vos paroles ou décrivez le style, ou ajoutez une chanson de référence." });
+      }
       if (input.references?.length) {
         try { await validateMusicReferences(ctx.user.id, input.references); }
         catch { throw new TRPCError({ code: "BAD_REQUEST", message: "Une image de référence n’est pas valide ou ne vous appartient pas. Choisissez une autre photo." }); }
@@ -953,7 +957,7 @@ export const appRouter = router({
         return await createJob({
           userId: ctx.user.id,
           kind: "music",
-          prompt: input.prompt,
+          prompt: input.prompt || (input.lyrics ?? "").trim() || "Chanson inspirée de la chanson de référence audio",
           creditCost: MUSIC_PRICE_CREDITS,
           musicReferences: input.references,
           musicLyrics: input.lyrics || undefined,

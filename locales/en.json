@@ -1472,5 +1472,10 @@
   "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) pour guider le style et le rythme.": "Upload a reference track (MP3 or M4A, up to 8 MB) to guide the style and rhythm.",
   "Ajouter une chanson de référence": "Add reference track",
   "Changer la chanson de référence": "Change reference track",
-  "La chanson de référence n’a pas pu être préparée. Choisissez un fichier MP3, M4A, WAV, AAC ou OGG de 8 Mo maximum.": "The reference track could not be prepared. Choose an MP3, M4A, WAV, AAC, or OGG file up to 8 MB."
+  "La chanson de référence n’a pas pu être préparée. Choisissez un fichier MP3, M4A, WAV, AAC ou OGG de 8 Mo maximum.": "The reference track could not be prepared. Choose an MP3, M4A, WAV, AAC, or OGG file up to 8 MB.",
+  "Paroles et style (facultatif)": "Lyrics and style (optional)",
+  "Écrivez vos paroles ou décrivez le style souhaité (laissez vide pour des paroles automatiques)…": "Write your lyrics or describe the style you want (leave empty for automatic lyrics)…",
+  "Décrivez le style ou l’ambiance souhaitée, ou utilisez seulement votre chanson de référence…": "Describe the style or mood you want, or just use your reference track…",
+  "Écrivez vos paroles ou décrivez le style, ou ajoutez une chanson de référence.": "Write your lyrics or describe the style, or add a reference track.",
+  "Chanson inspirée de la chanson de référence audio": "Song inspired by the reference audio track"
 }

@@ -1472,5 +1472,10 @@
   "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) pour guider le style et le rythme.": "استورد أغنية مرجعية (MP3 أو M4A، بحد أقصى 8 ميغابايت) لتوجيه الأسلوب والإيقاع.",
   "Ajouter une chanson de référence": "إضافة أغنية مرجعية",
   "Changer la chanson de référence": "تغيير الأغنية المرجعية",
-  "La chanson de référence n’a pas pu être préparée. Choisissez un fichier MP3, M4A, WAV, AAC ou OGG de 8 Mo maximum.": "تعذر تجهيز الأغنية المرجعية. اختر ملف MP3 أو M4A أو WAV أو AAC أو OGG بحجم 8 ميغابايت كحد أقصى."
+  "La chanson de référence n’a pas pu être préparée. Choisissez un fichier MP3, M4A, WAV, AAC ou OGG de 8 Mo maximum.": "تعذر تجهيز الأغنية المرجعية. اختر ملف MP3 أو M4A أو WAV أو AAC أو OGG بحجم 8 ميغابايت كحد أقصى.",
+  "Paroles et style (facultatif)": "كلمات الأغنية والأسلوب (اختياري)",
+  "Écrivez vos paroles ou décrivez le style souhaité (laissez vide pour des paroles automatiques)…": "اكتب كلمات أغنيتك أو صف الأسلوب الذي تريده (اتركه فارغًا لكلمات تلقائية)…",
+  "Décrivez le style ou l’ambiance souhaitée, ou utilisez seulement votre chanson de référence…": "صف الأسلوب أو الأجواء التي تريدها، أو استخدم فقط أغنيتك المرجعية…",
+  "Écrivez vos paroles ou décrivez le style, ou ajoutez une chanson de référence.": "اكتب كلمات أغنيتك أو صف الأسلوب، أو أضف أغنية مرجعية.",
+  "Chanson inspirée de la chanson de référence audio": "أغنية مستوحاة من الأغنية المرجعية الصوتية"
 }

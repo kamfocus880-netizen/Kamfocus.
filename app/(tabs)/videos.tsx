@@ -14,19 +14,15 @@ import { GeneratedMediaActions } from "@/components/generated-media-actions";
 import { VideoImageProjectOption, VideoInspiration, VideoReferenceChoice } from "@/components/video-inspiration";
 import { VideoSourcePicker } from "@/components/video-source-picker";
 import { VideoMusicPickerButton, VideoMusicPreviewCard } from "@/components/video-music-picker";
-import { MusicReferences, type MusicReferenceChoice } from "@/components/music-references";
-import { MusicStyleSuggestions } from "@/components/music-style-suggestions";
-import { applyMusicStyleSuggestion } from "@/shared/music-suggestions";
 import { Field, GlassCard, InlineNotice, KAM, Pill, PrimaryButton, Screen, ScreenHeader, ui } from "@/components/kam-focus-ui";
 import { useAuth } from "@/hooks/use-auth";
-import { prepareVideoReferenceUpload, VideoReferenceUploadError } from "@/lib/video-reference-upload";
+import { prepareVideoReferenceUpload } from "@/lib/video-reference-upload";
 import { prepareVideoSourceUpload } from "@/lib/video-source-upload";
 import { prepareVideoMusicUpload, VideoMusicUploadError, type VideoMusicSelection } from "@/lib/video-music-upload";
 import { trpc } from "@/lib/trpc";
 import { MUSIC_PRICE_CREDITS, videoCreditsForDuration } from "@/shared/pricing";
 import { VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE, VIDEO_SOURCE_NOTICE } from "@/shared/video-source";
 import { VIDEO_MAX_REFERENCES, VIDEO_REFERENCE_NOTICE, type VideoReferenceInput, type VideoSuggestedId } from "@/shared/video-inspiration";
-import { MUSIC_MAX_REFERENCES, type MusicReferenceInput } from "@/shared/music-references";
 import { MAX_SINGLE_CLIP_SECONDS } from "@/shared/video-duration";
 import { deriveVideoDuration } from "@/shared/video-auto-duration";
 
@@ -79,7 +75,6 @@ export default function VideosScreen() {
   const { t, number, error: localizeError } = useLocalization();
   const { serverAuthenticated, serverAuthLoading } = useAuth();
   const [videoPrompt, setVideoPrompt] = useState("");
-  const [musicPrompt, setMusicPrompt] = useState("");
   const [musicLyrics, setMusicLyrics] = useState("");
   const [musicInstrumental, setMusicInstrumental] = useState(false);
   const [musicReferenceAudio, setMusicReferenceAudio] = useState<VideoMusicSelection | null>(null);
@@ -89,8 +84,6 @@ export default function VideosScreen() {
   const [sourceVideo, setSourceVideo] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [sourceConsent, setSourceConsent] = useState(false);
   const [backgroundMusic, setBackgroundMusic] = useState<VideoMusicSelection | null>(null);
-  const [musicReferences, setMusicReferences] = useState<MusicReferenceChoice[]>([]);
-  const musicReferencesRef = useRef<MusicReferenceChoice[]>([]);
   const submitLock = useRef(false);
   const [preparing, setPreparing] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
@@ -137,8 +130,6 @@ export default function VideosScreen() {
   const videoCost = videoCreditsForDuration(effectiveVideoDuration);
   const musicCost = availability.data?.musicPriceCredits ?? MUSIC_PRICE_CREDITS;
   const currentCost = mode === "video" ? videoCost : musicCost;
-  const currentPrompt = mode === "video" ? videoPrompt : musicPrompt;
-  const setCurrentPrompt = mode === "video" ? setVideoPrompt : setMusicPrompt;
   const insufficientBalance = balance !== undefined && balance < currentCost;
   const activeJob = Boolean(jobId && (!job.data || ["queued", "processing", "retry_wait"].includes(job.data.status)));
   const pending = preparing || createVideo.isPending || createMusic.isPending;
@@ -147,10 +138,6 @@ export default function VideosScreen() {
   useEffect(() => {
     selectedReferencesRef.current = selectedReferences;
   }, [selectedReferences]);
-
-  useEffect(() => {
-    musicReferencesRef.current = musicReferences;
-  }, [musicReferences]);
 
   useEffect(() => () => {
     if (backgroundMusic?.previewUrl) {
@@ -214,46 +201,6 @@ export default function VideosScreen() {
     });
   };
 
-  const addMusicReference = (candidate: MusicReferenceChoice) => {
-    if (submitLock.current) return;
-    const existing = musicReferencesRef.current;
-    if (existing.some((reference) => reference.key === candidate.key)) return;
-    if (existing.length >= MUSIC_MAX_REFERENCES) {
-      setNotice(t("Vous pouvez choisir jusqu’à {0} références. Retirez-en une pour en ajouter une autre.", number(MUSIC_MAX_REFERENCES)));
-      return;
-    }
-    const next = [...existing, candidate];
-    musicReferencesRef.current = next;
-    setMusicReferences(next);
-    setNotice(null);
-  };
-
-  const removeMusicReference = (key: string) => {
-    if (submitLock.current) return;
-    const next = musicReferencesRef.current.filter((reference) => reference.key !== key);
-    musicReferencesRef.current = next;
-    setMusicReferences(next);
-  };
-
-  const selectLocalMusicPhoto = (asset: ImagePicker.ImagePickerAsset) => {
-    addMusicReference({
-      key: `music-upload:${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      kind: "upload",
-      asset,
-      title: asset.fileName?.trim() || t("Photo personnelle"),
-    });
-  };
-
-  const addMusicProjectReference = (selectedProject: VideoImageProjectOption, previewUrl: string) => {
-    addMusicReference({
-      key: `music-project:${selectedProject.id}`,
-      kind: "project",
-      projectId: selectedProject.id,
-      previewUrl,
-      title: selectedProject.title || t("Image terminée"),
-    });
-  };
-
   const submit = async () => {
     if (submitLock.current) return;
     if (!serverAuthenticated) {
@@ -289,19 +236,12 @@ export default function VideosScreen() {
         setResultKind("video");
         setNotice(t("Votre demande est lancée. La création peut prendre quelques minutes."));
       } else {
-        const references: MusicReferenceInput[] = await Promise.all(musicReferencesRef.current.map(async (reference) => {
-          if (reference.kind === "project") return { kind: "project", projectId: reference.projectId };
-          const prepared = await prepareVideoReferenceUpload(reference.asset);
-          if (prepared.kind !== "upload") throw new VideoReferenceUploadError("Cette photo n’a pas pu être préparée.");
-          return { kind: "upload", image: { contentType: "image/jpeg", dataBase64: prepared.image.dataBase64 } };
-        }));
         const preparedReferenceAudio = musicReferenceAudio ? await prepareVideoMusicUpload(musicReferenceAudio) : undefined;
+        // Un seul champ « Paroles et style » : le serveur sépare la description du style et les paroles.
         const result = await createMusic.mutateAsync({
-          prompt: musicPrompt,
-          ...(musicLyrics.trim() && !musicInstrumental ? { lyrics: musicLyrics.trim() } : {}),
+          prompt: musicLyrics.trim(),
           ...(musicInstrumental ? { instrumental: true } : {}),
           ...(preparedReferenceAudio ? { referenceAudio: preparedReferenceAudio } : {}),
-          ...(references.length ? { references } : {}),
         });
         setJobId(result.jobId);
         setProjectId(result.projectId);
@@ -309,7 +249,7 @@ export default function VideosScreen() {
         setNotice(t("Votre demande est lancée. La création peut prendre quelques minutes."));
       }
     } catch (caught) {
-      setNotice(caught instanceof VideoReferenceUploadError || caught instanceof VideoMusicUploadError || (caught instanceof Error && caught.message === VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE)
+      setNotice(caught instanceof VideoMusicUploadError || (caught instanceof Error && caught.message === VIDEO_SOURCE_DURATION_TOO_SHORT_MESSAGE)
         ? localizeError(caught.message)
         : t("La création n’a pas pu commencer. Vérifiez votre solde ou réessayez plus tard."));
     } finally {
@@ -391,46 +331,14 @@ export default function VideosScreen() {
             setBackgroundMusic(null);
           }}
         /> : null}
-      /> : <MusicReferences
-        disabled={pending || composeVideo.isPending}
-        selectedReferences={musicReferences}
-        imageProjects={completedImageProjects}
-        projectsLoading={serverAuthenticated && projects.isLoading}
-        projectPickerEnabled={serverAuthenticated}
-        onAddPhoto={selectLocalMusicPhoto}
-        onRemoveReference={removeMusicReference}
-        onPreviewProject={previewProject}
-        onAddProjectReference={addMusicProjectReference}
-      />}
+      /> : null}
       <GlassCard>
         <View style={ui.spread}>
           <Text style={ui.cardTitle}>{mode === "video" ? sourceVideo ? "Intégrer le personnage" : "Créer une vidéo" : "Créer une musique"}</Text>
           <Pill tone={serverAuthenticated ? "success" : "warning"}>{serverAuthenticated ? "COMPTE CONNECTÉ" : "CONNEXION REQUISE"}</Pill>
         </View>
-        {mode === "music" ? <MusicStyleSuggestions prompt={musicPrompt} disabled={pending || composeVideo.isPending} onSelect={(id) => { if (submitLock.current) return; setMusicPrompt((current) => applyMusicStyleSuggestion(current, id)); setNotice(null); }} /> : null}
-        <Field label={mode === "video" ? sourceVideo ? "Action du personnage" : "Description de la scène" : "Ambiance musicale"} value={currentPrompt} onChangeText={setCurrentPrompt} placeholder={mode === "video" ? sourceVideo ? "Le personnage de la première photo entre à droite et salue…" : "Décrivez la scène. Paroles exactes entre guillemets…" : "Décrivez le genre et l’atmosphère…"} multiline maxLength={3_000} />
+        {mode === "video" ? <Field label={sourceVideo ? "Action du personnage" : "Description de la scène"} value={videoPrompt} onChangeText={setVideoPrompt} placeholder={sourceVideo ? "Le personnage de la première photo entre à droite et salue…" : "Décrivez la scène. Paroles exactes entre guillemets…"} multiline maxLength={3_000} /> : null}
         {mode === "music" ? <View style={{ gap: 10 }}>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <Pressable
-              accessibilityRole="radio"
-              accessibilityState={{ selected: !musicInstrumental, disabled: pending || composeVideo.isPending }}
-              disabled={pending || composeVideo.isPending}
-              onPress={() => setMusicInstrumental(false)}
-              style={{ flex: 1, minHeight: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: !musicInstrumental ? KAM.violet : KAM.border, backgroundColor: !musicInstrumental ? KAM.selection : KAM.surfaceStrong }}
-            >
-              <Text style={[ui.body, { fontWeight: "700", color: !musicInstrumental ? KAM.text : KAM.muted }]}>Avec voix</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="radio"
-              accessibilityState={{ selected: musicInstrumental, disabled: pending || composeVideo.isPending }}
-              disabled={pending || composeVideo.isPending}
-              onPress={() => setMusicInstrumental(true)}
-              style={{ flex: 1, minHeight: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: musicInstrumental ? KAM.violet : KAM.border, backgroundColor: musicInstrumental ? KAM.selection : KAM.surfaceStrong }}
-            >
-              <Text style={[ui.body, { fontWeight: "700", color: musicInstrumental ? KAM.text : KAM.muted }]}>Instrumental</Text>
-            </Pressable>
-          </View>
-          {!musicInstrumental ? <Field label="Paroles (facultatif)" value={musicLyrics} onChangeText={setMusicLyrics} placeholder="Laissez vide pour des paroles automatiques, ou écrivez vos couplets et refrains…" multiline maxLength={5_000} /> : null}
           <View style={{ gap: 8 }}>
             <Text style={[ui.body, { fontWeight: "700" }]}>Chanson de référence audio (facultatif)</Text>
             <InlineNotice>Importez une chanson de référence (MP3 ou M4A, 8 Mo max) pour guider le style et le rythme.</InlineNotice>
@@ -452,6 +360,34 @@ export default function VideosScreen() {
               }}
             /> : null}
           </View>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Pressable
+              accessibilityRole="radio"
+              accessibilityState={{ selected: !musicInstrumental, disabled: pending || composeVideo.isPending }}
+              disabled={pending || composeVideo.isPending}
+              onPress={() => setMusicInstrumental(false)}
+              style={{ flex: 1, minHeight: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: !musicInstrumental ? KAM.violet : KAM.border, backgroundColor: !musicInstrumental ? KAM.selection : KAM.surfaceStrong }}
+            >
+              <Text style={[ui.body, { fontWeight: "700", color: !musicInstrumental ? KAM.text : KAM.muted }]}>Avec voix</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="radio"
+              accessibilityState={{ selected: musicInstrumental, disabled: pending || composeVideo.isPending }}
+              disabled={pending || composeVideo.isPending}
+              onPress={() => setMusicInstrumental(true)}
+              style={{ flex: 1, minHeight: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: musicInstrumental ? KAM.violet : KAM.border, backgroundColor: musicInstrumental ? KAM.selection : KAM.surfaceStrong }}
+            >
+              <Text style={[ui.body, { fontWeight: "700", color: musicInstrumental ? KAM.text : KAM.muted }]}>Instrumental</Text>
+            </Pressable>
+          </View>
+          <Field
+            label="Paroles et style (facultatif)"
+            value={musicLyrics}
+            onChangeText={setMusicLyrics}
+            placeholder={musicInstrumental ? "Décrivez le style ou l’ambiance souhaitée, ou utilisez seulement votre chanson de référence…" : "Écrivez vos paroles ou décrivez le style souhaité (laissez vide pour des paroles automatiques)…"}
+            multiline
+            maxLength={3_000}
+          />
         </View> : null}
         {mode === "video" ? <View style={{ gap: 8 }}>
           <Text style={[ui.body, { fontWeight: "700" }]}>{t("Durée de la vidéo")}</Text>
@@ -470,7 +406,7 @@ export default function VideosScreen() {
         </> : null}
         {mode === "video" && !sourceVideo && selectedReferences.length > 0 ? <InlineNotice>{VIDEO_REFERENCE_NOTICE}</InlineNotice> : null}
         {serverAuthenticated ? <PrimaryButton title="Acheter des crédits" icon="wallet-outline" secondary onPress={() => setBuyOpen(true)} /> : null}
-        <PrimaryButton title={preparing ? "Préparation…" : costLabel} icon={mode === "video" ? "play-outline" : "musical-note-outline"} onPress={() => void submit()} disabled={!serverAuthenticated || currentPrompt.trim().length < 3 || pending || composeVideo.isPending || activeJob || Boolean(unavailable) || availability.data?.mediaWorker !== true || balance === undefined || Boolean(mode === "video" && sourceVideo && (!selectedReferences.length || !sourceConsent))} />
+        <PrimaryButton title={preparing ? "Préparation…" : costLabel} icon={mode === "video" ? "play-outline" : "musical-note-outline"} onPress={() => void submit()} disabled={!serverAuthenticated || (mode === "video" ? videoPrompt.trim().length < 3 : musicLyrics.trim().length < 3 && !musicReferenceAudio) || pending || composeVideo.isPending || activeJob || Boolean(unavailable) || availability.data?.mediaWorker !== true || balance === undefined || Boolean(mode === "video" && sourceVideo && (!selectedReferences.length || !sourceConsent))} />
         {unavailable ? <InlineNotice tone="warning">Cette création est momentanément indisponible. Réessayez plus tard.</InlineNotice> : null}
         {availability.data?.mediaWorker === false ? <InlineNotice tone="warning">Les créations sont momentanément en pause. Réessayez plus tard.</InlineNotice> : null}
         {notice ? <InlineNotice tone="muted">{notice}</InlineNotice> : null}

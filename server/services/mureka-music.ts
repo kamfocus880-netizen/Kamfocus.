@@ -111,6 +111,75 @@ export function extractExplicitLyrics(text: string): string | null {
   return null;
 }
 
+const MUREKA_LYRIC_TAG = /\[(?:verse|chorus|bridge|intro|outro|pre-chorus|hook|couplet|refrain|pont)\b[^\]]*\]/i;
+const MUREKA_DEFAULT_SONG_PROMPT = "Chanson moderne et mélodieuse, voix naturelle, production soignée";
+const MUREKA_DEFAULT_INSTRUMENTAL_PROMPT = "Musique instrumentale moderne et mélodieuse, production soignée";
+const MUREKA_REFERENCE_ONLY_LYRICS_PROMPT = "Chanson dans le style et le rythme de la chanson de référence, voix naturelle";
+
+export type MurekaTextSplit = {
+  /** Style / ambiance description (may be empty when the user only wrote lyrics). */
+  style: string;
+  /** Lyrics written by the user (may be empty when the user only described a style). */
+  lyrics: string;
+};
+
+function isStyleBriefLine(line: string): boolean {
+  return /^(?:style|tempo|instruments?|groove|genre|ambiance|mood|rythme|bpm)\s*:/i.test(line.trim())
+    || /^d[ée]tails suppl[ée]mentaires\s*:/i.test(line.trim());
+}
+
+function looksLikeStyleLine(line: string): boolean {
+  const text = line.trim();
+  if (!text) return false;
+  if (isStyleBriefLine(text)) return true;
+  if (/^(?:style|genre|ambiance|mood)\b/i.test(text)) return true;
+  if (/\b\d{2,3}\s*bpm\b/i.test(text)) return true;
+  // A descriptive sentence about the music rather than a sung line.
+  return text.length > 90 && /^(?:une?|des|la|le|chanson|musique|morceau|piste|son|rythme|mélodie|melodie|a|an|the|song|music)\b/i.test(text)
+    && /\b(?:style|rythme|tempo|guitare|piano|batterie|percussions?|basse|synthé|synth|voix|afro\w*|zouk|rumba|jazz|soul|funk|rap|reggae|ballade|danse|festive?|douce?|joyeux|joyeuse|triste|romantique|énergique|lent|lente|rapide)\b/i.test(text);
+}
+
+/**
+ * Splits the single "Paroles et style" field into a style description and lyrics.
+ * - Text before the first [Verse]/[Chorus]/[Couplet]/[Refrain]… tag is the style; from the tag on is lyrics.
+ * - Multi-line text without tags: an optional first line that clearly describes a style is the style,
+ *   the remaining lines are lyrics. Style briefs ("Style:" / "Tempo:" lines) stay a style description.
+ * - A short single-line (or two-line prose) text is a style description: lyrics are generated.
+ */
+export function splitMusicText(raw: string): MurekaTextSplit {
+  const text = raw.replace(/\r\n/g, "\n").trim();
+  if (!text) return { style: "", lyrics: "" };
+
+  const tag = MUREKA_LYRIC_TAG.exec(text);
+  if (tag) {
+    return {
+      style: text.slice(0, tag.index).trim(),
+      lyrics: text.slice(tag.index).trim().slice(0, MUREKA_LYRICS_MAX_CHARS),
+    };
+  }
+
+  const lines = text.split("\n").map((line) => line.trim()).filter(Boolean);
+  const briefLines = lines.filter(isStyleBriefLine).length;
+  if (briefLines >= 2 || (briefLines === 1 && lines.length <= 2)) return { style: text, lyrics: "" };
+  if (briefLines === 1 && isStyleBriefLine(lines[0])) {
+    return { style: lines[0], lyrics: lines.slice(1).join("\n").slice(0, MUREKA_LYRICS_MAX_CHARS) };
+  }
+  if (briefLines === 1) return { style: text, lyrics: "" };
+
+  if (lines.length >= 3) {
+    if (looksLikeStyleLine(lines[0])) {
+      return { style: lines[0], lyrics: lines.slice(1).join("\n").slice(0, MUREKA_LYRICS_MAX_CHARS) };
+    }
+    return { style: "", lyrics: lines.join("\n").slice(0, MUREKA_LYRICS_MAX_CHARS) };
+  }
+
+  if (lines.length === 2 && looksLikeStyleLine(lines[0]) && !looksLikeStyleLine(lines[1])) {
+    return { style: lines[0], lyrics: lines[1].slice(0, MUREKA_LYRICS_MAX_CHARS) };
+  }
+
+  return { style: text, lyrics: "" };
+}
+
 /**
  * Detects an explicit vocal gender hint from the prompt when requested by the user.
  */
@@ -334,6 +403,12 @@ async function downloadMurekaAudio(choice: MurekaTaskChoice): Promise<{ data: Bu
   return { data: media.data, contentType };
 }
 
+/** Instrumental style text: the single field (style part when it also contains lyrics), or a neutral default. */
+function instrumentalPrompt(input: { prompt: string; lyrics?: string }): string {
+  const split = splitMusicText(input.prompt);
+  return split.style || (input.lyrics ?? "").trim() || input.prompt.trim() || MUREKA_DEFAULT_INSTRUMENTAL_PROMPT;
+}
+
 /**
  * Generates music via the official Mureka API:
  * - Full song with vocals (/v1/song/generate) using user lyrics or auto-generated lyrics
@@ -365,7 +440,9 @@ export async function generateMurekaMusic(input: {
     const body: Record<string, unknown> = {
       model,
       n: 1,
-      ...(referenceFileId ? { instrumental_id: referenceFileId } : { prompt: compactMurekaPrompt(input.prompt) }),
+      ...(referenceFileId
+        ? { instrumental_id: referenceFileId }
+        : { prompt: compactMurekaPrompt(instrumentalPrompt(input)) }),
     };
     const startRes = await fetch(`${MUREKA_API_BASE}/v1/instrumental/generate`, {
       method: "POST",
@@ -393,20 +470,22 @@ export async function generateMurekaMusic(input: {
   }
 
   // Song mode with vocals (/v1/song/generate)
-  let finalLyrics = (input.lyrics ?? "").trim().slice(0, MUREKA_LYRICS_MAX_CHARS);
+  // The single "Paroles et style" field arrives as 'prompt'; older clients may also send 'lyrics'.
+  const explicitLyrics = (input.lyrics ?? "").trim().slice(0, MUREKA_LYRICS_MAX_CHARS);
+  const split = explicitLyrics
+    ? { style: input.prompt.trim(), lyrics: explicitLyrics }
+    : splitMusicText(input.prompt);
+  let finalLyrics = split.lyrics;
   let generatedTitle: string | null = null;
   if (!finalLyrics) {
-    finalLyrics = extractExplicitLyrics(input.prompt) ?? "";
-  }
-  if (!finalLyrics) {
     if (input.report) await input.report(22, "Écriture des paroles…");
-    const auto = await generateMurekaLyrics(input.prompt);
+    const auto = await generateMurekaLyrics(split.style || MUREKA_REFERENCE_ONLY_LYRICS_PROMPT);
     finalLyrics = auto.lyrics;
     generatedTitle = auto.title;
   }
 
   if (input.report) await input.report(28, "Lancement de la création musicale…");
-  const gender = detectVocalGender(input.prompt);
+  const gender = detectVocalGender(split.style + "\n" + input.prompt);
   // Note: per Mureka OpenAPI spec, reference_id cannot be combined with prompt.
   const songBody: Record<string, unknown> = {
     model,
@@ -414,7 +493,7 @@ export async function generateMurekaMusic(input: {
     lyrics: finalLyrics,
     ...(referenceFileId
       ? { reference_id: referenceFileId }
-      : { prompt: compactMurekaPrompt(input.prompt) }),
+      : { prompt: compactMurekaPrompt(split.style || MUREKA_DEFAULT_SONG_PROMPT) }),
     ...(gender ? { gender } : {}),
   };
 
