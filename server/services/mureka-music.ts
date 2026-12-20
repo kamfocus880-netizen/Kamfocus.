@@ -18,6 +18,18 @@ const MUREKA_REQUEST_TIMEOUT_MS = 60_000;
 const MUREKA_POLL_INTERVAL_MS = 4_000;
 const MUREKA_MAX_WAIT_MS = 300_000;
 const TRANSCODE_TIMEOUT_MS = 30_000;
+const PROBE_TIMEOUT_MS = 15_000;
+/** Remix uploads accept 10–480 s; shorter clips are looped to 15 s, longer ones trimmed to 480 s. */
+const MUREKA_REMIX_MIN_SECONDS = 10;
+const MUREKA_REMIX_MAX_SECONDS = 480;
+const MUREKA_REMIX_LOOP_SECONDS = 15;
+/** Instrumental reference uploads require exactly 30 s: shorter clips are looped to 32 s, longer ones trimmed to 30 s. */
+const MUREKA_INSTRUMENTAL_REF_SECONDS = 30;
+const MUREKA_INSTRUMENTAL_REF_LOOP_SECONDS = 32;
+export const MUREKA_DEFAULT_REMIX_MODEL = "mureka-9.5";
+const MUREKA_ALLOWED_REMIX_MODELS = new Set(["mureka-8", "mureka-9.5"]);
+
+export type MurekaUploadPurpose = "remix" | "instrumental";
 
 export type MurekaReferenceAudio = {
   data: Buffer;
@@ -66,6 +78,28 @@ export function murekaMusicModel(): string {
   const configured = ENV.murekaModel.trim().toLowerCase();
   if (configured && MUREKA_ALLOWED_MODELS.has(configured)) return configured;
   return MUREKA_DEFAULT_MODEL;
+}
+
+/** Model used for vocal songs created from an uploaded reference audio (Mureka Remix). */
+export function murekaRemixModel(): string {
+  const configured = (process.env.MUREKA_REMIX_MODEL ?? "").trim().toLowerCase();
+  if (configured && MUREKA_ALLOWED_REMIX_MODELS.has(configured)) return configured;
+  return MUREKA_DEFAULT_REMIX_MODEL;
+}
+
+/**
+ * Faithful remix instruction: keep the uploaded reference audio's sound, groove, tempo, rhythm,
+ * beat, instrumentation and arrangement, and only replace the sung words with the provided lyrics.
+ */
+export const MUREKA_REMIX_FAITHFUL_PROMPT =
+  "Faithful remix of the uploaded reference audio: keep its exact original sound, groove, tempo, rhythm pattern, beat, instrumentation and arrangement as closely as possible, without changing the genre or style. Only replace the sung words with the provided lyrics, sung naturally over the same music.";
+
+export function buildMurekaRemixPrompt(styleHint: string): string {
+  const hint = styleHint.replace(/\s+/g, " ").trim();
+  const prompt = hint
+    ? `${MUREKA_REMIX_FAITHFUL_PROMPT} Additional user note (keep the reference music unchanged unless explicitly asked): ${hint}`
+    : MUREKA_REMIX_FAITHFUL_PROMPT;
+  return prompt.length <= MUREKA_PROMPT_MAX_CHARS ? prompt : compactMurekaPrompt(prompt);
 }
 
 /**
@@ -219,81 +253,146 @@ async function murekaError(response: Response): Promise<ProviderError> {
   return new ProviderError(response.status, retryAfterMs, message);
 }
 
-function transcodeToReferenceMp3(data: Buffer, sourceExt: string): Promise<Buffer> {
-  return new Promise(async (resolve, reject) => {
-    const dir = await mkdtemp(path.join(os.tmpdir(), "kam-focus-mureka-ref-"));
-    const inputPath = path.join(dir, `input.${sourceExt}`);
-    const outputPath = path.join(dir, "reference.mp3");
-    try {
-      await writeFile(inputPath, data);
-      await new Promise<void>((res, rej) => {
-        const child = spawn("ffmpeg", [
-          "-nostdin",
-          "-hide_banner",
-          "-loglevel", "error",
-          "-y",
-          "-i", inputPath,
-          "-t", "30",
-          "-vn",
-          "-acodec", "libmp3lame",
-          "-b:a", "128k",
-          "-ar", "44100",
-          outputPath,
-        ], { stdio: ["ignore", "ignore", "pipe"] });
-        let stderr = "";
-        const timer = setTimeout(() => {
-          child.kill("SIGKILL");
-          rej(new Error("La conversion audio de référence a dépassé le délai autorisé."));
-        }, TRANSCODE_TIMEOUT_MS);
-        child.stderr.on("data", (chunk: Buffer) => {
-          if (stderr.length < 1024) stderr += chunk.toString("utf8");
-        });
-        child.on("error", (err) => {
-          clearTimeout(timer);
-          rej(err);
-        });
-        child.on("close", (code) => {
-          clearTimeout(timer);
-          if (code === 0) res();
-          else rej(new Error(`Conversion audio impossible (${stderr.trim() || `code ${code}`}).`));
-        });
-      });
-      const mp3 = await readFile(outputPath);
-      if (!mp3.length) throw new Error("La conversion audio de référence est vide.");
-      resolve(mp3);
-    } catch (error) {
-      reject(error);
-    } finally {
-      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
-    }
+function runProcess(command: string, args: string[], timeoutMs: number, timeoutMessage: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error(timeoutMessage));
+    }, timeoutMs);
+    child.stdout.on("data", (chunk: Buffer) => {
+      if (stdout.length < 4096) stdout += chunk.toString("utf8");
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      if (stderr.length < 1024) stderr += chunk.toString("utf8");
+    });
+    child.on("error", (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve(stdout);
+      else reject(new Error(command + " a échoué (" + (stderr.trim() || ("code " + code)) + ")."));
+    });
   });
 }
 
-async function prepareReferenceAudioForMureka(audio: MurekaReferenceAudio): Promise<{ data: Buffer; mime: string; fileName: string }> {
-  const isMp3 = audio.contentType === "audio/mpeg" || audio.contentType === "audio/mp3";
-  const isM4a = audio.contentType === "audio/mp4" || audio.contentType === "audio/m4a" || audio.contentType === "audio/x-m4a";
-  if ((isMp3 || isM4a) && audio.data.length <= MUREKA_UPLOAD_MAX_BYTES) {
-    return {
-      data: audio.data,
-      mime: isMp3 ? "audio/mpeg" : "audio/mp4",
-      fileName: isMp3 ? "reference.mp3" : "reference.m4a",
-    };
+/** Returns the audio duration in seconds (via ffprobe), or null when it cannot be determined. */
+async function probeAudioDurationSeconds(filePath: string): Promise<number | null> {
+  try {
+    const out = await runProcess("ffprobe", [
+      "-v", "error",
+      "-select_streams", "a:0",
+      "-show_entries", "format=duration:stream=duration",
+      "-of", "json",
+      filePath,
+    ], PROBE_TIMEOUT_MS, "L’analyse de la chanson de référence a dépassé le délai autorisé.");
+    const parsed = JSON.parse(out) as { format?: { duration?: string }; streams?: { duration?: string }[] };
+    const candidates = [parsed.format?.duration, parsed.streams?.[0]?.duration]
+      .map((value) => Number(value))
+      .filter((value) => Number.isFinite(value) && value > 0);
+    return candidates.length ? candidates[0] : null;
+  } catch {
+    return null;
   }
-  const sourceExt = videoMusicExtension(audio.contentType);
-  const mp3 = await transcodeToReferenceMp3(audio.data, sourceExt);
-  if (mp3.length > MUREKA_UPLOAD_MAX_BYTES) {
-    throw new Error("La chanson de référence dépasse la limite de 10 Mo autorisée.");
-  }
-  return { data: mp3, mime: "audio/mpeg", fileName: "reference.mp3" };
 }
 
-async function uploadMurekaFile(audio: MurekaReferenceAudio, purpose: "reference" | "instrumental"): Promise<string> {
-  const prepared = await prepareReferenceAudioForMureka(audio);
+export type MurekaReferencePlan = {
+  /** Loop the input (-stream_loop -1) until the output reaches seconds. */
+  loop: boolean;
+  /** Output duration limit in seconds, or null to keep the full input. */
+  seconds: number | null;
+};
+
+/**
+ * Decides how to fit a reference audio to the duration accepted by Mureka for the given upload purpose.
+ * - remix (10–480 s): < 10 s → looped to 15 s; > 480 s → trimmed to 480 s; otherwise kept as-is.
+ * - instrumental (30 s): < 30 s → looped to 32 s; otherwise trimmed to 30 s.
+ * When the duration is unknown, remix keeps the input as-is and instrumental caps it at 30 s.
+ */
+export function planMurekaReferenceDuration(purpose: MurekaUploadPurpose, durationSeconds: number | null): MurekaReferencePlan {
+  const known = durationSeconds !== null && Number.isFinite(durationSeconds) && durationSeconds > 0;
+  if (purpose === "remix") {
+    if (known && durationSeconds < MUREKA_REMIX_MIN_SECONDS) return { loop: true, seconds: MUREKA_REMIX_LOOP_SECONDS };
+    if (known && durationSeconds > MUREKA_REMIX_MAX_SECONDS) return { loop: false, seconds: MUREKA_REMIX_MAX_SECONDS };
+    return { loop: false, seconds: null };
+  }
+  if (known && durationSeconds < MUREKA_INSTRUMENTAL_REF_SECONDS) return { loop: true, seconds: MUREKA_INSTRUMENTAL_REF_LOOP_SECONDS };
+  return { loop: false, seconds: MUREKA_INSTRUMENTAL_REF_SECONDS };
+}
+
+async function transcodeReferenceMp3(inputPath: string, outputPath: string, plan: MurekaReferencePlan): Promise<void> {
+  const args = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y"];
+  if (plan.loop) args.push("-stream_loop", "-1");
+  args.push("-i", inputPath);
+  if (plan.seconds !== null) args.push("-t", String(plan.seconds));
+  args.push(
+    "-map", "0:a:0",
+    "-vn",
+    "-acodec", "libmp3lame",
+    "-b:a", "128k",
+    "-ar", "44100",
+    "-ac", "2",
+    outputPath,
+  );
+  try {
+    await runProcess("ffmpeg", args, TRANSCODE_TIMEOUT_MS, "La conversion audio de référence a dépassé le délai autorisé.");
+  } catch (error) {
+    const detail = error instanceof Error ? error.message.slice(0, 180) : "erreur inconnue";
+    throw new Error("Conversion audio impossible (" + detail + ").");
+  }
+}
+
+/**
+ * Always inspects the uploaded reference with ffprobe and normalizes it through FFmpeg to a clean
+ * MP3 (128 kbps, 44.1 kHz, stereo), so disguised MP4/AAC/WAV/OGG/WebM phone clips named ".mp3"
+ * never fail, then applies the duration rules of the Mureka upload purpose.
+ */
+async function prepareReferenceAudioForMureka(
+  audio: MurekaReferenceAudio,
+  purpose: MurekaUploadPurpose,
+): Promise<{ data: Buffer; mime: string; fileName: string }> {
+  const sourceExt = videoMusicExtension(audio.contentType);
+  const dir = await mkdtemp(path.join(os.tmpdir(), "kam-focus-mureka-ref-"));
+  const inputPath = path.join(dir, "input." + sourceExt);
+  const outputPath = path.join(dir, "reference.mp3");
+  try {
+    await writeFile(inputPath, audio.data);
+    const duration = await probeAudioDurationSeconds(inputPath);
+    let plan = planMurekaReferenceDuration(purpose, duration);
+    await transcodeReferenceMp3(inputPath, outputPath, plan);
+    if (duration === null) {
+      // Retry with the normalized MP3 duration when the original container did not report one.
+      const normalizedDuration = await probeAudioDurationSeconds(outputPath);
+      if (normalizedDuration !== null) {
+        const retryPlan = planMurekaReferenceDuration(purpose, normalizedDuration);
+        if (retryPlan.loop !== plan.loop || retryPlan.seconds !== plan.seconds) {
+          plan = retryPlan;
+          await transcodeReferenceMp3(inputPath, outputPath, plan);
+        }
+      }
+    }
+    const mp3 = await readFile(outputPath);
+    if (!mp3.length) throw new Error("La conversion audio de référence est vide.");
+    if (mp3.length > MUREKA_UPLOAD_MAX_BYTES) {
+      throw new Error("La chanson de référence dépasse la limite de 10 Mo autorisée.");
+    }
+    return { data: mp3, mime: "audio/mpeg", fileName: "reference.mp3" };
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+async function uploadMurekaFile(audio: MurekaReferenceAudio, purpose: MurekaUploadPurpose): Promise<string> {
+  const prepared = await prepareReferenceAudioForMureka(audio, purpose);
   const form = new FormData();
   form.append("purpose", purpose);
   form.append("file", new Blob([new Uint8Array(prepared.data)], { type: prepared.mime }), prepared.fileName);
 
-  const response = await fetch(`${MUREKA_API_BASE}/v1/files/upload`, {
+  const response = await fetch(MUREKA_API_BASE + "/v1/files/upload", {
     method: "POST",
     headers: murekaHeaders(false),
     body: form,
@@ -412,7 +511,8 @@ function instrumentalPrompt(input: { prompt: string; lyrics?: string }): string 
 /**
  * Generates music via the official Mureka API:
  * - Full song with vocals (/v1/song/generate) using user lyrics or auto-generated lyrics
- * - Audio reference mode (/v1/files/upload -> reference_id or instrumental_id)
+ * - Vocal song with reference audio: Mureka Remix (/v1/files/upload purpose=remix -> /v1/song/remix with upload_audio_id)
+ * - Instrumental with reference audio: /v1/files/upload purpose=instrumental -> instrumental_id
  * - Instrumental mode (/v1/instrumental/generate)
  */
 export async function generateMurekaMusic(input: {
@@ -432,7 +532,7 @@ export async function generateMurekaMusic(input: {
   let referenceFileId: string | null = null;
   if (input.referenceAudio) {
     if (input.report) await input.report(16, "Envoi de la chanson de référence…");
-    referenceFileId = await uploadMurekaFile(input.referenceAudio, isInstrumental ? "instrumental" : "reference");
+    referenceFileId = await uploadMurekaFile(input.referenceAudio, isInstrumental ? "instrumental" : "remix");
   }
 
   if (isInstrumental) {
@@ -486,18 +586,27 @@ export async function generateMurekaMusic(input: {
 
   if (input.report) await input.report(28, "Lancement de la création musicale…");
   const gender = detectVocalGender(split.style + "\n" + input.prompt);
-  // Note: per Mureka OpenAPI spec, reference_id cannot be combined with prompt.
-  const songBody: Record<string, unknown> = {
-    model,
-    n: 1,
-    lyrics: finalLyrics,
-    ...(referenceFileId
-      ? { reference_id: referenceFileId }
-      : { prompt: compactMurekaPrompt(split.style || MUREKA_DEFAULT_SONG_PROMPT) }),
-    ...(gender ? { gender } : {}),
-  };
+  // With a reference audio, use Mureka Remix to preserve the exact sound, tempo, rhythm and
+  // instrumentation of the uploaded track; without one, keep the fast and inexpensive song generation.
+  const useRemix = Boolean(referenceFileId);
+  const songModel = useRemix ? murekaRemixModel() : model;
+  const songBody: Record<string, unknown> = useRemix
+    ? {
+        upload_audio_id: referenceFileId,
+        model: songModel,
+        n: 1,
+        lyrics: finalLyrics,
+        prompt: buildMurekaRemixPrompt(split.style),
+      }
+    : {
+        model,
+        n: 1,
+        lyrics: finalLyrics,
+        prompt: compactMurekaPrompt(split.style || MUREKA_DEFAULT_SONG_PROMPT),
+        ...(gender ? { gender } : {}),
+      };
 
-  const startRes = await fetch(`${MUREKA_API_BASE}/v1/song/generate`, {
+  const startRes = await fetch(`${MUREKA_API_BASE}${useRemix ? "/v1/song/remix" : "/v1/song/generate"}`, {
     method: "POST",
     headers: murekaHeaders(true),
     body: JSON.stringify(songBody),
@@ -517,7 +626,7 @@ export async function generateMurekaMusic(input: {
     contentType: audio.contentType,
     lyrics: finalLyrics,
     title: generatedTitle,
-    model: completed.model || model,
+    model: completed.model || songModel,
     taskId: created.id,
   };
 }

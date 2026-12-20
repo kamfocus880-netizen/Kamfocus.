@@ -1,5 +1,11 @@
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+const execFileAsync = promisify(execFile);
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { compactMurekaPrompt, detectVocalGender, extractExplicitLyrics, generateMurekaMusic, splitMusicText } from "../server/services/mureka-music";
+import { buildMurekaRemixPrompt, compactMurekaPrompt, detectVocalGender, extractExplicitLyrics, generateMurekaMusic, planMurekaReferenceDuration, splitMusicText } from "../server/services/mureka-music";
 import { applyMusicStyleSuggestion } from "../shared/music-suggestions";
 import { ENV } from "../server/_core/env";
 
@@ -136,5 +142,166 @@ describe("requêtes Mureka depuis le champ unique", () => {
   it("instrumental : le texte du champ sert de prompt", async () => {
     const { calls } = await run({ prompt: "Piano doux et pluie", instrumental: true });
     expect(find(calls, "/v1/instrumental/generate")!.body!.prompt).toBe("Piano doux et pluie");
+  });
+});
+
+describe("chanson de référence audio : Mureka Remix", () => {
+  const previousKey = ENV.murekaApiKey;
+  let dir = "";
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    ENV.murekaApiKey = previousKey;
+    if (dir) await rm(dir, { recursive: true, force: true });
+    dir = "";
+  });
+
+  type RefCall = { url: string; body: Record<string, unknown> | null; purpose?: string; file?: Buffer; fileName?: string };
+
+  function mockRemixApi() {
+    const calls: RefCall[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const call: RefCall = { url, body: null };
+      if (init?.body instanceof FormData) {
+        call.purpose = String(init.body.get("purpose"));
+        const file = init.body.get("file");
+        if (file instanceof Blob) {
+          call.file = Buffer.from(await file.arrayBuffer());
+          call.fileName = (file as File).name;
+        }
+      } else if (typeof init?.body === "string") {
+        call.body = JSON.parse(init.body) as Record<string, unknown>;
+      }
+      calls.push(call);
+      const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
+      if (url.endsWith("/v1/files/upload")) return json({ id: "file-ref-1" });
+      if (url.endsWith("/v1/lyrics/generate")) return json({ title: "Titre auto", lyrics: "[Verse]\nParoles générées automatiquement\n[Chorus]\nLa la la" });
+      if (url.endsWith("/v1/song/remix") || url.endsWith("/v1/song/generate") || url.endsWith("/v1/instrumental/generate")) return json({ id: "task-1", status: "preparing" });
+      if (url.includes("/query/")) return json({ id: "task-1", status: "succeeded", model: "mureka-9.5", choices: [{ url: "https://cdn.example.com/song.mp3" }] });
+      if (url === "https://cdn.example.com/song.mp3") return new Response(new Uint8Array([1, 2, 3, 4]), { status: 200, headers: { "content-type": "audio/mpeg" } });
+      return new Response("not found", { status: 404 });
+    }));
+    return calls;
+  }
+
+  async function makeClip(seconds: number, format: "mp3" | "m4a" | "wav", name: string): Promise<Buffer> {
+    if (!dir) dir = await mkdtemp(path.join(os.tmpdir(), "kam-focus-mureka-test-"));
+    const out = path.join(dir, format === "m4a" ? name + ".m4a" : name);
+    const codec = format === "mp3" ? ["-c:a", "libmp3lame"] : format === "m4a" ? ["-c:a", "aac"] : ["-c:a", "pcm_s16le"];
+    await execFileAsync("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100", "-t", String(seconds), ...codec, out]);
+    return readFile(out);
+  }
+
+  async function probe(data: Buffer): Promise<{ duration: number; codec: string; sampleRate: number; channels: number; bitRate: number }> {
+    if (!dir) dir = await mkdtemp(path.join(os.tmpdir(), "kam-focus-mureka-test-"));
+    const file = path.join(dir, "probe-" + Math.random().toString(36).slice(2) + ".bin");
+    await writeFile(file, data);
+    const { stdout } = await execFileAsync("ffprobe", ["-v", "error", "-show_entries", "format=duration,bit_rate:stream=codec_name,sample_rate,channels", "-of", "json", file]);
+    const parsed = JSON.parse(stdout) as { format: { duration: string; bit_rate: string }; streams: { codec_name: string; sample_rate: string; channels: number }[] };
+    return {
+      duration: Number(parsed.format.duration),
+      bitRate: Number(parsed.format.bit_rate),
+      codec: parsed.streams[0].codec_name,
+      sampleRate: Number(parsed.streams[0].sample_rate),
+      channels: parsed.streams[0].channels,
+    };
+  }
+
+  const find = (calls: RefCall[], suffix: string) => calls.find((call) => call.url.endsWith(suffix));
+  const lyrics = "[Couplet 1]\nQuand le live s'allume\n[Refrain]\nGravés dans mon cœur pour la vie";
+
+  it("Avec voix + référence : upload purpose=remix puis /v1/song/remix (mureka-9.5, n: 1, paroles, prompt fidèle)", async () => {
+    ENV.murekaApiKey = "test-key";
+    const calls = mockRemixApi();
+    const clip = await makeClip(18, "mp3", "reference.mp3");
+    const result = await generateMurekaMusic({ prompt: lyrics, referenceAudio: { data: clip, contentType: "audio/mpeg", fileName: "reference.mp3" } });
+
+    const upload = find(calls, "/v1/files/upload")!;
+    expect(upload.purpose).toBe("remix");
+    expect(upload.fileName).toBe("reference.mp3");
+    const info = await probe(upload.file!);
+    expect(info.codec).toBe("mp3");
+    expect(info.sampleRate).toBe(44100);
+    expect(info.channels).toBe(2);
+    expect(info.duration).toBeGreaterThan(17);
+    expect(info.duration).toBeLessThan(19.5);
+
+    const remix = find(calls, "/v1/song/remix")!.body!;
+    expect(remix.upload_audio_id).toBe("file-ref-1");
+    expect(remix.model).toBe("mureka-9.5");
+    expect(remix.n).toBe(1);
+    expect(remix.lyrics).toBe(lyrics);
+    expect(remix.reference_id).toBeUndefined();
+    const prompt = String(remix.prompt);
+    expect(prompt.length).toBeLessThanOrEqual(1024);
+    for (const word of ["exact original sound", "groove", "tempo", "rhythm pattern", "beat", "instrumentation", "arrangement", "without changing the genre", "provided lyrics"]) {
+      expect(prompt).toContain(word);
+    }
+    expect(find(calls, "/v1/song/generate")).toBeUndefined();
+    expect(calls.some((call) => call.url.includes("/v1/song/query/task-1"))).toBe(true);
+    expect(find(calls, "/v1/lyrics/generate")).toBeUndefined();
+    expect(result.model).toBe("mureka-9.5");
+    expect(result.lyrics).toBe(lyrics);
+  }, 30_000);
+
+  it("Avec voix + référence + courte description de style : paroles générées, note ajoutée au prompt", async () => {
+    ENV.murekaApiKey = "test-key";
+    const calls = mockRemixApi();
+    const clip = await makeClip(12, "wav", "clip.wav");
+    await generateMurekaMusic({ prompt: "Chanson festive, voix féminine", referenceAudio: { data: clip, contentType: "audio/wav" } });
+    expect(find(calls, "/v1/lyrics/generate")).toBeDefined();
+    const remix = find(calls, "/v1/song/remix")!.body!;
+    expect(String(remix.lyrics)).toContain("Paroles générées automatiquement");
+    expect(String(remix.prompt)).toContain("Additional user note");
+    expect(String(remix.prompt)).toContain("voix féminine");
+  }, 30_000);
+
+  it("référence déguisée (M4A nommé .mp3) de 6 s : convertie en MP3 propre et bouclée à 15 s pour le remix", async () => {
+    ENV.murekaApiKey = "test-key";
+    const calls = mockRemixApi();
+    const clip = await makeClip(6, "m4a", "phone.mp3");
+    await generateMurekaMusic({ prompt: lyrics, referenceAudio: { data: clip, contentType: "audio/mpeg", fileName: "phone.mp3" } });
+    const upload = find(calls, "/v1/files/upload")!;
+    expect(upload.purpose).toBe("remix");
+    const info = await probe(upload.file!);
+    expect(info.codec).toBe("mp3");
+    expect(info.duration).toBeGreaterThan(14.5);
+    expect(info.duration).toBeLessThan(15.6);
+  }, 30_000);
+
+  it("Instrumental + référence : toujours purpose=instrumental + /v1/instrumental/generate (référence courte bouclée à 32 s)", async () => {
+    ENV.murekaApiKey = "test-key";
+    const calls = mockRemixApi();
+    const clip = await makeClip(18, "mp3", "reference.mp3");
+    await generateMurekaMusic({ prompt: "Piano doux", instrumental: true, referenceAudio: { data: clip, contentType: "audio/mpeg" } });
+    const upload = find(calls, "/v1/files/upload")!;
+    expect(upload.purpose).toBe("instrumental");
+    const info = await probe(upload.file!);
+    expect(info.duration).toBeGreaterThan(31.5);
+    expect(info.duration).toBeLessThan(32.6);
+    expect(find(calls, "/v1/instrumental/generate")!.body).toMatchObject({ instrumental_id: "file-ref-1", n: 1 });
+    expect(find(calls, "/v1/song/remix")).toBeUndefined();
+  }, 30_000);
+
+  it("Avec voix sans référence : /v1/song/generate (mureka-9, n: 1), sans upload", async () => {
+    ENV.murekaApiKey = "test-key";
+    const calls = mockRemixApi();
+    await generateMurekaMusic({ prompt: lyrics });
+    expect(find(calls, "/v1/files/upload")).toBeUndefined();
+    expect(find(calls, "/v1/song/remix")).toBeUndefined();
+    const song = find(calls, "/v1/song/generate")!.body!;
+    expect(song.model).toBe("mureka-9");
+    expect(song.n).toBe(1);
+    expect(song.lyrics).toBe(lyrics);
+  }, 30_000);
+
+  it("règles de durée : remix 10–480 s, instrumental 30 s", () => {
+    expect(planMurekaReferenceDuration("remix", 6)).toEqual({ loop: true, seconds: 15 });
+    expect(planMurekaReferenceDuration("remix", 18.2)).toEqual({ loop: false, seconds: null });
+    expect(planMurekaReferenceDuration("remix", 480)).toEqual({ loop: false, seconds: null });
+    expect(planMurekaReferenceDuration("remix", 600)).toEqual({ loop: false, seconds: 480 });
+    expect(planMurekaReferenceDuration("instrumental", 18)).toEqual({ loop: true, seconds: 32 });
+    expect(planMurekaReferenceDuration("instrumental", 45)).toEqual({ loop: false, seconds: 30 });
+    expect(buildMurekaRemixPrompt("x".repeat(3000)).length).toBeLessThanOrEqual(1024);
   });
 });
