@@ -447,14 +447,30 @@ async function pollMurekaTask(
 ): Promise<MurekaTaskResponse> {
   const startedAt = Date.now();
   let lastPercent = 30;
+  let transientErrors = 0;
   while (Date.now() - startedAt < MUREKA_MAX_WAIT_MS) {
     await sleep(MUREKA_POLL_INTERVAL_MS);
-    const response = await fetch(`${MUREKA_API_BASE}/v1/${endpoint}/query/${encodeURIComponent(taskId)}`, {
-      method: "GET",
-      headers: murekaHeaders(false),
-      signal: AbortSignal.timeout(MUREKA_REQUEST_TIMEOUT_MS),
-    });
-    if (!response.ok) throw await murekaError(response);
+    let response: Response;
+    try {
+      response = await fetch(`${MUREKA_API_BASE}/v1/${endpoint}/query/${encodeURIComponent(taskId)}`, {
+        method: "GET",
+        headers: murekaHeaders(false),
+        signal: AbortSignal.timeout(MUREKA_REQUEST_TIMEOUT_MS),
+      });
+    } catch (error) {
+      transientErrors += 1;
+      if (transientErrors > 3) throw error;
+      continue;
+    }
+    if (!response.ok) {
+      const err = await murekaError(response);
+      if ((err.status === 429 || err.status >= 500) && transientErrors < 3) {
+        transientErrors += 1;
+        continue;
+      }
+      throw err;
+    }
+    transientErrors = 0;
     const task = (await response.json()) as MurekaTaskResponse;
     const status = (task.status ?? "").toLowerCase();
     if (status === "succeeded") return task;
@@ -498,7 +514,8 @@ async function downloadMurekaAudio(choice: MurekaTaskChoice): Promise<{ data: Bu
   if (!media.data.length) {
     throw new Error("La piste audio téléchargée depuis Mureka est vide.");
   }
-  const contentType = media.contentType.startsWith("audio/") ? media.contentType : "audio/mpeg";
+  const normalizedType = media.contentType.split(";")[0].trim().toLowerCase();
+  const contentType = normalizedType.startsWith("audio/") ? normalizedType : "audio/mpeg";
   return { data: media.data, contentType };
 }
 

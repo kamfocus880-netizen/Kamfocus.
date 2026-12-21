@@ -11,6 +11,9 @@ export async function ensureEmailReminderTable(): Promise<void> {
   reminderTableReady = (async () => {
     const db = await getDb();
     if (!db) return;
+    const existingRaw = await db.execute(sql`SELECT to_regclass('public.email_verification_reminders') AS r`);
+    const existing = (Array.isArray(existingRaw) ? existingRaw : (existingRaw as { rows?: Array<{ r?: unknown }> }).rows ?? []) as Array<{ r?: unknown }>;
+    if (existing[0]?.r) return;
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS email_verification_reminders (
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,

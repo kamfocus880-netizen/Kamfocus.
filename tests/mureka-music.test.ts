@@ -304,4 +304,40 @@ describe("chanson de référence audio : Mureka Remix", () => {
     expect(planMurekaReferenceDuration("instrumental", 45)).toEqual({ loop: false, seconds: 30 });
     expect(buildMurekaRemixPrompt("x".repeat(3000)).length).toBeLessThanOrEqual(1024);
   });
+
+  it("tolère une erreur transitoire 502 pendant le polling sans relancer une nouvelle création payante", async () => {
+    ENV.murekaApiKey = "test-key";
+    let queryCount = 0;
+    let remixStarts = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.endsWith("/v1/song/generate")) {
+        remixStarts += 1;
+        return new Response(JSON.stringify({ id: "task-poll-retry", status: "preparing", model: "mureka-9" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.includes("/v1/song/query/task-poll-retry")) {
+        queryCount += 1;
+        if (queryCount === 1) return new Response("bad gateway", { status: 502 });
+        return new Response(JSON.stringify({
+          id: "task-poll-retry",
+          status: "succeeded",
+          model: "mureka-9",
+          choices: [{ id: "c1", url: "https://cdn.mureka.ai/out.mp3" }],
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url === "https://cdn.mureka.ai/out.mp3") {
+        return new Response(Buffer.from("ID3-ok"), { status: 200, headers: { "Content-Type": "audio/mpeg; charset=binary" } });
+      }
+      return new Response("unexpected", { status: 404 });
+    }));
+
+    const res = await generateMurekaMusic({ prompt: lyrics });
+    expect(remixStarts).toBe(1);
+    expect(queryCount).toBe(2);
+    expect(res.contentType).toBe("audio/mpeg");
+    expect(res.data).toEqual(Buffer.from("ID3-ok"));
+  }, 30_000);
 });

@@ -34,6 +34,10 @@ export async function ensureMonetizationTables(): Promise<void> {
   tablesReady = (async () => {
     const db = await getDb();
     if (!db) return;
+    const existing = rowsOf(await db.execute(sql`
+      SELECT to_regclass('public.creator_subscriptions') AS c, to_regclass('public.pro_orders') AS p
+    `));
+    if (existing[0]?.c && existing[0]?.p) return;
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS creator_subscriptions (
         id SERIAL PRIMARY KEY,

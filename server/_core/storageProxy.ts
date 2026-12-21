@@ -17,14 +17,15 @@ export function isPublicMediaKey(key: string): boolean {
 }
 
 /** Types que l’on accepte de renvoyer en pièce jointe (jamais de HTML ni de script). */
-const DOWNLOADABLE_TYPE = /^(image\/(jpeg|png|webp|gif)|video\/(mp4|quicktime|webm)|audio\/(mpeg|wav|mp4|ogg|webm))$/;
+const DOWNLOADABLE_TYPE = /^(image\/(jpeg|png|webp|gif)|video\/(mp4|quicktime|webm)|audio\/(mpeg|mp3|wav|x-wav|mp4|aac|ogg|webm|flac))$/;
 
 export function registerStorageProxy(app: Express) {
   // Téléchargement direct : même origine, « Content-Disposition: attachment », donc le navigateur
   // enregistre le fichier au lieu de l’ouvrir (aussi pour un <a download> ou un fetch → blob).
   app.get("/api/download/:token", async (req, res) => {
     const claims = verifyDownloadToken(String(req.params.token ?? ""));
-    if (!claims || !DOWNLOADABLE_TYPE.test(claims.contentType)) {
+    const normalizedContentType = claims?.contentType.split(";")[0].trim().toLowerCase() ?? "";
+    if (!claims || !DOWNLOADABLE_TYPE.test(normalizedContentType)) {
       res.status(404).type("text/plain").send("Ce lien de téléchargement a expiré. Réessayez depuis l’application.");
       return;
     }
@@ -39,7 +40,7 @@ export function registerStorageProxy(app: Express) {
       }
       res.status(200);
       res.set({
-        "Content-Type": claims.contentType,
+        "Content-Type": normalizedContentType,
         "Content-Disposition": contentDisposition(claims.fileName),
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",

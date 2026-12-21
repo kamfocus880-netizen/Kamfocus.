@@ -4,7 +4,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { inferVideoMusicContentType, videoMusicInputSchema } from "../shared/video-music";
-import { prepareVideoMusic } from "../server/services/video-music";
+import { loadVideoMusic, prepareVideoMusic } from "../server/services/video-music";
+import * as storageModule from "../server/storage";
 import { assembleVideoWithMusic } from "../server/services/ffmpeg-assembly";
 import { generateLyriaMusic, LYRIA_MODEL } from "../server/services/media-providers";
 import { decodeMusicImage } from "../server/services/music-references";
@@ -82,6 +83,38 @@ describe("Musique de fond vidéo depuis le stockage", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+
+describe("loadVideoMusic avec suffixe de stockage", () => {
+  it("accepte une clé enregistrée par storagePut (suffixe _<8 hex>) et rejette une clé d’un autre job", async () => {
+    const userId = 7;
+    const jobId = "506b17a7-ef15-4073-a840-62ca00a3c8a8";
+    const storedKey = `kam-focus/video-music/${userId}/${jobId}/11111111-2222-4333-8444-555555555555_a1b2c3d4.mp3`;
+    const sampleBytes = Buffer.from("ID3-stored-audio");
+
+    vi.spyOn(storageModule, "storageGetSignedUrl").mockResolvedValue("https://example.supabase.co/storage/v1/object/sign/media/audio.mp3?token=abc");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(sampleBytes, { status: 200, headers: { "Content-Type": "audio/mpeg" } })));
+
+    const loaded = await loadVideoMusic(userId, jobId, {
+      key: storedKey,
+      contentType: "audio/mpeg",
+      bytes: sampleBytes.length,
+    });
+    expect(loaded).toEqual(sampleBytes);
+
+    await expect(loadVideoMusic(userId, jobId, {
+      key: `kam-focus/video-music/${userId}/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee/11111111-2222-4333-8444-555555555555_a1b2c3d4.mp3`,
+      contentType: "audio/mpeg",
+      bytes: sampleBytes.length,
+    })).rejects.toThrow(/appartient pas/);
+
+    await expect(loadVideoMusic(userId, jobId, {
+      key: `kam-focus/video-music/${userId}/${jobId}/11111111-2222-4333-8444-555555555555_a1b2c3d4Xmp3`,
+      contentType: "audio/mpeg",
+      bytes: sampleBytes.length,
+    })).rejects.toThrow(/appartient pas/);
   });
 });
 

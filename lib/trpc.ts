@@ -61,7 +61,7 @@ function createLinks() {
         token = await Auth.getSessionToken();
       }
       if (token) headers.set("Authorization", `Bearer ${token}`);
-      const isUpload = paths.some((path) => path.startsWith("media.") || path.startsWith("community.") || path.startsWith("profile.uploadAvatar"));
+      const isUpload = paths.some((path) => path.startsWith("media.") || path.startsWith("community.") || path.startsWith("profile.uploadAvatar") || path.startsWith("wallet.submit"));
       const method = (init.method ?? "GET").toUpperCase();
       const canRetry = method === "GET";
       return fetchWithTimeoutAndFallback(

@@ -21,7 +21,7 @@ const STORAGE_TIMEOUT_MS = 30_000;
 const MAX_STORED_MUSIC_BYTES = 15 * 1024 * 1024;
 const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const JOB_ID_RE = new RegExp(`^${UUID_PATTERN}$`, "i");
-const STORED_AUDIO_NAME_RE = new RegExp(`^${UUID_PATTERN}\.(?:mp3|wav|m4a|aac|ogg|webm)$`, "i");
+const STORED_AUDIO_NAME_RE = new RegExp(`^${UUID_PATTERN}(?:_[0-9a-f]{8})?\\.(?:mp3|wav|m4a|aac|ogg|webm)$`, "i");
 
 type ProbeJson = {
   format?: { duration?: string };
