@@ -1,17 +1,20 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
-  ANDROID_PROMPT_COOLDOWN_MS,
+  ANDROID_APK_PATH,
+  ANDROID_APK_VERSION,
+  ANDROID_APK_VERSION_CODE,
+  ANDROID_PROMPT_LEGACY_DISMISSED_KEY,
   isAndroidUserAgent,
-  isPromptSnoozed,
-  parseDismissedAt,
   shouldShowAndroidPrompt,
 } from "../shared/android-app-prompt";
+import { CURRENT_APP_VERSION, CURRENT_APP_VERSION_CODE } from "../shared/app-update";
 
 const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36";
 const ANDROID_TABLET = "Mozilla/5.0 (Linux; Android 13; SM-X700) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
 const DESKTOP = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
-const NOW = 1_800_000_000_000;
 
 describe("détection Android", () => {
   it("reconnaît les téléphones et tablettes Android, pas l’iPhone ni l’ordinateur", () => {
@@ -25,30 +28,8 @@ describe("détection Android", () => {
   });
 });
 
-describe("délai après « Plus tard »", () => {
-  it("lit l’horodatage enregistré et ignore les valeurs invalides", () => {
-    expect(parseDismissedAt(String(NOW))).toBe(NOW);
-    expect(parseDismissedAt(null)).toBeNull();
-    expect(parseDismissedAt("")).toBeNull();
-    expect(parseDismissedAt("abc")).toBeNull();
-    expect(parseDismissedAt("-5")).toBeNull();
-    expect(parseDismissedAt("0")).toBeNull();
-    expect(parseDismissedAt("12.5")).toBeNull();
-  });
-
-  it("masque la fenêtre 24 h puis la remet", () => {
-    expect(isPromptSnoozed(null, NOW)).toBe(false);
-    expect(isPromptSnoozed(NOW - 1000, NOW)).toBe(true);
-    expect(isPromptSnoozed(NOW - ANDROID_PROMPT_COOLDOWN_MS + 1, NOW)).toBe(true);
-    expect(isPromptSnoozed(NOW - ANDROID_PROMPT_COOLDOWN_MS, NOW)).toBe(false);
-    expect(isPromptSnoozed(NOW - 3 * ANDROID_PROMPT_COOLDOWN_MS, NOW)).toBe(false);
-    // Horloge réglée en arrière : on considère le refus comme récent plutôt que de harceler.
-    expect(isPromptSnoozed(NOW + 5000, NOW)).toBe(true);
-  });
-});
-
-describe("affichage de la fenêtre", () => {
-  const base = { standalone: false, dismissedAt: null, now: NOW };
+describe("affichage de la fenêtre à chaque ouverture du site", () => {
+  const base = { standalone: false };
   it("s’affiche automatiquement sur Android dans le navigateur", () => {
     expect(shouldShowAndroidPrompt({ ...base, userAgent: ANDROID })).toBe(true);
     expect(shouldShowAndroidPrompt({ ...base, userAgent: ANDROID_TABLET })).toBe(true);
@@ -58,8 +39,38 @@ describe("affichage de la fenêtre", () => {
     expect(shouldShowAndroidPrompt({ ...base, userAgent: DESKTOP })).toBe(false);
     expect(shouldShowAndroidPrompt({ ...base, userAgent: ANDROID, standalone: true })).toBe(false);
   });
-  it("respecte le refus des dernières 24 h", () => {
-    expect(shouldShowAndroidPrompt({ ...base, userAgent: ANDROID, dismissedAt: NOW - 60_000 })).toBe(false);
-    expect(shouldShowAndroidPrompt({ ...base, userAgent: ANDROID, dismissedAt: NOW - ANDROID_PROMPT_COOLDOWN_MS - 1 })).toBe(true);
+  it("« Plus tard » la ferme seulement pour la visite en cours", () => {
+    expect(shouldShowAndroidPrompt({ ...base, userAgent: ANDROID, dismissedThisVisit: true })).toBe(false);
+    expect(shouldShowAndroidPrompt({ ...base, userAgent: ANDROID, dismissedThisVisit: false })).toBe(true);
+  });
+  it("chaque nouvelle ouverture (nouvelle visite, état en mémoire réinitialisé) la remontre", () => {
+    // Visite 1 : affichée, puis fermée.
+    expect(shouldShowAndroidPrompt({ ...base, userAgent: ANDROID })).toBe(true);
+    expect(shouldShowAndroidPrompt({ ...base, userAgent: ANDROID, dismissedThisVisit: true })).toBe(false);
+    // Visite 2 et 3 (rechargement / réouverture du site) : l’état en mémoire repart à zéro.
+    for (let visit = 0; visit < 3; visit += 1) {
+      expect(shouldShowAndroidPrompt({ ...base, userAgent: ANDROID, dismissedThisVisit: false })).toBe(true);
+    }
+  });
+});
+
+describe("composant et version de l’APK proposé", () => {
+  const component = readFileSync(join(__dirname, "../components/android-app-prompt.tsx"), "utf8");
+  it("ne lit ni n’écrit plus de refus persistant (localStorage) : seulement l’état React de la visite", () => {
+    expect(component).not.toMatch(/localStorage\.setItem/);
+    expect(component).not.toMatch(/localStorage\.getItem/);
+    expect(component).toMatch(/useState\(false\)/);
+    expect(component).toMatch(/setDismissedThisVisit\(true\)/);
+    expect(component).toMatch(/localStorage\.removeItem\(ANDROID_PROMPT_LEGACY_DISMISSED_KEY\)/);
+    expect(ANDROID_PROMPT_LEGACY_DISMISSED_KEY).toBe("kamfocus_android_prompt_dismissed_at");
+  });
+  it("propose le dernier APK via /kamfocus.apk, même version que l’application publiée", () => {
+    expect(ANDROID_APK_PATH).toBe("/kamfocus.apk");
+    expect(ANDROID_APK_VERSION).toBe(CURRENT_APP_VERSION);
+    expect(ANDROID_APK_VERSION_CODE).toBe(CURRENT_APP_VERSION_CODE);
+    expect(component).toContain("ANDROID_APK_VERSION");
+  });
+  it("s’affiche aussi pour les visiteurs sans compte (aucune condition de connexion)", () => {
+    expect(component).not.toMatch(/useAuth|serverAuthenticated/);
   });
 });

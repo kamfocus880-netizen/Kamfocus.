@@ -6,24 +6,17 @@ import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization
 import {
   ANDROID_APK_FILE_NAME,
   ANDROID_APK_PATH,
-  ANDROID_PROMPT_DISMISSED_KEY,
-  parseDismissedAt,
+  ANDROID_APK_VERSION,
+  ANDROID_PROMPT_LEGACY_DISMISSED_KEY,
   shouldShowAndroidPrompt,
 } from "@/shared/android-app-prompt";
 
-function readDismissedAt(): number | null {
+/** Efface l’ancien refus de 24 h enregistré par les versions précédentes du site (plus utilisé). */
+function forgetLegacyDismissal() {
   try {
-    return parseDismissedAt(window.localStorage.getItem(ANDROID_PROMPT_DISMISSED_KEY));
+    window.localStorage.removeItem(ANDROID_PROMPT_LEGACY_DISMISSED_KEY);
   } catch {
-    return null;
-  }
-}
-
-function rememberDismissal() {
-  try {
-    window.localStorage.setItem(ANDROID_PROMPT_DISMISSED_KEY, String(Date.now()));
-  } catch {
-    // Stockage indisponible (navigation privée) : la fenêtre pourra revenir, sans bloquer personne.
+    // Stockage indisponible (navigation privée) : sans importance, rien n’est lu.
   }
 }
 
@@ -37,16 +30,20 @@ function isStandalone(): boolean {
 
 /**
  * Petite fenêtre proposant l’application Android (kamfocus.apk) aux visiteurs du site depuis un navigateur Android.
- * Jamais sur iPhone, ordinateur ou application installée ; « Plus tard » la masque 24 h.
+ * Jamais sur iPhone, ordinateur ou application installée. Affichée à CHAQUE ouverture ou rechargement du site,
+ * visiteurs sans compte compris ; « Plus tard » la ferme seulement pour la visite en cours (état en mémoire).
  */
 export function AndroidAppPrompt() {
   useThemeContext();
   const styles = makeStyles();
   const { isRTL, t } = useLocalization();
   const [open, setOpen] = useState(false);
+  // Fermeture valable uniquement pour cette visite : un rechargement ou une réouverture du site remet false.
+  const [dismissedThisVisit, setDismissedThisVisit] = useState(false);
 
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined" || typeof navigator === "undefined") return;
+    forgetLegacyDismissal();
     const params = new URLSearchParams(window.location.search);
     if (params.get("action") === "download-app") {
       setOpen(true);
@@ -59,20 +56,23 @@ export function AndroidAppPrompt() {
         shouldShowAndroidPrompt({
           userAgent: navigator.userAgent,
           standalone: isStandalone(),
-          dismissedAt: readDismissedAt(),
-          now: Date.now(),
+          dismissedThisVisit: false,
         }),
       );
     }
-    const onOpen = () => setOpen(true);
+    // Ouverture demandée explicitement (bouton de téléchargement) : rouvrir même après « Plus tard » pendant la visite.
+    const onOpen = () => {
+      setDismissedThisVisit(false);
+      setOpen(true);
+    };
     window.addEventListener("kamfocus:open-download-app", onOpen);
     return () => window.removeEventListener("kamfocus:open-download-app", onOpen);
   }, []);
 
-  if (Platform.OS !== "web" || !open) return null;
+  if (Platform.OS !== "web" || !open || dismissedThisVisit) return null;
 
   const later = () => {
-    rememberDismissal();
+    setDismissedThisVisit(true);
     setOpen(false);
   };
 
@@ -84,7 +84,7 @@ export function AndroidAppPrompt() {
     document.body.appendChild(link);
     link.click();
     link.remove();
-    rememberDismissal();
+    setDismissedThisVisit(true);
     setOpen(false);
   };
 
@@ -94,6 +94,7 @@ export function AndroidAppPrompt() {
         <View accessibilityViewIsModal style={styles.card} testID="android-app-prompt">
           <FocusMark size={48} />
           <Text accessibilityRole="header" style={styles.title}>{t("Télécharger l’application Kam Focus")}</Text>
+          <Text style={styles.version} testID="android-app-prompt-version">{`v${ANDROID_APK_VERSION}`}</Text>
           <Text style={styles.message}>
             {t("Téléchargez l’application Kam Focus pour vous connecter facilement à vos projets et vivre une meilleure expérience avec Kam Focus.")}
           </Text>
@@ -134,6 +135,7 @@ function makeStyles() {
     backgroundColor: KAM.surface,
   },
   title: { color: KAM.text, fontSize: 17, fontWeight: "800", lineHeight: 23, textAlign: "center" },
+  version: { color: KAM.violet, fontSize: 12, fontWeight: "800", letterSpacing: 0.4 },
   message: { color: KAM.muted, fontSize: 13, lineHeight: 19, textAlign: "center" },
   actions: { alignSelf: "stretch", gap: 8, marginTop: 4 },
   primary: { minHeight: 46, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 14, backgroundColor: KAM.violet },

@@ -17,10 +17,10 @@ export type AppUpdateInfo = {
 export const APP_RELEASE_SETTING_KEY = "android_app_release";
 export const DEFAULT_APK_URL = "https://kamfocus.com/kamfocus.apk";
 /** Version embarquée dans ce code : sert de repli tant qu’aucune version n’a été publiée par l’Admin. */
-export const CURRENT_APP_VERSION = "1.0.24";
-export const CURRENT_APP_VERSION_CODE = 10024;
-export const DEFAULT_RELEASE_NOTES = "Nouvel écran de mise à jour dans l’application et notifications de nouvelle version.";
-export const DEFAULT_PUBLISHED_AT = "2026-12-12T23:00:00.000Z";
+export const CURRENT_APP_VERSION = "1.0.25";
+export const CURRENT_APP_VERSION_CODE = 10025;
+export const DEFAULT_RELEASE_NOTES = "Studio Musique : mélodie exacte de votre référence mixée avec une voix chaude et joyeuse. Accès visiteur libre et fenêtre Connexion / Créer un compte. Nombreuses corrections.";
+export const DEFAULT_PUBLISHED_AT = "2026-12-21T08:30:00.000Z";
 /** « Plus tard » masque une mise à jour facultative pendant 6 heures. */
 export const UPDATE_SNOOZE_MS = 6 * 60 * 60 * 1000;
 /** Vérification au retour dans l’application : au plus une fois toutes les 5 minutes. */
