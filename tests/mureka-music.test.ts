@@ -482,6 +482,10 @@ describe("Avec voix + référence : mélodie exacte + voix mixées", () => {
     expect(track.generate_type).toBe("Vocals");
     expect(track.upload_audio_id).toBe("bed-1");
     expect(track.lyrics).toBe(lyrics);
+    expect(String(track.prompt)).toContain("warm");
+    expect(String(track.prompt)).toContain("joyful");
+    expect(String(track.prompt)).toContain("backing track");
+    expect(String(track.prompt).length).toBeLessThanOrEqual(1024);
     expect(calls.some((c) => c.url.endsWith("/v1/song/remix"))).toBe(false);
 
     expect(result.contentType).toBe("audio/mpeg");

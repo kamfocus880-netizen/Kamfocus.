@@ -93,7 +93,7 @@ export function murekaRemixModel(): string {
  * beat, instrumentation and arrangement, and only replace the sung words with the provided lyrics.
  */
 export const MUREKA_REMIX_FAITHFUL_PROMPT =
-  "Faithful remix of the uploaded reference audio: keep its exact original sound, groove, tempo, rhythm pattern, beat, instrumentation and arrangement as closely as possible, without changing the genre or style. Only replace the sung words with the provided lyrics, sung naturally over the same music.";
+  "Faithful remix of the uploaded reference audio: keep its exact original sound, groove, tempo, rhythm pattern, beat, instrumentation and arrangement as closely as possible, without changing the genre or style. Only replace the sung words with the provided lyrics, sung over the same music with a warm, expressive, energetic and joyful lead voice, rich and confident, never soft, timid or dull.";
 
 export function buildMurekaRemixPrompt(styleHint: string): string {
   const hint = styleHint.replace(/\s+/g, " ").trim();
@@ -549,8 +549,29 @@ const MAX_STEM_ZIP_BYTES = 150 * 1024 * 1024;
 const REFERENCE_VOCAL_SILENCE_DB = -45;
 /** A generated vocal track whose non-vocal part is louder than this still contains music. */
 const VOCAL_TRACK_MUSIC_DB = -40;
-const MELODY_BED_VOLUME = 0.9;
+/** Accompaniment level relative to the generated voice: brings the exact reference melody up to a natural studio balance. */
+const MELODY_BED_VOLUME = 1.6;
 const MELODY_VOICE_VOLUME = 1.0;
+/**
+ * Studio vocal chain for the generated voice: removes rumble, adds warmth (low mids) and presence
+ * (so the voice sounds warm and clear instead of soft and dull), gentle compression, and a short
+ * room echo so the voice sits inside the reference music instead of sounding pasted on top.
+ */
+const MELODY_VOICE_CHAIN = [
+  "highpass=f=85",
+  "equalizer=f=250:t=q:w=1:g=1.5",
+  "equalizer=f=2500:t=q:w=0.7:g=7",
+  "equalizer=f=4500:t=q:w=1:g=5",
+  "treble=g=2.5:f=7000",
+  "acompressor=threshold=-20dB:ratio=2.5:attack=6:release=120:makeup=1.5",
+  "aecho=0.85:0.6:38|72:0.12|0.06",
+].join(",");
+/** Final loudness of the mixed song (similar to a finished studio release). */
+const MELODY_MASTER_LOUDNESS = "loudnorm=I=-14:TP=-1.5:LRA=11";
+
+/** Warm, joyful and energetic lead vocal, still locked to the uploaded accompaniment. */
+export const MUREKA_WARM_JOYFUL_VOCAL_PROMPT =
+  "Sing the provided lyrics as a warm, expressive, energetic and joyful lead vocal with a rich, full and confident voice and strong presence, lively and passionate, never soft, timid, dull or breathy, tightly locked to the melody, tempo, rhythm, beat and phrasing of the uploaded instrumental backing track.";
 
 export type ZipEntry = { name: string; data: Buffer };
 
@@ -761,8 +782,8 @@ async function isolateGeneratedVocals(dir: string, generated: Buffer): Promise<s
 async function mixVocalsOverMelody(dir: string, bedWav: string, vocalsPath: string): Promise<Buffer> {
   const out = path.join(dir, "melody-voice-mix.mp3");
   const filter = `[0:a]aresample=44100,aformat=channel_layouts=stereo,volume=${MELODY_BED_VOLUME}[bed];`
-    + `[1:a]aresample=44100,aformat=channel_layouts=stereo,volume=${MELODY_VOICE_VOLUME},apad=pad_dur=2[vox];`
-    + `[bed][vox]amix=inputs=2:duration=shortest:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]`;
+    + `[1:a]aresample=44100,aformat=channel_layouts=stereo,${MELODY_VOICE_CHAIN},volume=${MELODY_VOICE_VOLUME},apad=pad_dur=2[vox];`
+    + `[bed][vox]amix=inputs=2:duration=shortest:dropout_transition=0:normalize=0,${MELODY_MASTER_LOUDNESS},alimiter=limit=0.95[aout]`;
   await ffmpegRun([
     "-stream_loop", "-1", "-i", bedWav,
     "-i", vocalsPath,
@@ -796,7 +817,7 @@ async function generateMelodyWithVoice(input: {
     const bedId = await uploadPreparedMp3(bed.mp3, "audio");
 
     const promptParts = [
-      "Sing the provided lyrics as a natural lead vocal that follows the melody, tempo, rhythm and phrasing of the uploaded instrumental backing track.",
+      MUREKA_WARM_JOYFUL_VOCAL_PROMPT,
     ];
     if (input.style.trim()) promptParts.push(`Note: ${input.style.replace(/\s+/g, " ").trim()}`);
     const body: Record<string, unknown> = {

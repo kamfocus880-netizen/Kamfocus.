@@ -341,7 +341,7 @@ export default function VideosScreen() {
         {mode === "music" ? <View style={{ gap: 10 }}>
           <View style={{ gap: 8 }}>
             <Text style={[ui.body, { fontWeight: "700" }]}>Chanson de référence audio (facultatif)</Text>
-            <InlineNotice>{musicInstrumental ? "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) pour guider le style et le rythme." : "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Avec voix », sa mélodie exacte est conservée et votre voix est mixée par-dessus avec vos paroles."}</InlineNotice>
+            <InlineNotice>{musicInstrumental ? "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) pour guider le style et le rythme." : "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Voix + musique », sa mélodie exacte est conservée et votre voix est mixée par-dessus avec vos paroles."}</InlineNotice>
             <VideoMusicPickerButton
               disabled={pending || composeVideo.isPending}
               music={musicReferenceAudio}
@@ -368,7 +368,7 @@ export default function VideosScreen() {
               onPress={() => setMusicInstrumental(false)}
               style={{ flex: 1, minHeight: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: !musicInstrumental ? KAM.violet : KAM.border, backgroundColor: !musicInstrumental ? KAM.selection : KAM.surfaceStrong }}
             >
-              <Text style={[ui.body, { fontWeight: "700", color: !musicInstrumental ? KAM.text : KAM.muted }]}>Avec voix</Text>
+              <Text style={[ui.body, { fontWeight: "700", color: !musicInstrumental ? KAM.text : KAM.muted }]}>Voix + musique</Text>
             </Pressable>
             <Pressable
               accessibilityRole="radio"
@@ -377,7 +377,7 @@ export default function VideosScreen() {
               onPress={() => setMusicInstrumental(true)}
               style={{ flex: 1, minHeight: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: musicInstrumental ? KAM.violet : KAM.border, backgroundColor: musicInstrumental ? KAM.selection : KAM.surfaceStrong }}
             >
-              <Text style={[ui.body, { fontWeight: "700", color: musicInstrumental ? KAM.text : KAM.muted }]}>Instrumental</Text>
+              <Text style={[ui.body, { fontWeight: "700", color: musicInstrumental ? KAM.text : KAM.muted }]}>Instrumental seul</Text>
             </Pressable>
           </View>
           <Field
