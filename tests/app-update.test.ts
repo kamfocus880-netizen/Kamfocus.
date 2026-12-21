@@ -121,8 +121,8 @@ describe("GET /api/app-version (readAppRelease)", () => {
     mocks.db = null;
     const release = await readAppRelease();
     expect(release).toMatchObject({ latestVersion: CURRENT_APP_VERSION, latestVersionCode: CURRENT_APP_VERSION_CODE, apkUrl: "https://kamfocus.com/kamfocus.apk" });
-    expect(CURRENT_APP_VERSION).toBe("1.0.25");
-    expect(CURRENT_APP_VERSION_CODE).toBe(10025);
+    expect(CURRENT_APP_VERSION).toBe("1.0.26");
+    expect(CURRENT_APP_VERSION_CODE).toBe(10026);
   });
   it("lit android_app_release dans app_settings", async () => {
     mocks.db = fakeDb([[{ value: JSON.stringify({ latestVersion: "1.0.31", latestVersionCode: 10031, releaseNotes: "x", mandatory: true }) }]]);
@@ -137,7 +137,7 @@ describe("GET /api/app-version (readAppRelease)", () => {
       const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/app-version`);
       expect(res.status).toBe(200);
       expect(res.headers.get("cache-control")).toBe("no-store");
-      expect(await res.json()).toMatchObject({ latestVersion: "1.0.25", latestVersionCode: 10025 });
+      expect(await res.json()).toMatchObject({ latestVersion: "1.0.26", latestVersionCode: 10026 });
     } finally {
       server.close();
     }

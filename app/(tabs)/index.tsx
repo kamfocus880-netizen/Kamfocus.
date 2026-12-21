@@ -237,6 +237,7 @@ export default function HomeScreen() {
         <Text style={ui.cardTitle}>Créer quelque chose</Text>
         <PrimaryButton title="Créer une image" icon="aperture-outline" onPress={() => router.push("/(tabs)/photos" as never)} />
         <PrimaryButton title="Créer une vidéo ou une musique" icon="videocam-outline" secondary onPress={() => router.push("/(tabs)/videos" as never)} />
+        <PrimaryButton title="Créer une musique" icon="musical-notes-outline" secondary onPress={() => router.push("/(tabs)/music" as never)} />
       </View>
       <ProServiceCard />
       <MonetizationSlot />

@@ -11,6 +11,7 @@ const iconNames = {
   index: ["home-outline", "home"],
   photos: ["aperture-outline", "aperture"],
   videos: ["videocam-outline", "videocam"],
+  music: ["musical-notes-outline", "musical-notes"],
   projects: ["albums-outline", "albums"],
   profile: ["person-circle-outline", "person-circle"],
 } as const;
@@ -47,7 +48,9 @@ export default function TabLayout() {
       <Tabs.Screen name="index" options={{ title: t("Accueil") }} />
       <Tabs.Screen name="photos" options={{ title: t("Photos") }} />
       <Tabs.Screen name="videos" options={{ title: t("Vidéos") }} />
-      <Tabs.Screen name="projects" options={{ title: t("Projets") }} />
+      <Tabs.Screen name="music" options={{ title: t("Musique") }} />
+      {/* Projets : retiré de la barre (remplacé par Musique), toujours accessible depuis Profil › « Voir mes créations », l’onglet Musique et les notifications. */}
+      <Tabs.Screen name="projects" options={{ title: t("Projets"), href: null }} />
       <Tabs.Screen name="profile" options={{ title: t("Profil") }} />
     </Tabs>
   );

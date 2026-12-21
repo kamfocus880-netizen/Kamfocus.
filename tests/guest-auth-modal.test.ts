@@ -82,7 +82,7 @@ describe("accès visiteur et fenêtre Connexion / Créer un compte", () => {
   });
 
   it("opens the unified modal instead of leaving the studio when a visitor taps create", () => {
-    for (const rel of ["app/(tabs)/index.tsx", "app/(tabs)/photos.tsx", "app/(tabs)/videos.tsx", "app/(tabs)/projects.tsx", "components/invite-friends-modal.tsx"]) {
+    for (const rel of ["app/(tabs)/index.tsx", "app/(tabs)/photos.tsx", "components/creation-studio.tsx", "app/(tabs)/projects.tsx", "components/invite-friends-modal.tsx"]) {
       const source = read(rel);
       expect(source, rel).toContain("openAuthModal(");
       expect(source, rel).not.toContain('"/login"');

@@ -36,7 +36,7 @@ const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
   owner: "kamfocus880",
-  version: "1.0.25",
+  version: "1.0.26",
   extra: {
     ...publicRuntime,
     eas: {
@@ -63,7 +63,7 @@ const config: ExpoConfig = {
       }
   },
   android: {
-    versionCode: 10025,
+    versionCode: 10026,
     adaptiveIcon: {
       backgroundColor: "#DDF1FF",
       foregroundImage: "./assets/images/android-icon-foreground.png",

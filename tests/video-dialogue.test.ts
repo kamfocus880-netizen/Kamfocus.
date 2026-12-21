@@ -34,7 +34,7 @@ describe("Paroles vidéo dans la langue saisie", () => {
   });
 
   it("affiche une note vidéo compacte sans promettre l’exactitude de la prononciation", () => {
-    const screen = readFileSync("app/(tabs)/videos.tsx", "utf8");
+    const screen = readFileSync("components/creation-studio.tsx", "utf8");
     // Owner request (2026-12-08): the "Paroles …" note is hidden from the creation screen.
     expect(screen).not.toContain('{mode === "video" ? <InlineNotice>{VIDEO_DIALOGUE_NOTICE}</InlineNotice> : null}');
     expect(screen).toContain("Paroles exactes entre guillemets");
