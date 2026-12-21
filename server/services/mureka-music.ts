@@ -9,7 +9,7 @@ import { videoMusicExtension, type VideoMusicContentType } from "../../shared/vi
 import { ProviderError, consumeMediaResponse } from "./media-providers";
 
 const MUREKA_API_BASE = "https://api.mureka.ai";
-export const MUREKA_DEFAULT_MODEL = "mureka-9";
+export const MUREKA_DEFAULT_MODEL = "mureka-9.5";
 const MUREKA_ALLOWED_MODELS = new Set(["auto", "mureka-7.6", "mureka-o2", "mureka-8", "mureka-9", "mureka-9.5", "mureka-9.6"]);
 const MUREKA_PROMPT_MAX_CHARS = 1024;
 const MUREKA_LYRICS_MAX_CHARS = 5000;
@@ -167,18 +167,29 @@ export function isArabicText(text: string): boolean {
 }
 
 /**
- * Strict Arabic language lock sent to Mureka whenever the lyrics are in Arabic:
- * the song must be sung only in Arabic, never translated or mixed with another language.
+ * Positive, concise Arabic style tags sent to Mureka when the lyrics are Arabic.
+ * Music models read prompt words as style tags, so language names used in negative sentences
+ * ("never ... English or French") are avoided: only positive Arabic tags are sent.
  */
 export const MUREKA_ARABIC_LANGUAGE_LOCK =
-  "Arabic song, sung strictly and exclusively in Arabic, native Arabic pronunciation, sing exactly the Arabic lyrics as written, never translate the lyrics, never switch to English or French or any other language, no English or French words or ad-libs";
+  "Arabic song, Arabic vocal, native Arabic singer, clear Arabic pronunciation, sung in Arabic";
+export const MUREKA_ARABIC_UPBEAT_TAGS = "upbeat lively tempo 122 BPM, energetic rhythmic groove, joyful";
+export const MUREKA_ARABIC_REFERENCE_TAGS = "lively energetic Arabic vocal, tight rhythmic phrasing on the beat";
+
+const SLOW_REQUEST_RE = /\b(?:slow|ballad|lent|lente|calm|calme|sad|triste|soft|douce?|mélancoli\w*|melancoli\w*|romantic|romantique)\b|\b\d{2}\s*bpm\b|(?:بطيء|بطيئة|هادئ|هادئة|حزين|حزينة|رومانسي)/i;
+
+/** True when the user explicitly asks for a slow, calm or sad song, or gives an explicit tempo. */
+export function userAsksSlowOrExplicitTempo(text: string): boolean {
+  return SLOW_REQUEST_RE.test(text);
+}
 
 const LATIN_SECTION_TAG_RE = /^\s*[\[(【]\s*(?:verse|chorus|bridge|intro|outro|pre[- ]?chorus|post[- ]?chorus|hook|refrain|couplet|pont|interlude|instrumental|solo|break|drop|end)\b[^\])】]*[\])】]\s*[:：]?\s*/i;
 const LATIN_SECTION_WORD_LINE_RE = /^\s*(?:verse|chorus|bridge|intro|outro|pre[- ]?chorus|hook|refrain|couplet|pont)\s*\d*\s*[:：]\s*$/i;
 
 /**
  * Prepares Arabic lyrics for Mureka without changing a single Arabic word:
- * - removes Latin section tags ([Intro], [Verse 1], [Chorus]…) that can make the singer switch language or be sung;
+ * - rewrites Latin section tags ([Intro], [Verse 1], [Chorus]…) as Arabic section tags ([مقدمة]، [مقطع]، [لازمة]…)
+ *   so the song structure stays while no Latin tag word can be sung or pull the singer toward another language;
  * - removes trailing copied notes placed after a "***" separator (e.g. a style suggestion written for another tool);
  * - removes trailing lines written only in Latin letters that are not sung Arabic lyrics (style notes in English/French);
  * - removes empty parentheses left by the cleanup.
@@ -187,7 +198,7 @@ export function prepareArabicLyricsForMureka(lyrics: string): string {
   let text = lyrics.replace(/\r\n/g, "\n");
   const sep = text.search(/\n\s*\*{3,}\s*(?:\n|$)/);
   if (sep > 0 && ARABIC_SCRIPT_RE.test(text.slice(0, sep))) text = text.slice(0, sep);
-  const lines = text.split("\n").map((line) => line.replace(LATIN_SECTION_TAG_RE, "").replace(/\(\s*\)|\[\s*\]/g, "").trimEnd());
+  const lines = text.split("\n").map((line) => line.replace(LATIN_SECTION_TAG_RE, (tag) => arabicSectionTag(tag)).replace(/\(\s*\)|\[\s*\]/g, "").trimEnd());
   // Trailing non-Arabic note lines (Latin letters only) after the last Arabic line are not lyrics.
   let end = lines.length;
   while (end > 0) {
@@ -208,10 +219,36 @@ export function prepareArabicLyricsForMureka(lyrics: string): string {
     .slice(0, MUREKA_LYRICS_MAX_CHARS);
 }
 
-/** Adds the strict Arabic language lock to a Mureka style prompt when the song is Arabic. */
-export function withArabicLanguageLock(prompt: string, arabic: boolean): string {
+const ARABIC_TAG_BY_LATIN: [RegExp, string][] = [
+  [/^intro/i, "مقدمة"],
+  [/^outro|^end/i, "خاتمة"],
+  [/^(?:pre|post)[- ]?chorus/i, "لازمة"],
+  [/^chorus|^refrain|^hook/i, "لازمة"],
+  [/^bridge|^pont/i, "جسر"],
+  [/^interlude|^instrumental|^solo|^break|^drop/i, "فاصل موسيقي"],
+  [/^verse|^couplet/i, "مقطع"],
+];
+
+/** Converts one Latin section tag into the equivalent Arabic section tag. */
+export function arabicSectionTag(tag: string): string {
+  const word = tag.replace(/^\s*[\[(【]\s*/, "");
+  for (const [re, ar] of ARABIC_TAG_BY_LATIN) if (re.test(word)) return "[" + ar + "]\n";
+  return "";
+}
+
+/**
+ * Adds positive Arabic style tags to a Mureka style prompt when the song is Arabic.
+ * - keepReferenceTempo: the melody comes from the user's reference song, so no tempo is imposed.
+ * - otherwise an upbeat tempo is requested unless the user explicitly asked for slow/calm or gave a tempo.
+ */
+export function withArabicLanguageLock(prompt: string, arabic: boolean, options: { keepReferenceTempo?: boolean; userText?: string } = {}): string {
   if (!arabic) return prompt;
-  return compactMurekaPrompt(`${MUREKA_ARABIC_LANGUAGE_LOCK}. ${prompt}`.trim());
+  const parts = [MUREKA_ARABIC_LANGUAGE_LOCK];
+  const userText = (options.userText ?? "") + " " + prompt;
+  if (options.keepReferenceTempo) parts.push(MUREKA_ARABIC_REFERENCE_TAGS);
+  else if (!userAsksSlowOrExplicitTempo(userText)) parts.push(MUREKA_ARABIC_UPBEAT_TAGS);
+  parts.push(prompt.trim());
+  return compactMurekaPrompt(parts.filter(Boolean).join(", "));
 }
 
 const MUREKA_LYRIC_TAG = /\[(?:verse|chorus|bridge|intro|outro|pre-chorus|hook|couplet|refrain|pont)\b[^\]]*\]/i;
@@ -1052,7 +1089,7 @@ async function generateMelodyWithVoice(input: {
       generate_type: "Vocals",
       upload_audio_id: bedId,
       lyrics: input.lyrics,
-      prompt: withArabicLanguageLock(compactMurekaPrompt(promptParts.join(" ")), input.arabic === true),
+      prompt: withArabicLanguageLock(compactMurekaPrompt(promptParts.join(" ")), input.arabic === true, { keepReferenceTempo: true, userText: input.style }),
       ...(input.gender ? { vocal_gender: input.gender } : {}),
     };
     if (input.report) await input.report(36, "Écriture de la voix sur votre mélodie…");
@@ -1198,13 +1235,13 @@ export async function generateMurekaMusic(input: {
         model: songModel,
         n: 1,
         lyrics: finalLyrics,
-        prompt: withArabicLanguageLock(buildMurekaRemixPrompt(split.style), arabicSong),
+        prompt: withArabicLanguageLock(buildMurekaRemixPrompt(split.style), arabicSong, { keepReferenceTempo: true, userText: split.style }),
       }
     : {
         model,
         n: 1,
         lyrics: finalLyrics,
-        prompt: withArabicLanguageLock(compactMurekaPrompt(arabicSong && !split.style ? "أغنية عربية، صوت عربي أصيل" : split.style || MUREKA_DEFAULT_SONG_PROMPT), arabicSong),
+        prompt: withArabicLanguageLock(compactMurekaPrompt(arabicSong && !split.style ? "أغنية عربية، صوت عربي أصيل" : split.style || MUREKA_DEFAULT_SONG_PROMPT), arabicSong, { userText: split.style }),
         ...(gender ? { gender } : {}),
       };
 

@@ -291,7 +291,7 @@ describe("chanson de référence audio : Mureka Remix", () => {
     expect(find(calls, "/v1/files/upload")).toBeUndefined();
     expect(find(calls, "/v1/song/remix")).toBeUndefined();
     const song = find(calls, "/v1/song/generate")!.body!;
-    expect(song.model).toBe("mureka-9");
+    expect(song.model).toBe("mureka-9.5");
     expect(song.n).toBe(1);
     expect(song.lyrics).toBe(lyrics);
   }, 30_000);
@@ -716,20 +716,26 @@ describe("paroles arabes chantées uniquement en arabe", () => {
     expect(isArabicText("[Intro]\nيا ماما…\nmerci maman")).toBe(true);
   });
 
-  it("garde chaque mot arabe tel quel et retire les balises latines et les notes copiées", () => {
+  it("garde chaque mot arabe tel quel, passe les balises en arabe et retire les notes copiées", () => {
     const pasted = arabicLyrics + "\n\n***\n\nلو هتولّدها في Suno، جرب الستايل ده: \"Warm Afro-Arabic pop, 95 BPM\"\n";
     const cleaned = prepareArabicLyricsForMureka(pasted);
-    expect(cleaned).toBe("وقت اللايف يفتح\nفي وجوه كتار يمرّوا\n\nيا إيلاف ديور\nفي تيك توك في آلاف الناس\n\nشكراً على كل شي");
+    expect(cleaned).toBe("[مقدمة]\nوقت اللايف يفتح\nفي وجوه كتار يمرّوا\n\n[لازمة]\nيا إيلاف ديور\nفي تيك توك في آلاف الناس\n\n[خاتمة]\nشكراً على كل شي");
     expect(cleaned).not.toMatch(/\[(?:intro|chorus|outro|verse)/i);
     expect(cleaned).not.toMatch(/Suno|Afro-Arabic/);
     const arabicWords = (text: string) => text.split(/\s+/).filter((w) => /[\u0600-\u06FF]/.test(w) && !/Suno|جرّب|جرب|هتولّدها|الستايل|ده:/.test(w));
-    expect(arabicWords(cleaned)).toEqual(arabicWords(arabicLyrics));
+    const withoutTags = (text: string) => text.replace(/\[[^\]]*\]/g, " ");
+    expect(arabicWords(withoutTags(cleaned))).toEqual(arabicWords(withoutTags(arabicLyrics)));
   });
 
   it("verrouille la langue arabe dans le prompt Mureka", () => {
     const locked = withArabicLanguageLock("Sing the provided lyrics", true);
     expect(locked.startsWith(MUREKA_ARABIC_LANGUAGE_LOCK)).toBe(true);
-    expect(locked).toContain("never translate the lyrics");
+    expect(locked).toContain("Arabic vocal");
+    expect(locked).toContain("122 BPM");
+    // No negative wording and no other language names in the Mureka prompt.
+    expect(locked).not.toMatch(/never|English|French/i);
+    expect(withArabicLanguageLock("ballade lente", true)).not.toContain("122 BPM");
+    expect(withArabicLanguageLock("Sing", true, { keepReferenceTempo: true })).not.toContain("122 BPM");
     expect(locked.length).toBeLessThanOrEqual(1024);
     expect(withArabicLanguageLock("Sing the provided lyrics", false)).toBe("Sing the provided lyrics");
   });
@@ -742,7 +748,7 @@ describe("paroles arabes chantées uniquement en arabe", () => {
       ENV.murekaApiKey = previousKey;
     });
 
-    it("envoie les paroles arabes sans balises latines et un prompt « uniquement en arabe » à /v1/song/generate", async () => {
+    it("envoie les paroles arabes avec balises arabes et des tags arabes positifs à /v1/song/generate", async () => {
       ENV.murekaApiKey = "test-key";
       const calls: { url: string; body: Record<string, unknown> | null }[] = [];
       vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -762,9 +768,11 @@ describe("paroles arabes chantées uniquement en arabe", () => {
       const song = calls.find((c) => c.url.endsWith("/v1/song/generate"))?.body;
       expect(song).toBeDefined();
       expect(calls.some((c) => c.url.endsWith("/v1/lyrics/generate"))).toBe(false);
-      expect(String(song?.lyrics)).toBe("وقت اللايف يفتح\nفي وجوه كتار يمرّوا\n\nيا إيلاف ديور\nفي تيك توك في آلاف الناس\n\nشكراً على كل شي");
-      expect(String(song?.prompt)).toContain("sung strictly and exclusively in Arabic");
-      expect(String(song?.prompt)).toContain("never switch to English or French");
+      expect(String(song?.lyrics)).toBe("[مقدمة]\nوقت اللايف يفتح\nفي وجوه كتار يمرّوا\n\n[لازمة]\nيا إيلاف ديور\nفي تيك توك في آلاف الناس\n\n[خاتمة]\nشكراً على كل شي");
+      expect(String(song?.prompt)).toContain("Arabic vocal");
+      expect(String(song?.prompt)).toContain("native Arabic singer");
+      expect(String(song?.prompt)).not.toMatch(/English|French/i);
+      expect(song?.model).toBe("mureka-9.5");
       expect(result.lyrics).toBe(String(song?.lyrics));
     });
 
