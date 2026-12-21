@@ -356,7 +356,7 @@ export function CreationStudio({ section }: { section: Mode }) {
         {mode === "music" ? <View style={{ gap: 10 }}>
           <View style={{ gap: 8 }}>
             <Text style={[ui.body, { fontWeight: "700" }]}>{musicOwnVoice ? "Chanson de référence audio (mélodie, obligatoire)" : "Chanson de référence audio (facultatif)"}</Text>
-            <InlineNotice>{musicOwnVoice ? "Ajoutez la chanson de référence (MP3 ou M4A, 8 Mo max) : sa mélodie est conservée, le chanteur d’origine est retiré, et votre vraie voix est mixée par-dessus." : musicInstrumental ? "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) pour guider le style et le rythme." : "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Voix + musique », sa mélodie exacte est conservée et une nouvelle voix est mixée par-dessus avec vos paroles."}</InlineNotice>
+            <InlineNotice>{musicOwnVoice ? "Ajoutez la chanson de référence (MP3 ou M4A, 8 Mo max) : sa mélodie est conservée, le chanteur d’origine est retiré, et votre vraie voix est mixée par-dessus." : musicInstrumental ? "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) pour guider le style et le rythme." : "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Voix IA + musique », sa mélodie exacte est conservée et une nouvelle voix est mixée par-dessus avec vos paroles."}</InlineNotice>
             <VideoMusicPickerButton
               disabled={pending || composeVideo.isPending}
               music={musicReferenceAudio}
@@ -383,7 +383,7 @@ export function CreationStudio({ section }: { section: Mode }) {
               onPress={() => { setMusicInstrumental(false); setMusicOwnVoice(false); }}
               style={{ flex: 1, minHeight: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: !musicInstrumental && !musicOwnVoice ? KAM.violet : KAM.border, backgroundColor: !musicInstrumental && !musicOwnVoice ? KAM.selection : KAM.surfaceStrong }}
             >
-              <Text style={[ui.body, { fontWeight: "700", color: !musicInstrumental && !musicOwnVoice ? KAM.text : KAM.muted }]}>Voix + musique</Text>
+              <Text style={[ui.body, { fontWeight: "700", color: !musicInstrumental && !musicOwnVoice ? KAM.text : KAM.muted }]}>Voix IA + musique</Text>
             </Pressable>
             <Pressable
               accessibilityRole="radio"
@@ -404,6 +404,7 @@ export function CreationStudio({ section }: { section: Mode }) {
           >
             <Text style={[ui.body, { fontWeight: "700", color: musicOwnVoice ? KAM.text : KAM.muted }]}>Ma voix + mélodie</Text>
           </Pressable>
+          <Text style={[ui.body, { color: KAM.muted }]}>{musicOwnVoice ? "Ma voix + mélodie : mixe votre propre voix (enregistrée au micro ou importée) sur la mélodie de la chanson de référence." : musicInstrumental ? "Instrumental seul : musique sans chant." : "Voix IA + musique : une voix IA chante les paroles que vous écrivez, dans leur langue (arabe = chanté uniquement en arabe)."}</Text>
           {musicOwnVoice ? <View style={{ gap: 8 }}>
             <Text style={[ui.body, { fontWeight: "700" }]}>Ma voix (obligatoire)</Text>
             <InlineNotice>Enregistrez votre voix au micro ou importez un fichier audio de votre voix (8 Mo max). Votre vraie voix est conservée et mixée en qualité studio sur la mélodie de la chanson de référence.</InlineNotice>
@@ -435,14 +436,15 @@ export function CreationStudio({ section }: { section: Mode }) {
               }}
             /> : null}
           </View> : null}
-          {musicOwnVoice ? null : <Field
-            label="Paroles et style (facultatif)"
+          {musicOwnVoice ? <InlineNotice>Ma voix + mélodie : votre voix enregistrée (ou importée) est mixée telle quelle sur la mélodie. Chantez vous-même vos paroles en vous aidant du texte ci-dessous. Pour que vos paroles écrites soient chantées par une voix, choisissez « Voix IA + musique ».</InlineNotice> : null}
+          <Field
+            label={musicOwnVoice ? "Paroles à chanter (aide-mémoire pendant l’enregistrement)" : musicInstrumental ? "Style (facultatif)" : "Paroles et style (facultatif)"}
             value={musicLyrics}
             onChangeText={setMusicLyrics}
-            placeholder={musicInstrumental ? "Décrivez le style ou l’ambiance souhaitée, ou utilisez seulement votre chanson de référence…" : "Écrivez vos paroles ou décrivez le style souhaité (laissez vide pour des paroles automatiques)…"}
+            placeholder={musicOwnVoice ? "Écrivez ici les paroles que vous allez chanter : elles restent affichées pendant que vous enregistrez votre voix…" : musicInstrumental ? "Décrivez le style ou l’ambiance souhaitée, ou utilisez seulement votre chanson de référence…" : "Écrivez vos paroles ou décrivez le style souhaité (laissez vide pour des paroles automatiques). Paroles en arabe : la chanson est chantée uniquement en arabe…"}
             multiline
             maxLength={3_000}
-          />}
+          />
         </View> : null}
         {mode === "video" ? <View style={{ gap: 8 }}>
           <Text style={[ui.body, { fontWeight: "700" }]}>{t("Durée de la vidéo")}</Text>

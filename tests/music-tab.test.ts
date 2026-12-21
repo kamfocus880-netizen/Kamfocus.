@@ -20,7 +20,7 @@ describe("onglet Musique à la place de l’onglet Projets", () => {
     expect(read("app/(tabs)/music.tsx")).toContain('<CreationStudio section="music" />');
     expect(read("app/(tabs)/videos.tsx")).toContain('<CreationStudio section="video" />');
     const studio = read("components/creation-studio.tsx");
-    for (const needle of ["Voix + musique", "Instrumental seul", "Chanson de référence audio (facultatif)", "createMusic.mutateAsync", "referenceAudio: preparedReferenceAudio"]) {
+    for (const needle of ["Voix IA + musique", "Instrumental seul", "Chanson de référence audio (facultatif)", "createMusic.mutateAsync", "referenceAudio: preparedReferenceAudio"]) {
       expect(studio, needle).toContain(needle);
     }
     // Plus de sélecteur Vidéo / Musique dans l’onglet Vidéos : la musique a son propre onglet.

@@ -1519,5 +1519,15 @@
   "Votre voix dépasse 10 minutes. Utilisez un enregistrement plus court.": "Your voice is over 10 minutes. Use a shorter recording.",
   "Votre enregistrement de voix est silencieux. Vérifiez votre micro et réessayez.": "Your voice recording is silent. Check your microphone and try again.",
   "La mélodie de la chanson de référence n’a pas pu être isolée. Réessayez avec une autre chanson de référence.": "The melody of the reference track could not be isolated. Try another reference track.",
-  "La lecture de votre voix a dépassé le délai autorisé.": "Reading your voice took too long."
+  "La lecture de votre voix a dépassé le délai autorisé.": "Reading your voice took too long.",
+  "Voix IA + musique": "AI voice + music",
+  "Instrumental seul : musique sans chant.": "Instrumental only: music without singing.",
+  "Ma voix + mélodie : mixe votre propre voix (enregistrée au micro ou importée) sur la mélodie de la chanson de référence.": "My voice + melody: mixes your own voice (recorded with the mic or imported) over the melody of the reference song.",
+  "Ma voix + mélodie : votre voix enregistrée (ou importée) est mixée telle quelle sur la mélodie. Chantez vous-même vos paroles en vous aidant du texte ci-dessous. Pour que vos paroles écrites soient chantées par une voix, choisissez « Voix IA + musique ».": "My voice + melody: your recorded (or imported) voice is mixed as is over the melody. Sing your lyrics yourself using the text below. To have your written lyrics sung by a voice, choose “AI voice + music”.",
+  "Paroles à chanter (aide-mémoire pendant l’enregistrement)": "Lyrics to sing (reminder while recording)",
+  "Style (facultatif)": "Style (optional)",
+  "Voix IA + musique : une voix IA chante les paroles que vous écrivez, dans leur langue (arabe = chanté uniquement en arabe).": "AI voice + music: an AI voice sings the lyrics you write, in their language (Arabic = sung only in Arabic).",
+  "Écrivez ici les paroles que vous allez chanter : elles restent affichées pendant que vous enregistrez votre voix…": "Write here the lyrics you are going to sing: they stay on screen while you record your voice…",
+  "Écrivez vos paroles ou décrivez le style souhaité (laissez vide pour des paroles automatiques). Paroles en arabe : la chanson est chantée uniquement en arabe…": "Write your lyrics or describe the style you want (leave empty for automatic lyrics). Arabic lyrics: the song is sung only in Arabic…",
+  "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Voix IA + musique », sa mélodie exacte est conservée et une nouvelle voix est mixée par-dessus avec vos paroles.": "Import a reference song (MP3 or M4A, 8 MB max): with “AI voice + music”, its exact melody is kept and a new voice is mixed over it with your lyrics."
 }

@@ -146,6 +146,74 @@ export function extractExplicitLyrics(text: string): string | null {
   return null;
 }
 
+const ARABIC_SCRIPT_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
+const ARABIC_SCRIPT_GLOBAL_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/g;
+const LATIN_LETTER_GLOBAL_RE = /[A-Za-z\u00C0-\u024F]/g;
+
+/** True when the text is written (mostly) in Arabic script. */
+export function isArabicText(text: string): boolean {
+  const arabic = (text.match(ARABIC_SCRIPT_GLOBAL_RE) ?? []).length;
+  if (arabic === 0) return false;
+  const latin = (text.match(LATIN_LETTER_GLOBAL_RE) ?? []).length;
+  // Arabic even when Latin section tags ([Intro], [Chorus]…) or a few Latin words are mixed in.
+  if (arabic >= 0.4 * (arabic + latin)) return true;
+  // Or at least one sung line written mainly in Arabic.
+  return text.split(/\r?\n/).some((line) => {
+    if (LATIN_SECTION_TAG_RE.test(line)) return false;
+    const a = (line.match(ARABIC_SCRIPT_GLOBAL_RE) ?? []).length;
+    const l = (line.match(LATIN_LETTER_GLOBAL_RE) ?? []).length;
+    return a > 0 && a >= l;
+  });
+}
+
+/**
+ * Strict Arabic language lock sent to Mureka whenever the lyrics are in Arabic:
+ * the song must be sung only in Arabic, never translated or mixed with another language.
+ */
+export const MUREKA_ARABIC_LANGUAGE_LOCK =
+  "Arabic song, sung strictly and exclusively in Arabic, native Arabic pronunciation, sing exactly the Arabic lyrics as written, never translate the lyrics, never switch to English or French or any other language, no English or French words or ad-libs";
+
+const LATIN_SECTION_TAG_RE = /^\s*[\[(【]\s*(?:verse|chorus|bridge|intro|outro|pre[- ]?chorus|post[- ]?chorus|hook|refrain|couplet|pont|interlude|instrumental|solo|break|drop|end)\b[^\])】]*[\])】]\s*[:：]?\s*/i;
+const LATIN_SECTION_WORD_LINE_RE = /^\s*(?:verse|chorus|bridge|intro|outro|pre[- ]?chorus|hook|refrain|couplet|pont)\s*\d*\s*[:：]\s*$/i;
+
+/**
+ * Prepares Arabic lyrics for Mureka without changing a single Arabic word:
+ * - removes Latin section tags ([Intro], [Verse 1], [Chorus]…) that can make the singer switch language or be sung;
+ * - removes trailing copied notes placed after a "***" separator (e.g. a style suggestion written for another tool);
+ * - removes trailing lines written only in Latin letters that are not sung Arabic lyrics (style notes in English/French);
+ * - removes empty parentheses left by the cleanup.
+ */
+export function prepareArabicLyricsForMureka(lyrics: string): string {
+  let text = lyrics.replace(/\r\n/g, "\n");
+  const sep = text.search(/\n\s*\*{3,}\s*(?:\n|$)/);
+  if (sep > 0 && ARABIC_SCRIPT_RE.test(text.slice(0, sep))) text = text.slice(0, sep);
+  const lines = text.split("\n").map((line) => line.replace(LATIN_SECTION_TAG_RE, "").replace(/\(\s*\)|\[\s*\]/g, "").trimEnd());
+  // Trailing non-Arabic note lines (Latin letters only) after the last Arabic line are not lyrics.
+  let end = lines.length;
+  while (end > 0) {
+    const line = lines[end - 1].trim();
+    const latinOnly = !ARABIC_SCRIPT_RE.test(line) && /[A-Za-z\u00C0-\u024F]/.test(line);
+    if (!line || LATIN_SECTION_WORD_LINE_RE.test(line) || latinOnly) {
+      end -= 1;
+      continue;
+    }
+    break;
+  }
+  return lines
+    .slice(0, end)
+    .filter((line) => !LATIN_SECTION_WORD_LINE_RE.test(line))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, MUREKA_LYRICS_MAX_CHARS);
+}
+
+/** Adds the strict Arabic language lock to a Mureka style prompt when the song is Arabic. */
+export function withArabicLanguageLock(prompt: string, arabic: boolean): string {
+  if (!arabic) return prompt;
+  return compactMurekaPrompt(`${MUREKA_ARABIC_LANGUAGE_LOCK}. ${prompt}`.trim());
+}
+
 const MUREKA_LYRIC_TAG = /\[(?:verse|chorus|bridge|intro|outro|pre-chorus|hook|couplet|refrain|pont)\b[^\]]*\]/i;
 const MUREKA_DEFAULT_SONG_PROMPT = "Chanson moderne et mélodieuse, voix naturelle, production soignée";
 const MUREKA_DEFAULT_INSTRUMENTAL_PROMPT = "Musique instrumentale moderne et mélodieuse, production soignée";
@@ -420,7 +488,11 @@ async function uploadMurekaFile(audio: MurekaReferenceAudio, purpose: MurekaUplo
 }
 
 async function generateMurekaLyrics(prompt: string): Promise<{ lyrics: string; title: string | null }> {
-  const lyricsPrompt = compactMurekaPrompt(prompt);
+  // Arabic description: the generated lyrics must be written only in Arabic.
+  const arabicRequest = isArabicText(prompt);
+  const lyricsPrompt = compactMurekaPrompt(arabicRequest
+    ? `اكتب كلمات الأغنية كاملة باللغة العربية فقط، دون أي كلمة بالإنجليزية أو الفرنسية أو أي لغة أخرى. الموضوع: ${prompt}`
+    : prompt);
   try {
     const response = await fetch(`${MUREKA_API_BASE}/v1/lyrics/generate`, {
       method: "POST",
@@ -431,7 +503,7 @@ async function generateMurekaLyrics(prompt: string): Promise<{ lyrics: string; t
     if (response.ok) {
       const parsed = (await response.json()) as MurekaLyricsResponse;
       const generated = typeof parsed.lyrics === "string" ? parsed.lyrics.trim() : "";
-      if (generated.length >= 16) {
+      if (generated.length >= 16 && (!arabicRequest || isArabicText(generated))) {
         return {
           lyrics: generated.slice(0, MUREKA_LYRICS_MAX_CHARS),
           title: typeof parsed.title === "string" && parsed.title.trim() ? parsed.title.trim().slice(0, 160) : null,
@@ -444,7 +516,7 @@ async function generateMurekaLyrics(prompt: string): Promise<{ lyrics: string; t
   // Safe fallback if lyrics generation temporarily fails: format a clean structured song sketch.
   const theme = prompt.replace(/\s+/g, " ").trim().slice(0, 260);
   return {
-    lyrics: `[Verse 1]\n${theme}\n\n[Chorus]\n${theme}`.slice(0, MUREKA_LYRICS_MAX_CHARS),
+    lyrics: (arabicRequest ? `${theme}\n\n${theme}` : `[Verse 1]\n${theme}\n\n[Chorus]\n${theme}`).slice(0, MUREKA_LYRICS_MAX_CHARS),
     title: null,
   };
 }
@@ -956,6 +1028,7 @@ async function generateMelodyWithVoice(input: {
   referenceAudio: MurekaReferenceAudio;
   lyrics: string;
   style: string;
+  arabic?: boolean;
   gender?: "female" | "male";
   report?: (percent: number, label: string) => Promise<void>;
 }): Promise<{ data: Buffer; contentType: string; model: string; taskId: string }> {
@@ -979,7 +1052,7 @@ async function generateMelodyWithVoice(input: {
       generate_type: "Vocals",
       upload_audio_id: bedId,
       lyrics: input.lyrics,
-      prompt: compactMurekaPrompt(promptParts.join(" ")),
+      prompt: withArabicLanguageLock(compactMurekaPrompt(promptParts.join(" ")), input.arabic === true),
       ...(input.gender ? { vocal_gender: input.gender } : {}),
     };
     if (input.report) await input.report(36, "Écriture de la voix sur votre mélodie…");
@@ -1082,6 +1155,12 @@ export async function generateMurekaMusic(input: {
     generatedTitle = auto.title;
   }
 
+  const arabicSong = isArabicText(finalLyrics);
+  if (arabicSong) {
+    const cleaned = prepareArabicLyricsForMureka(finalLyrics);
+    if (cleaned) finalLyrics = cleaned;
+  }
+
   const gender = detectVocalGender(split.style + "\n" + input.prompt);
 
   // Avec voix + référence : keep the exact melody of the reference and mix the new voice over it.
@@ -1091,6 +1170,7 @@ export async function generateMurekaMusic(input: {
         referenceAudio: input.referenceAudio,
         lyrics: finalLyrics,
         style: split.style,
+        arabic: arabicSong,
         ...(gender ? { gender } : {}),
         report: input.report,
       });
@@ -1118,13 +1198,13 @@ export async function generateMurekaMusic(input: {
         model: songModel,
         n: 1,
         lyrics: finalLyrics,
-        prompt: buildMurekaRemixPrompt(split.style),
+        prompt: withArabicLanguageLock(buildMurekaRemixPrompt(split.style), arabicSong),
       }
     : {
         model,
         n: 1,
         lyrics: finalLyrics,
-        prompt: compactMurekaPrompt(split.style || MUREKA_DEFAULT_SONG_PROMPT),
+        prompt: withArabicLanguageLock(compactMurekaPrompt(arabicSong && !split.style ? "أغنية عربية، صوت عربي أصيل" : split.style || MUREKA_DEFAULT_SONG_PROMPT), arabicSong),
         ...(gender ? { gender } : {}),
       };
 

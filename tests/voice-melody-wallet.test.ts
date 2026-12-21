@@ -62,3 +62,18 @@ describe("navigation : Musique visible, Projets masqué", () => {
     expect(sw).toContain("self.navigator.onLine !== false");
   });
 });
+
+describe("« Ma voix + mélodie » : les paroles restent visibles", () => {
+  const studio = readFileSync("components/creation-studio.tsx", "utf8");
+
+  it("n’efface plus le champ des paroles quand « Ma voix + mélodie » est choisi", () => {
+    expect(studio).not.toContain("musicOwnVoice ? null : <Field");
+    expect(studio).toContain("Paroles à chanter (aide-mémoire pendant l’enregistrement)");
+  });
+
+  it("explique simplement les trois modes", () => {
+    for (const needle of ["Voix IA + musique", "Instrumental seul", "Ma voix + mélodie", "une voix IA chante les paroles que vous écrivez", "mixe votre propre voix", "musique sans chant"]) {
+      expect(studio, needle).toContain(needle);
+    }
+  });
+});

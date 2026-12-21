@@ -1519,5 +1519,15 @@
   "Votre voix dépasse 10 minutes. Utilisez un enregistrement plus court.": "يتجاوز صوتك 10 دقائق. استخدم تسجيلًا أقصر.",
   "Votre enregistrement de voix est silencieux. Vérifiez votre micro et réessayez.": "تسجيل صوتك صامت. تحقّق من الميكروفون وحاول مرة أخرى.",
   "La mélodie de la chanson de référence n’a pas pu être isolée. Réessayez avec une autre chanson de référence.": "تعذّر عزل لحن الأغنية المرجعية. جرّب أغنية مرجعية أخرى.",
-  "La lecture de votre voix a dépassé le délai autorisé.": "استغرقت قراءة صوتك وقتًا أطول من المسموح."
+  "La lecture de votre voix a dépassé le délai autorisé.": "استغرقت قراءة صوتك وقتًا أطول من المسموح.",
+  "Voix IA + musique": "صوت الذكاء الاصطناعي + موسيقى",
+  "Instrumental seul : musique sans chant.": "موسيقى فقط: موسيقى بدون غناء.",
+  "Ma voix + mélodie : mixe votre propre voix (enregistrée au micro ou importée) sur la mélodie de la chanson de référence.": "صوتي + اللحن: يمزج صوتك أنت (المسجّل بالميكروفون أو المستورد) فوق لحن الأغنية المرجعية.",
+  "Ma voix + mélodie : votre voix enregistrée (ou importée) est mixée telle quelle sur la mélodie. Chantez vous-même vos paroles en vous aidant du texte ci-dessous. Pour que vos paroles écrites soient chantées par une voix, choisissez « Voix IA + musique ».": "صوتي + اللحن: يتم مزج صوتك المسجّل (أو المستورد) كما هو فوق اللحن. غنِّ كلماتك بنفسك مستعينًا بالنص أدناه. لكي تغنّي صوتٌ كلماتك المكتوبة، اختر «صوت الذكاء الاصطناعي + موسيقى».",
+  "Paroles à chanter (aide-mémoire pendant l’enregistrement)": "كلمات للغناء (مساعد أثناء التسجيل)",
+  "Style (facultatif)": "النمط (اختياري)",
+  "Voix IA + musique : une voix IA chante les paroles que vous écrivez, dans leur langue (arabe = chanté uniquement en arabe).": "صوت الذكاء الاصطناعي + موسيقى: يغني صوت ذكاء اصطناعي الكلمات التي تكتبها بلغتها (العربية = تُغنّى بالعربية فقط).",
+  "Écrivez ici les paroles que vous allez chanter : elles restent affichées pendant que vous enregistrez votre voix…": "اكتب هنا الكلمات التي ستغنيها: تبقى ظاهرة أثناء تسجيل صوتك…",
+  "Écrivez vos paroles ou décrivez le style souhaité (laissez vide pour des paroles automatiques). Paroles en arabe : la chanson est chantée uniquement en arabe…": "اكتب كلماتك أو صف النمط المطلوب (اتركه فارغًا لكلمات تلقائية). كلمات بالعربية: تُغنّى الأغنية بالعربية فقط…",
+  "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Voix IA + musique », sa mélodie exacte est conservée et une nouvelle voix est mixée par-dessus avec vos paroles.": "استورد أغنية مرجعية (MP3 أو M4A، بحد أقصى 8 ميغابايت): مع «صوت الذكاء الاصطناعي + موسيقى» يتم الاحتفاظ بلحنها كما هو ويُمزج صوت جديد فوقه مع كلماتك."
 }

@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { deflateRawSync } from "node:zlib";
 const execFileAsync = promisify(execFile);
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildMurekaRemixPrompt, compactMurekaPrompt, detectVocalGender, estimateMelodyMixSeconds, extractExplicitLyrics, activeRmsDb, melodyMixGains, generateMurekaMusic, mixUserVoiceOverReferenceMelody, planMurekaReferenceDuration, readZipEntries, selectStems, splitMusicText } from "../server/services/mureka-music";
+import { buildMurekaRemixPrompt, compactMurekaPrompt, detectVocalGender, estimateMelodyMixSeconds, extractExplicitLyrics, activeRmsDb, melodyMixGains, generateMurekaMusic, mixUserVoiceOverReferenceMelody, planMurekaReferenceDuration, readZipEntries, selectStems, splitMusicText, isArabicText, prepareArabicLyricsForMureka, withArabicLanguageLock, MUREKA_ARABIC_LANGUAGE_LOCK } from "../server/services/mureka-music";
 import { applyMusicStyleSuggestion } from "../shared/music-suggestions";
 import { ENV } from "../server/_core/env";
 
@@ -694,4 +694,101 @@ describe("« Ma voix + mélodie » : vraie voix de l’utilisateur mixée sur la
       userVoice: { data: voice, contentType: "audio/mpeg" },
     })).rejects.toThrow(/mélodie/);
   }, 60_000);
+});
+
+describe("paroles arabes chantées uniquement en arabe", () => {
+  const arabicLyrics = [
+    "[Intro]",
+    "وقت اللايف يفتح",
+    "في وجوه كتار يمرّوا",
+    "",
+    "[Chorus]",
+    "يا إيلاف ديور",
+    "في تيك توك في آلاف الناس",
+    "",
+    "[Outro]",
+    "شكراً على كل شي",
+  ].join("\n");
+
+  it("détecte les paroles en écriture arabe", () => {
+    expect(isArabicText(arabicLyrics)).toBe(true);
+    expect(isArabicText("Quand le live s'allume")).toBe(false);
+    expect(isArabicText("[Intro]\nيا ماما…\nmerci maman")).toBe(true);
+  });
+
+  it("garde chaque mot arabe tel quel et retire les balises latines et les notes copiées", () => {
+    const pasted = arabicLyrics + "\n\n***\n\nلو هتولّدها في Suno، جرب الستايل ده: \"Warm Afro-Arabic pop, 95 BPM\"\n";
+    const cleaned = prepareArabicLyricsForMureka(pasted);
+    expect(cleaned).toBe("وقت اللايف يفتح\nفي وجوه كتار يمرّوا\n\nيا إيلاف ديور\nفي تيك توك في آلاف الناس\n\nشكراً على كل شي");
+    expect(cleaned).not.toMatch(/\[(?:intro|chorus|outro|verse)/i);
+    expect(cleaned).not.toMatch(/Suno|Afro-Arabic/);
+    const arabicWords = (text: string) => text.split(/\s+/).filter((w) => /[\u0600-\u06FF]/.test(w) && !/Suno|جرّب|جرب|هتولّدها|الستايل|ده:/.test(w));
+    expect(arabicWords(cleaned)).toEqual(arabicWords(arabicLyrics));
+  });
+
+  it("verrouille la langue arabe dans le prompt Mureka", () => {
+    const locked = withArabicLanguageLock("Sing the provided lyrics", true);
+    expect(locked.startsWith(MUREKA_ARABIC_LANGUAGE_LOCK)).toBe(true);
+    expect(locked).toContain("never translate the lyrics");
+    expect(locked.length).toBeLessThanOrEqual(1024);
+    expect(withArabicLanguageLock("Sing the provided lyrics", false)).toBe("Sing the provided lyrics");
+  });
+
+  describe("requêtes", () => {
+    const previousKey = ENV.murekaApiKey;
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+      ENV.murekaApiKey = previousKey;
+    });
+
+    it("envoie les paroles arabes sans balises latines et un prompt « uniquement en arabe » à /v1/song/generate", async () => {
+      ENV.murekaApiKey = "test-key";
+      const calls: { url: string; body: Record<string, unknown> | null }[] = [];
+      vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : null;
+        calls.push({ url, body });
+        const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
+        if (url.endsWith("/v1/song/generate")) return json({ id: "task-ar", status: "preparing" });
+        if (url.includes("/query/")) return json({ id: "task-ar", status: "succeeded", model: "mureka-9", choices: [{ url: "https://cdn.example.com/song.mp3" }] });
+        if (url === "https://cdn.example.com/song.mp3") return new Response(new Uint8Array([1, 2, 3, 4]), { status: 200, headers: { "content-type": "audio/mpeg" } });
+        return new Response("not found", { status: 404 });
+      }));
+      vi.useFakeTimers();
+      const promise = generateMurekaMusic({ prompt: arabicLyrics + "\n\n***\n\nStyle: Warm Afro-Arabic pop" });
+      await vi.runAllTimersAsync();
+      const result = await promise;
+      const song = calls.find((c) => c.url.endsWith("/v1/song/generate"))?.body;
+      expect(song).toBeDefined();
+      expect(calls.some((c) => c.url.endsWith("/v1/lyrics/generate"))).toBe(false);
+      expect(String(song?.lyrics)).toBe("وقت اللايف يفتح\nفي وجوه كتار يمرّوا\n\nيا إيلاف ديور\nفي تيك توك في آلاف الناس\n\nشكراً على كل شي");
+      expect(String(song?.prompt)).toContain("sung strictly and exclusively in Arabic");
+      expect(String(song?.prompt)).toContain("never switch to English or French");
+      expect(result.lyrics).toBe(String(song?.lyrics));
+    });
+
+    it("ne modifie pas les paroles françaises", async () => {
+      ENV.murekaApiKey = "test-key";
+      const calls: { url: string; body: Record<string, unknown> | null }[] = [];
+      vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : null;
+        calls.push({ url, body });
+        const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
+        if (url.endsWith("/v1/song/generate")) return json({ id: "task-fr", status: "preparing" });
+        if (url.includes("/query/")) return json({ id: "task-fr", status: "succeeded", model: "mureka-9", choices: [{ url: "https://cdn.example.com/song.mp3" }] });
+        if (url === "https://cdn.example.com/song.mp3") return new Response(new Uint8Array([1, 2, 3, 4]), { status: 200, headers: { "content-type": "audio/mpeg" } });
+        return new Response("not found", { status: 404 });
+      }));
+      vi.useFakeTimers();
+      const lyrics = "[Couplet 1]\nQuand le live s'allume\n[Refrain]\nGravés dans mon cœur";
+      const promise = generateMurekaMusic({ prompt: lyrics });
+      await vi.runAllTimersAsync();
+      await promise;
+      const song = calls.find((c) => c.url.endsWith("/v1/song/generate"))?.body;
+      expect(song?.lyrics).toBe(lyrics);
+      expect(String(song?.prompt)).not.toContain("exclusively in Arabic");
+    });
+  });
 });
