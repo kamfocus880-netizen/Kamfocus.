@@ -35,8 +35,9 @@ export async function runEmailConfirmationReminders(now = new Date()): Promise<{
   if (!db) return result;
   try {
     await ensureEmailReminderTable();
-    const day3Cutoff = new Date(now.getTime() - EMAIL_REMINDER_DELAY_DAYS * 24 * 60 * 60 * 1000);
-    const day7Cutoff = new Date(now.getTime() - EMAIL_REMINDER_SECOND_DELAY_DAYS * 24 * 60 * 60 * 1000);
+    const nowIso = now.toISOString();
+    const day3Cutoff = new Date(now.getTime() - EMAIL_REMINDER_DELAY_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    const day7Cutoff = new Date(now.getTime() - EMAIL_REMINDER_SECOND_DELAY_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
     // Day-3 reminder: emailless accounts created >= 3 days ago with no day3 reminder yet
     const day3RowsRaw = await db.execute(sql`
@@ -46,7 +47,7 @@ export async function runEmailConfirmationReminders(now = new Date()): Promise<{
       LEFT JOIN email_verification_reminders r ON r.user_id = u.id
       WHERE u.email IS NULL
         AND aei.subject IS NULL
-        AND u."createdAt" <= ${day3Cutoff}
+        AND u."createdAt" <= ${day3Cutoff}::timestamptz
         AND r.day3_sent_at IS NULL
       LIMIT 50
     `);
@@ -55,8 +56,8 @@ export async function runEmailConfirmationReminders(now = new Date()): Promise<{
     for (const row of day3Rows) {
       await db.execute(sql`
         INSERT INTO email_verification_reminders (user_id, day3_sent_at, updated_at)
-        VALUES (${row.id}, ${now}, ${now})
-        ON CONFLICT (user_id) DO UPDATE SET day3_sent_at = ${now}, updated_at = ${now}
+        VALUES (${row.id}, ${nowIso}::timestamp, ${nowIso}::timestamp)
+        ON CONFLICT (user_id) DO UPDATE SET day3_sent_at = ${nowIso}::timestamp, updated_at = ${nowIso}::timestamp
       `);
       const sent = await sendPushToUser(row.id, {
         title: "Protégez votre compte Kam Focus",
@@ -77,7 +78,7 @@ export async function runEmailConfirmationReminders(now = new Date()): Promise<{
       INNER JOIN email_verification_reminders r ON r.user_id = u.id
       WHERE u.email IS NULL
         AND aei.subject IS NULL
-        AND u."createdAt" <= ${day7Cutoff}
+        AND u."createdAt" <= ${day7Cutoff}::timestamptz
         AND r.day3_sent_at IS NOT NULL
         AND r.day7_sent_at IS NULL
       LIMIT 50
@@ -87,7 +88,7 @@ export async function runEmailConfirmationReminders(now = new Date()): Promise<{
     for (const row of day7Rows) {
       await db.execute(sql`
         UPDATE email_verification_reminders
-        SET day7_sent_at = ${now}, updated_at = ${now}
+        SET day7_sent_at = ${nowIso}::timestamp, updated_at = ${nowIso}::timestamp
         WHERE user_id = ${row.id}
       `);
       const sent = await sendPushToUser(row.id, {
