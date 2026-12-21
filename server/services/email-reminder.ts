@@ -45,7 +45,7 @@ export async function runEmailConfirmationReminders(now = new Date()): Promise<{
       LEFT JOIN auth_email_identities aei ON aei."userId" = u.id
       LEFT JOIN email_verification_reminders r ON r.user_id = u.id
       WHERE u.email IS NULL
-        AND aei.id IS NULL
+        AND aei.subject IS NULL
         AND u."createdAt" <= ${day3Cutoff}
         AND r.day3_sent_at IS NULL
       LIMIT 50
@@ -76,7 +76,7 @@ export async function runEmailConfirmationReminders(now = new Date()): Promise<{
       LEFT JOIN auth_email_identities aei ON aei."userId" = u.id
       INNER JOIN email_verification_reminders r ON r.user_id = u.id
       WHERE u.email IS NULL
-        AND aei.id IS NULL
+        AND aei.subject IS NULL
         AND u."createdAt" <= ${day7Cutoff}
         AND r.day3_sent_at IS NOT NULL
         AND r.day7_sent_at IS NULL
@@ -101,7 +101,7 @@ export async function runEmailConfirmationReminders(now = new Date()): Promise<{
       if (sent.web + sent.expo > 0) result.day7Sent += 1;
     }
   } catch (error) {
-    console.warn("[EmailReminder] run error:", error instanceof Error ? error.name : "unknown");
+    console.warn("[EmailReminder] run error:", error instanceof Error ? error.message.slice(0, 200) : "unknown");
   }
   return result;
 }
