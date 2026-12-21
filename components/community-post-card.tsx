@@ -64,7 +64,7 @@ export function CommunityPostCard({ post, isAdmin, canInteract, onNeedLogin }: {
   const [commentText, setCommentText] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const utils = trpc.useUtils();
-  const comments = trpc.community.comments.useQuery({ postId: post.id }, { enabled: commentsOpen && canInteract, refetchInterval: commentsOpen && canInteract ? 15_000 : false });
+  const comments = trpc.community.comments.useQuery({ postId: post.id }, { enabled: commentsOpen, refetchInterval: commentsOpen && canInteract ? 15_000 : false });
   const react = trpc.community.react.useMutation({
     onSuccess: async () => { await utils.community.feed.invalidate(); },
     onError: () => setNotice("Votre réaction n’a pas pu être enregistrée. Réessayez."),
@@ -130,14 +130,14 @@ export function CommunityPostCard({ post, isAdmin, canInteract, onNeedLogin }: {
             </Pressable>
           );
         })}
-        <Pressable accessibilityRole="button" onPress={() => canInteract ? setCommentsOpen((value) => !value) : onNeedLogin()} style={{ minHeight: 38, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10 }}>
+        <Pressable accessibilityRole="button" onPress={() => setCommentsOpen((value) => !value)} style={{ minHeight: 38, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10 }}>
           <Text translate={false} style={{ color: KAM.muted, fontSize: 13 }}>{t(commentsOpen ? "Masquer · {0}" : "Commentaires · {0}", number(post.commentCount))}</Text>
         </Pressable>
       </View>
 
       {isAdmin ? <PrimaryButton title={post.isHidden ? "Rendre visible" : "Masquer la publication"} icon={post.isHidden ? "eye-outline" : "eye-off-outline"} secondary onPress={() => hidePost.mutate({ postId: post.id, hidden: !post.isHidden })} disabled={hidePost.isPending} /> : null}
 
-      {commentsOpen && canInteract ? (
+      {commentsOpen ? (
         <View style={{ gap: 10, borderTopWidth: 1, borderTopColor: KAM.border, paddingTop: 12 }}>
           {comments.isLoading ? <Text style={ui.body}>Chargement des commentaires…</Text> : null}
           {comments.error ? <InlineNotice tone="warning">Les commentaires ne sont pas disponibles pour le moment.</InlineNotice> : null}
@@ -154,8 +154,12 @@ export function CommunityPostCard({ post, isAdmin, canInteract, onNeedLogin }: {
               </Pressable> : null}
             </View>
           ))}
-          <Field label="Votre commentaire" value={commentText} onChangeText={setCommentText} placeholder="Écrivez avec respect…" multiline maxLength={1_000} />
-          <PrimaryButton title={addComment.isPending ? "Envoi…" : "Envoyer le commentaire"} icon="chatbubble-ellipses-outline" onPress={() => void submitComment()} disabled={!commentText.trim() || addComment.isPending} />
+          {canInteract ? <>
+            <Field label="Votre commentaire" value={commentText} onChangeText={setCommentText} placeholder="Écrivez avec respect…" multiline maxLength={1_000} />
+            <PrimaryButton title={addComment.isPending ? "Envoi…" : "Envoyer le commentaire"} icon="chatbubble-ellipses-outline" onPress={() => void submitComment()} disabled={!commentText.trim() || addComment.isPending} />
+          </> : (
+            <PrimaryButton title="Connectez-vous pour commenter" icon="chatbubble-ellipses-outline" secondary onPress={onNeedLogin} />
+          )}
           {notice ? <InlineNotice tone="warning">{notice}</InlineNotice> : null}
         </View>
       ) : null}

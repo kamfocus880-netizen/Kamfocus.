@@ -19,6 +19,7 @@ import { getTRPCProxyClient, trpc } from "@/lib/trpc";
 import { isManualCode, MANUAL_CODE_DIGITS } from "@/shared/auth";
 import { useThemeContext } from "@/lib/theme-provider";
 import type { AppLocale } from "@/lib/localization/core";
+import { AuthPanel } from "@/components/auth-panel";
 import { CreatorStatusLine } from "@/components/creator-status-line";
 import { PaymentMethodsBadge } from "@/components/low-credit-banner";
 
@@ -158,7 +159,7 @@ export default function ProfileScreen() {
   const leave = async () => {
     try { await logout(); } catch { /* the session may already be gone */ }
     queryClient.clear();
-    router.replace("/login" as never);
+    router.replace("/(tabs)" as never);
   };
 
   const signOut = async () => {
@@ -344,10 +345,10 @@ export default function ProfileScreen() {
 
         <BuyCreditsSheet visible={buyOpen} onClose={() => { setBuyOpen(false); void wallet.refetch(); void profile.refetch(); }} />
         <DeleteAccountSheet visible={deleteOpen} balance={wallet.data?.balanceCredits ?? 0} busy={deleting} error={deleteError} onCancel={() => setDeleteOpen(false)} onConfirm={() => void confirmDelete()} />
-      </> : !serverAuthLoading ? <GlassCard>
-        <Text style={ui.cardTitle}>{t("Connectez-vous pour ouvrir votre profil")}</Text>
-        <PrimaryButton title={t("Se connecter")} icon="mail-outline" onPress={() => router.push("/login" as never)} />
-      </GlassCard> : null}
+      </> : !serverAuthLoading ? <>
+        <Text style={ui.body}>{t("Connectez-vous ou créez un compte pour ouvrir votre profil, vos crédits et vos créations.")}</Text>
+        <AuthPanel embedded initialMode="signin" />
+      </> : null}
     </Screen>
   );
 }

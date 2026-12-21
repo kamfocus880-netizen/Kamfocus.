@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, View } from "react-native";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import type { ImagePickerAsset } from "expo-image-picker";
-import { router } from "expo-router";
+import { openAuthModal } from "@/lib/auth-modal-store";
 import { SaveMediaButton } from "@/components/save-media-button";
 import { ShareLinkButtons } from "@/components/share-link-buttons";
 import type { SaveMediaInput } from "@/lib/save-media-types";
@@ -87,7 +87,7 @@ export default function PhotosScreen() {
 
   const submit = async () => {
     if (!serverAuthenticated) {
-      router.push("/login" as never);
+      openAuthModal("signup");
       return;
     }
     if (needsConsent && (!expectedPhotoCountValid || !consent)) {
@@ -158,7 +158,7 @@ export default function PhotosScreen() {
       {serverAuthLoading ? <ActivityIndicator color={KAM.violet} /> : null}
       {!serverAuthenticated && !serverAuthLoading ? <GlassCard>
         <InlineNotice tone="warning">Connectez-vous avec votre compte pour créer des images et retrouver vos créations.</InlineNotice>
-        <PrimaryButton title="Recevoir mon lien de connexion" icon="mail-outline" onPress={() => router.push("/login" as never)} />
+        <PrimaryButton title="Connexion ou créer un compte" icon="person-add-outline" onPress={() => openAuthModal("signup")} />
       </GlassCard> : null}
       <GlassCard>
         <View style={ui.spread}>
@@ -231,7 +231,7 @@ export default function PhotosScreen() {
                 : "Fusionner les photos"}
           icon={mode === "merge" ? "git-merge-outline" : mode === "enhance" ? "sparkles-outline" : "image-outline"}
           onPress={() => void submit()}
-          disabled={!serverAuthenticated || pending || activeJob || availability.data?.image === false || availability.data?.mediaWorker === false
+          disabled={pending || activeJob || availability.data?.image === false || availability.data?.mediaWorker === false
             || (mode === "create" && prompt.trim().length < 3)
             || (needsConsent && (!expectedPhotoCountValid || !consent))}
         />

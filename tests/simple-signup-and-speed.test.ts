@@ -36,7 +36,7 @@ describe("Inscription simple sans email ni Passkey", () => {
   });
 
   it("désactive Passkey dans les écrans login et settings", () => {
-    const loginSrc = readFileSync(path.join(process.cwd(), "app/login.tsx"), "utf8");
+    const loginSrc = readFileSync(path.join(process.cwd(), "components/auth-panel.tsx"), "utf8");
     const settingsSrc = readFileSync(path.join(process.cwd(), "app/settings.tsx"), "utf8");
     expect(loginSrc).toContain("const passkeysUsable = false;");
     expect(loginSrc).not.toContain("<PasskeySignupSheet");

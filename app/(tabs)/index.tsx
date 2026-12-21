@@ -6,6 +6,7 @@ import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization
 import * as FileSystem from "expo-file-system/legacy";
 import * as ImagePicker from "expo-image-picker";
 import { router, useNavigation } from "expo-router";
+import { openAuthModal } from "@/lib/auth-modal-store";
 import { COMMUNITY_CONTENT_TYPES, COMMUNITY_KINDS, COMMUNITY_PHOTO_MAX_BYTES, COMMUNITY_VIDEO_MAX_BYTES, type CommunityKind } from "@/shared/community";
 import { CommunityPostCard } from "@/components/community-post-card";
 import { Field, GlassCard, InlineNotice, KAM, Pill, PrimaryButton, Screen, ScreenHeader, SmallLabel, ui } from "@/components/kam-focus-ui";
@@ -50,7 +51,7 @@ export default function HomeScreen() {
   const [composerOpen, setComposerOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const utils = trpc.useUtils();
-  const feed = trpc.community.feed.useQuery(undefined, { enabled: serverAuthenticated, refetchInterval: serverAuthenticated ? 30_000 : false, refetchOnReconnect: true });
+  const feed = trpc.community.feed.useQuery(undefined, { enabled: !serverAuthLoading, refetchInterval: 30_000, refetchOnReconnect: true });
   const wallet = trpc.wallet.summary.useQuery(undefined, { enabled: serverAuthenticated });
   const uploadTarget = trpc.community.uploadTarget.useMutation();
   const publish = trpc.community.publish.useMutation({
@@ -108,7 +109,7 @@ export default function HomeScreen() {
 
   const submitPost = async () => {
     if (!serverAuthenticated) {
-      router.push("/login" as never);
+      openAuthModal("signup");
       return;
     }
     setNotice(null);
@@ -177,9 +178,9 @@ export default function HomeScreen() {
 
       {serverAuthLoading ? <ActivityIndicator color={KAM.violet} /> : null}
       {!serverAuthenticated && !serverAuthLoading ? <GlassCard>
-        <Text style={ui.cardTitle}>Connectez-vous pour continuer</Text>
-        <Text style={ui.body}>Le fil, les réactions et les commentaires sont accessibles avec un compte Kam Focus.</Text>
-        <PrimaryButton title="Ouvrir une session" icon="mail-outline" onPress={() => router.push("/login" as never)} />
+        <Text style={ui.cardTitle}>Bienvenue sur Kam Focus</Text>
+        <Text style={ui.body}>Parcourez librement le fil et les studios. Connectez-vous ou créez un compte pour créer, réagir et commenter.</Text>
+        <PrimaryButton title="Connexion ou créer un compte" icon="person-add-outline" onPress={() => openAuthModal("signup")} />
       </GlassCard> : null}
 
       {serverAuthenticated ? <GlassCard>
@@ -221,7 +222,7 @@ export default function HomeScreen() {
         {notice ? <InlineNotice tone={notice.includes("maintenant visible") ? "success" : "warning"}>{notice}</InlineNotice> : null}
       </GlassCard> : null}
 
-      {serverAuthenticated ? <>
+      {!serverAuthLoading ? <>
         <View style={ui.spread}>
           <Text style={ui.cardTitle}>Publications récentes</Text>
           <Pressable accessibilityRole="button" onPress={() => void feed.refetch()}><Text style={{ color: KAM.cyan, fontSize: 13, fontWeight: "700" }}>Actualiser</Text></Pressable>
@@ -229,7 +230,7 @@ export default function HomeScreen() {
         {feed.isLoading ? <ActivityIndicator color={KAM.violet} /> : null}
         {feed.error ? <InlineNotice tone="warning">Le fil n’a pas pu être chargé. Vérifiez votre connexion et réessayez.</InlineNotice> : null}
         {feed.data?.length === 0 ? <GlassCard><Text style={ui.cardTitle}>Rien de nouveau pour l’instant</Text><Text style={ui.body}>Les publications de Kam Focus apparaîtront ici.</Text></GlassCard> : null}
-        {feed.data?.map((post) => <CommunityPostCard key={post.id} post={post} isAdmin={isAdmin} canInteract onNeedLogin={() => router.push("/login" as never)} />)}
+        {feed.data?.map((post) => <CommunityPostCard key={post.id} post={post} isAdmin={isAdmin} canInteract={serverAuthenticated} onNeedLogin={() => openAuthModal("signin")} />)}
       </> : null}
 
       <View style={ui.section}>

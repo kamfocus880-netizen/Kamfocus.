@@ -2,7 +2,7 @@ import { useThemeContext } from "@/lib/theme-provider";
 import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
-import { router } from "expo-router";
+import { openAuthModal } from "@/lib/auth-modal-store";
 import { GenerationProgress } from "@/components/generation-progress";
 import { GeneratedMediaActions } from "@/components/generated-media-actions";
 import { SaveMediaButton } from "@/components/save-media-button";
@@ -41,7 +41,7 @@ export default function ProjectsScreen() {
       {notice ? <InlineNotice tone="warning">{notice}</InlineNotice> : null}
       {!serverAuthenticated && !serverAuthLoading ? <GlassCard>
         <InlineNotice tone="warning">Connectez-vous pour retrouver vos projets.</InlineNotice>
-        <PrimaryButton title="Recevoir mon lien de connexion" icon="mail-outline" onPress={() => router.push("/login" as never)} />
+        <PrimaryButton title="Connexion ou créer un compte" icon="person-add-outline" onPress={() => openAuthModal("signup")} />
       </GlassCard> : null}
       {serverAuthenticated && projects.isLoading ? <Text style={ui.body}>Chargement de vos projets…</Text> : null}
       {serverAuthenticated && projects.error ? <InlineNotice tone="warning">Vos projets ne peuvent pas être affichés. Vérifiez votre connexion et réessayez.</InlineNotice> : null}

@@ -1,12 +1,10 @@
 import { useThemeContext } from "@/lib/theme-provider";
-import { Tabs, useRouter, useSegments } from "expo-router";
+import { Tabs } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
-import { useEffect } from "react";
+import { Platform, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HapticTab } from "@/components/haptic-tab";
 import { KAM } from "@/components/kam-focus-ui";
-import { useAuth } from "@/hooks/use-auth";
 import { useLocalization } from "@/lib/localization/runtime";
 
 const iconNames = {
@@ -17,30 +15,17 @@ const iconNames = {
   profile: ["person-circle-outline", "person-circle"],
 } as const;
 
+/**
+ * Onglets accessibles aux visiteurs sans compte (navigation libre).
+ * Les actions personnelles (créer, aimer, commenter, projets, crédits) restent réservées aux comptes :
+ * elles ouvrent la fenêtre unifiée Connexion / Créer un compte. /credits, /notifications et /admin restent protégés.
+ */
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   const { t } = useLocalization();
   useThemeContext();
   const styles = makeStyles();
-  const { serverAuthenticated, serverAuthLoading } = useAuth({ guardAppState: true });
   const bottomPadding = Platform.OS === "web" ? 9 : Math.max(insets.bottom, 8);
-
-  // (tabs) est l’ancre de la pile : il est monté sous /privacy et /terms. On ne redirige vers la
-  // connexion que si un onglet est réellement affiché, sinon les pages publiques basculaient sur /login.
-  const segments = useSegments();
-  const tabsFocused = segments[0] === "(tabs)";
-  useEffect(() => {
-    if (tabsFocused && !serverAuthLoading && !serverAuthenticated) router.replace("/login" as never);
-  }, [router, tabsFocused, serverAuthLoading, serverAuthenticated]);
-
-  if (serverAuthLoading || !serverAuthenticated) {
-    return (
-      <View style={styles.loading}>
-        <ActivityIndicator color={KAM.violet} />
-      </View>
-    );
-  }
 
   return (
     <Tabs
@@ -70,7 +55,6 @@ export default function TabLayout() {
 
 function makeStyles() {
   return StyleSheet.create({
-  loading: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: KAM.background },
   bar: { backgroundColor: KAM.surface, borderTopColor: KAM.border, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 6 },
   label: { fontSize: 9, fontWeight: "700", marginTop: 1 },
 });

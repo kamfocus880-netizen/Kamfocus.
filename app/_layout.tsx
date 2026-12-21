@@ -30,6 +30,7 @@ import { InviteFriendsModal } from "@/components/invite-friends-modal";
 import { NetworkStatusBanner } from "@/components/network-status-banner";
 import { VerifyEmailModal } from "@/components/verify-email-modal";
 import { ApkUpdateModal } from "@/components/apk-update-modal";
+import { AuthModal } from "@/components/auth-modal";
 import { AppErrorFallback } from "@/components/app-error-boundary";
 import { queryRetryDelay, shouldRetryQuery } from "@/lib/query-retry";
 
@@ -156,6 +157,7 @@ export default function RootLayout() {
             <VerifyEmailModal />
             <AndroidAppPrompt />
             <ApkUpdateModal />
+            <AuthModal />
             <ThemedStatusBar />
           </QueryClientProvider>
         </trpc.Provider>

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Linking, Modal, Platform, StyleSheet, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router } from "expo-router";
+import { openAuthModal } from "@/lib/auth-modal-store";
 import { GlassCard, InlineNotice, KAM, Pill, PrimaryButton, ui } from "@/components/kam-focus-ui";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import { useThemeContext } from "@/lib/theme-provider";
@@ -129,7 +129,7 @@ export function InviteFriendsModal() {
           {!serverAuthenticated ? (
             <View style={styles.actions}>
               <InlineNotice tone="warning">Connectez-vous pour obtenir votre lien personnel et cumuler vos crédits d’invitation.</InlineNotice>
-              <PrimaryButton title="Se connecter" icon="log-in-outline" onPress={() => { setOpen(false); router.push("/login" as never); }} />
+              <PrimaryButton title="Se connecter" icon="log-in-outline" onPress={() => { setOpen(false); openAuthModal("signup"); }} />
             </View>
           ) : (
             <View style={styles.actions}>

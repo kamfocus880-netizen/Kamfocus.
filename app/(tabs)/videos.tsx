@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import type * as ImagePicker from "expo-image-picker";
-import { router } from "expo-router";
+import { openAuthModal } from "@/lib/auth-modal-store";
 import { BuyCreditsSheet } from "@/components/buy-credits-sheet";
 import { LowCreditBanner, PaymentMethodsBadge } from "@/components/low-credit-banner";
 import { MonetizationSlot } from "@/components/monetization-slot";
@@ -204,7 +204,7 @@ export default function VideosScreen() {
   const submit = async () => {
     if (submitLock.current) return;
     if (!serverAuthenticated) {
-      router.push("/login" as never);
+      openAuthModal("signup");
       return;
     }
     if (insufficientBalance) { setBuyOpen(true); return; }
@@ -260,7 +260,7 @@ export default function VideosScreen() {
 
   const compose = async () => {
     if (!serverAuthenticated) {
-      router.push("/login" as never);
+      openAuthModal("signup");
       return;
     }
     const video = composeVideoProject;
@@ -290,7 +290,7 @@ export default function VideosScreen() {
       {serverAuthLoading ? <ActivityIndicator color={KAM.violet} /> : null}
       {!serverAuthenticated && !serverAuthLoading ? <GlassCard>
         <InlineNotice tone="warning">Un compte connecté est nécessaire pour créer des vidéos ou de la musique, assembler et retrouver vos projets.</InlineNotice>
-        <PrimaryButton title="Se connecter" icon="log-in-outline" onPress={() => router.push("/login" as never)} />
+        <PrimaryButton title="Connexion ou créer un compte" icon="person-add-outline" onPress={() => openAuthModal("signup")} />
       </GlassCard> : null}
       {serverAuthenticated ? <LowCreditBanner creationCost={currentCost} onRecharge={() => setBuyOpen(true)} /> : null}
       <View style={{ flexDirection: "row", gap: 10 }}>
@@ -406,7 +406,7 @@ export default function VideosScreen() {
         </> : null}
         {mode === "video" && !sourceVideo && selectedReferences.length > 0 ? <InlineNotice>{VIDEO_REFERENCE_NOTICE}</InlineNotice> : null}
         {serverAuthenticated ? <PrimaryButton title="Acheter des crédits" icon="wallet-outline" secondary onPress={() => setBuyOpen(true)} /> : null}
-        <PrimaryButton title={preparing ? "Préparation…" : costLabel} icon={mode === "video" ? "play-outline" : "musical-note-outline"} onPress={() => void submit()} disabled={!serverAuthenticated || (mode === "video" ? videoPrompt.trim().length < 3 : musicLyrics.trim().length < 3 && !musicReferenceAudio) || pending || composeVideo.isPending || activeJob || Boolean(unavailable) || availability.data?.mediaWorker !== true || balance === undefined || Boolean(mode === "video" && sourceVideo && (!selectedReferences.length || !sourceConsent))} />
+        <PrimaryButton title={preparing ? "Préparation…" : costLabel} icon={mode === "video" ? "play-outline" : "musical-note-outline"} onPress={() => void submit()} disabled={(serverAuthenticated && balance === undefined) || (mode === "video" ? videoPrompt.trim().length < 3 : musicLyrics.trim().length < 3 && !musicReferenceAudio) || pending || composeVideo.isPending || activeJob || Boolean(unavailable) || availability.data?.mediaWorker !== true || Boolean(mode === "video" && sourceVideo && (!selectedReferences.length || !sourceConsent))} />
         {unavailable ? <InlineNotice tone="warning">Cette création est momentanément indisponible. Réessayez plus tard.</InlineNotice> : null}
         {availability.data?.mediaWorker === false ? <InlineNotice tone="warning">Les créations sont momentanément en pause. Réessayez plus tard.</InlineNotice> : null}
         {notice ? <InlineNotice tone="muted">{notice}</InlineNotice> : null}
@@ -440,7 +440,7 @@ export default function VideosScreen() {
           onSelect={setSelectedComposeMusicId}
         /> : null}
         <Text style={ui.body}>La musique est mélangée au son d’origine de la vidéo.</Text>
-        <PrimaryButton title={composeVideo.isPending ? "Préparation…" : "Assembler mes créations"} icon="film-outline" secondary onPress={() => void compose()} disabled={!serverAuthenticated || !composeVideoProject || !composeMusicProject || composeVideo.isPending || pending || activeJob || availability.data?.mediaWorker !== true} />
+        <PrimaryButton title={composeVideo.isPending ? "Préparation…" : "Assembler mes créations"} icon="film-outline" secondary onPress={() => void compose()} disabled={!composeVideoProject || !composeMusicProject || composeVideo.isPending || pending || activeJob || availability.data?.mediaWorker !== true} />
       </GlassCard>
       <MonetizationSlot />
       <BuyCreditsSheet visible={buyOpen} onClose={() => setBuyOpen(false)} />

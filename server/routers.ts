@@ -403,11 +403,14 @@ async function withDashboardErrors<T>(run: () => Promise<T>): Promise<T> {
 export const appRouter = router({
   system: systemRouter,
   community: router({
-    feed: viewerProcedure.query(({ ctx }) => listCommunityFeed(
+    // Lecture publique du fil (visiteurs sans compte) : sans utilisateur, aucun champ propre à un membre
+    // (réaction personnelle, « Vous ») n’est renvoyé, et les publications masquées restent invisibles.
+    feed: publicProcedure.query(({ ctx }) => listCommunityFeed(
       ctx.user ? ctx.user.id : null,
       Boolean(ctx.user && ctx.isVerified && ctx.user.role === "admin"),
     )),
-    comments: viewerProcedure.input(z.object({ postId: z.string().uuid() })).query(({ ctx, input }) => listCommunityComments(
+    // Lecture publique des commentaires ; écrire un commentaire ou réagir exige toujours un compte (viewerProcedure).
+    comments: publicProcedure.input(z.object({ postId: z.string().uuid() })).query(({ ctx, input }) => listCommunityComments(
       input.postId,
       ctx.user ? ctx.user.id : null,
       Boolean(ctx.user && ctx.isVerified && ctx.user.role === "admin"),

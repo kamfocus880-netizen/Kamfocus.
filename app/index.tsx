@@ -2,26 +2,19 @@ import { useThemeContext } from "@/lib/theme-provider";
 import { ActivityIndicator, View } from "react-native";
 import { useEffect } from "react";
 import { useRouter } from "expo-router";
-import { refreshServerAuth } from "@/lib/server-auth";
 import { KAM } from "@/components/kam-focus-ui";
 import { PublicPageHead } from "@/components/public-page-head";
 
+/**
+ * Arrivée sur kamfocus.com : tout le monde (visiteur ou membre) arrive sur l’accueil.
+ * Les visiteurs naviguent librement ; la connexion n’est demandée que pour créer, réagir ou commenter.
+ */
 export default function EntryScreen() {
   useThemeContext();
   const router = useRouter();
 
   useEffect(() => {
-    let active = true;
-    void refreshServerAuth()
-      .then((user) => {
-        if (active) router.replace(user?.isVerified ? "/(tabs)" : "/login");
-      })
-      .catch(() => {
-        if (active) router.replace("/login");
-      });
-    return () => {
-      active = false;
-    };
+    router.replace("/(tabs)");
   }, [router]);
 
   return (

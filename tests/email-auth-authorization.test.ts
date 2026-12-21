@@ -66,6 +66,8 @@ describe("email-auth authorization", () => {
     const unverified = appRouter.createCaller(context({ role: "user", email: "member@example.com", verified: false }));
     await expect(unverified.projects.list()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     await expect(unverified.media.createImage({ prompt: "Une demande protégée" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(unverified.community.feed()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    // Le fil est lisible publiquement (visiteurs) ; réagir et commenter exigent toujours un compte vérifié.
+    await expect(unverified.community.react({ postId: "08b3e51f-d968-4ec9-902f-12b943e3e0a7", emoji: "👍" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(unverified.community.addComment({ postId: "08b3e51f-d968-4ec9-902f-12b943e3e0a7", content: "Bonjour" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   });
 });
