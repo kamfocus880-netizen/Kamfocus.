@@ -39,7 +39,7 @@ function safeError(error: unknown): string {
 
 /** Tailles maximales des corps JSON : les envois de fichiers (base64) passent par quelques procédures seulement. */
 const LARGE_BODY_PROCEDURE = /(^|,)(media\.|wallet\.submit\w*(Proof)|profile\.uploadAvatar|community\.)/;
-export const LARGE_JSON_LIMIT = "20mb";
+export const LARGE_JSON_LIMIT = "32mb";
 export const DEFAULT_JSON_LIMIT = "1mb";
 
 async function liveFeatures(): Promise<{ features: FeatureReport; settings: Record<string, string> }> {

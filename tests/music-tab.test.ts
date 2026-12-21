@@ -7,7 +7,7 @@ describe("onglet Musique à la place de l’onglet Projets", () => {
   it("affiche Musique dans la barre d’onglets et masque Projets sans supprimer sa route", () => {
     const tabs = read("app/(tabs)/_layout.tsx");
     expect(tabs).toContain('<Tabs.Screen name="music" options={{ title: t("Musique") }} />');
-    expect(tabs).toContain('name="projects" options={{ title: t("Projets"), href: null }}');
+    expect(tabs).toContain('name="projects" options={{ title: t("Projets"), href: null, tabBarItemStyle: { display: "none" } }}');
     expect(tabs).not.toContain('<Tabs.Screen name="projects" options={{ title: t("Projets") }} />');
     // Ordre : Accueil, Photos, Vidéos, Musique, Profil.
     const order = ["index", "photos", "videos", "music", "profile"].map((name) => tabs.indexOf(`<Tabs.Screen name="${name}"`));

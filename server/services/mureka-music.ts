@@ -889,6 +889,69 @@ async function mixVocalsOverMelody(dir: string, bedWav: string, vocalsPath: stri
   return data;
 }
 
+/**
+ * « Ma voix + mélodie » : la VRAIE voix de l’utilisateur (enregistrée au micro ou importée)
+ * est mixée sur la mélodie exacte de sa chanson de référence.
+ * 1. La référence est convertie en MP3 propre, puis séparée en pistes (Mureka /v1/song/stem) :
+ *    la mélodie sans le chanteur d’origine est conservée.
+ * 2. La voix de l’utilisateur est décodée telle quelle (aucune voix générée, aucun clonage).
+ * 3. Chaîne vocale studio + gains adaptatifs (voix devant) + ducking sidechain + master −14 LUFS.
+ * La durée finale est celle de la voix de l’utilisateur (la mélodie est bouclée si besoin).
+ * Aucun repli simulé : si la mélodie ne peut pas être isolée, la création échoue et les crédits sont rendus.
+ */
+export const USER_VOICE_MIN_SECONDS = 3;
+export const USER_VOICE_MAX_SECONDS = 600;
+/** En dessous de ce niveau moyen, l’enregistrement de voix est considéré comme silencieux. */
+const USER_VOICE_SILENCE_DB = -50;
+
+export async function mixUserVoiceOverReferenceMelody(input: {
+  referenceAudio: MurekaReferenceAudio;
+  userVoice: { data: Buffer; contentType: VideoMusicContentType; fileName?: string };
+  report?: (percent: number, label: string) => Promise<void>;
+}): Promise<{ data: Buffer; contentType: string; voiceSeconds: number | null; removedReferenceVocals: boolean }> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "kam-focus-user-voice-mix-"));
+  try {
+    if (input.report) await input.report(15, "Préparation de la mélodie de référence…");
+    const prepared = await prepareReferenceAudioForMureka(input.referenceAudio, "remix");
+
+    // Voix réelle de l’utilisateur : décodage fidèle en WAV, sans traitement qui changerait sa voix.
+    const voiceExt = videoMusicExtension(input.userVoice.contentType);
+    const voiceInput = path.join(dir, "user-voice-input." + voiceExt);
+    const voiceWav = path.join(dir, "user-voice.wav");
+    await writeFile(voiceInput, input.userVoice.data);
+    try {
+      await ffmpegRun(["-i", voiceInput, "-map", "0:a:0", "-vn", "-c:a", "pcm_s16le", "-ar", "44100", "-ac", "2", voiceWav], "La lecture de votre voix a dépassé le délai autorisé.");
+    } catch {
+      throw new Error("Votre enregistrement de voix n’a pas pu être lu. Réessayez avec un autre fichier ou enregistrez à nouveau.");
+    }
+    const voiceSeconds = await probeAudioDurationSeconds(voiceWav);
+    if (voiceSeconds !== null && voiceSeconds < USER_VOICE_MIN_SECONDS) {
+      throw new Error("Votre voix est trop courte (moins de 3 secondes). Enregistrez ou importez une voix plus longue.");
+    }
+    if (voiceSeconds !== null && voiceSeconds > USER_VOICE_MAX_SECONDS) {
+      throw new Error("Votre voix dépasse 10 minutes. Utilisez un enregistrement plus court.");
+    }
+    const voiceLevel = await measureMeanVolumeDb(voiceWav);
+    if (voiceLevel !== null && voiceLevel < USER_VOICE_SILENCE_DB) {
+      throw new Error("Votre enregistrement de voix est silencieux. Vérifiez votre micro et réessayez.");
+    }
+
+    if (input.report) await input.report(30, "Séparation de la mélodie de référence…");
+    let accompaniment: { path: string; removedVocals: boolean };
+    try {
+      accompaniment = await extractReferenceAccompaniment(dir, prepared.data);
+    } catch {
+      throw new Error("La mélodie de la chanson de référence n’a pas pu être isolée. Réessayez avec une autre chanson de référence.");
+    }
+
+    if (input.report) await input.report(70, "Mixage de votre voix sur la mélodie…");
+    const mixed = await mixVocalsOverMelody(dir, accompaniment.path, voiceWav);
+    return { data: mixed, contentType: "audio/mpeg", voiceSeconds, removedReferenceVocals: accompaniment.removedVocals };
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
 async function generateMelodyWithVoice(input: {
   referenceAudio: MurekaReferenceAudio;
   lyrics: string;

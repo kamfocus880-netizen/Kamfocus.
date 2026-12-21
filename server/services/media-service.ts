@@ -4,7 +4,7 @@ import { generationJobs, projects } from "../../drizzle/schema";
 import { createProjectAndJob, getDb, getProjectForUser, refundCreditsForJob } from "../db";
 import { ENV } from "../_core/env";
 import { notifyOwner } from "../_core/notification";
-import { generateMurekaMusic, murekaMusicModel } from "./mureka-music";
+import { generateMurekaMusic, mixUserVoiceOverReferenceMelody, murekaMusicModel } from "./mureka-music";
 import { notifyGenerationFinished } from "./notifications";
 import { StorageUnavailableError, storageGetSignedUrl, storagePut } from "../storage";
 import { assembleVideoWithMusic } from "./ffmpeg-assembly";
@@ -117,6 +117,8 @@ export type MediaRequest = {
   musicLyrics?: string;
   musicInstrumental?: boolean;
   musicReferenceAudio?: StoredVideoMusic;
+  /** « Ma voix + mélodie » : voix réelle de l’utilisateur (micro ou import) mixée sur la mélodie de référence. */
+  musicUserVoice?: StoredVideoMusic;
   photoEdit?: { mode: PhotoEditMode; prompt: string; references: StoredPhotoEditReference[]; consent?: boolean; consentedAt?: string };
   /** Resolution actually requested for this attempt (defaults to preferredVideoResolution()). */
   videoResolution?: VideoResolution;
@@ -418,6 +420,43 @@ export async function processClaimedJob(job: typeof generationJobs.$inferSelect)
       }
       await updateGenerationProgress(job.id, 92, "Votre vidéo est prête, dernière étape.");
       await saveCompletedMedia(job.id, project.id, project.fingerprint, project.userId, finalVideoBytes, finalVideoType, videoUsage);
+      return;
+    }
+
+    if (request.musicUserVoice) {
+      if (!request.musicReferenceAudio) throw new Error("Ajoutez la chanson de référence dont la mélodie sera utilisée.");
+      if (!ENV.murekaApiKey) throw new Error("Le mixage de votre voix avec la mélodie n’est pas disponible pour le moment.");
+      const [melodyData, voiceData] = await Promise.all([
+        loadVideoMusic(job.userId, job.id, request.musicReferenceAudio),
+        loadVideoMusic(job.userId, job.id, request.musicUserVoice),
+      ]);
+      const mixed = await runEstimatedStage(job.id, {
+        startPercent: 12,
+        maxPercent: 86,
+        estimatedDurationMs: 60_000,
+        label: "Votre voix est mixée sur la mélodie.",
+      }, async (report) => mixUserVoiceOverReferenceMelody({
+        referenceAudio: {
+          data: melodyData,
+          contentType: request.musicReferenceAudio!.contentType,
+          fileName: request.musicReferenceAudio!.fileName,
+        },
+        userVoice: {
+          data: voiceData,
+          contentType: request.musicUserVoice!.contentType,
+          fileName: request.musicUserVoice!.fileName,
+        },
+        report,
+      }));
+      await saveCompletedMedia(job.id, project.id, project.fingerprint, project.userId, mixed.data, mixed.contentType, {
+        provider: "kam-focus-studio",
+        model: "user-voice+melody-mix",
+        userVoice: true,
+        userVoiceFileName: request.musicUserVoice.fileName ?? null,
+        referenceAudioFileName: request.musicReferenceAudio.fileName ?? null,
+        removedReferenceVocals: mixed.removedReferenceVocals,
+        ...(mixed.voiceSeconds !== null ? { voiceSeconds: Math.round(mixed.voiceSeconds) } : {}),
+      });
       return;
     }
 

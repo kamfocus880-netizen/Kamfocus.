@@ -5,7 +5,6 @@ import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization
 import { router, useNavigation } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Field, GlassCard, InlineNotice, KAM, Pill, PrimaryButton, Screen, ScreenHeader, SettingsSection, ui } from "@/components/kam-focus-ui";
-import { BuyCreditsSheet } from "@/components/buy-credits-sheet";
 import { AddEmailCard } from "@/components/add-email-card";
 import { LegalLinks } from "@/components/legal-links";
 import { Avatar, DeleteAccountSheet, LinkRow, ToggleRow, WalletHistory, initialsOf } from "@/components/profile-parts";
@@ -21,7 +20,6 @@ import { useThemeContext } from "@/lib/theme-provider";
 import type { AppLocale } from "@/lib/localization/core";
 import { AuthPanel } from "@/components/auth-panel";
 import { CreatorStatusLine } from "@/components/creator-status-line";
-import { PaymentMethodsBadge } from "@/components/low-credit-banner";
 
 const ADMIN_WHATSAPP = "https://wa.me/23566698848";
 const SUPPORT_EMAIL = "kamfocus880@gmail.com";
@@ -85,7 +83,6 @@ export default function ProfileScreen() {
   const [identity, setIdentity] = useState<SignInIdentity>({ method: "email", picture: null });
   const [draftName, setDraftName] = useState<string | null>(null);
   const [localPrefs, setLocalPrefs] = useState<{ payments: boolean; generation: boolean; feed: boolean } | null>(null);
-  const [buyOpen, setBuyOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -258,8 +255,7 @@ export default function ProfileScreen() {
             <Text translate={false} style={ui.number}>{number(wallet.data?.balanceCredits ?? 0)}</Text>
           </View>
           <CreatorStatusLine />
-          <PaymentMethodsBadge />
-          <PrimaryButton title={t("Acheter des crédits")} icon="wallet-outline" onPress={() => setBuyOpen(true)} />
+          <PrimaryButton title={t("Ouvrir mon portefeuille")} icon="wallet-outline" onPress={() => router.push("/credits" as never)} />
           <SettingsSection title="Historique" icon="receipt-outline">
             <WalletHistory />
           </SettingsSection>
@@ -343,7 +339,6 @@ export default function ProfileScreen() {
         <LegalLinks />
         {version ? <Text translate={false} style={{ color: KAM.muted, fontSize: 12, textAlign: "center" }}>{`Kam Focus v${version}`}</Text> : null}
 
-        <BuyCreditsSheet visible={buyOpen} onClose={() => { setBuyOpen(false); void wallet.refetch(); void profile.refetch(); }} />
         <DeleteAccountSheet visible={deleteOpen} balance={wallet.data?.balanceCredits ?? 0} busy={deleting} error={deleteError} onCancel={() => setDeleteOpen(false)} onConfirm={() => void confirmDelete()} />
       </> : !serverAuthLoading ? <>
         <Text style={ui.body}>{t("Connectez-vous ou créez un compte pour ouvrir votre profil, vos crédits et vos créations.")}</Text>

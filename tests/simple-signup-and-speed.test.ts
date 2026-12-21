@@ -47,8 +47,8 @@ describe("Inscription simple sans email ni Passkey", () => {
 describe("Rapidité mobile, cache SW et sécurité", () => {
   it("met en cache les assets statiques et l’enveloppe HTML avec secours rapide dans /sw.js", () => {
     const sw = readFileSync(path.join(process.cwd(), "public/sw.js"), "utf8");
-    expect(sw).toContain("kamfocus-static-v1");
-    expect(sw).toContain("kamfocus-shell-v1");
+    expect(sw).toContain("kamfocus-static-v2");
+    expect(sw).toContain("kamfocus-shell-v2");
     expect(sw).toContain("/_expo/static/");
     expect(sw).toContain("NAV_TIMEOUT_MS");
     expect(sw).toContain('event.action === "verify-email"');

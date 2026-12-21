@@ -108,7 +108,7 @@ export default function CreditsScreen() {
   if (serverAuthLoading) return <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: KAM.background }}><ActivityIndicator color={KAM.violet} /></View>;
   if (!serverAuthenticated) return <Redirect href="/login" />;
   return <Screen>
-    <ScreenHeader eyebrow="MES CRÉDITS" title="Acheter des crédits" />
+    <ScreenHeader eyebrow="MON PORTEFEUILLE" title="Portefeuille" />
     <PrimaryButton title="Retour" secondary icon="arrow-back-outline" onPress={() => router.back()} />
     <GlassCard>
       <Text style={ui.cardTitle}>Mon solde</Text><Text style={ui.number}>{wallet.data?.balanceCredits ?? "…"}</Text><Text style={ui.body}>crédits disponibles</Text>

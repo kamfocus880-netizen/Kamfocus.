@@ -3,8 +3,8 @@
  * - Pages HTML (navigation) : network-first avec secours cache rapide (3,5 s) sur réseau lent ou hors ligne.
  * - Notifications push : son système réel, vibration, actions rapides (Télécharger l’app, Inviter, Confirmer email). */
 const ORIGIN = self.location.origin;
-const STATIC_CACHE = "kamfocus-static-v1";
-const SHELL_CACHE = "kamfocus-shell-v1";
+const STATIC_CACHE = "kamfocus-static-v2";
+const SHELL_CACHE = "kamfocus-shell-v2";
 const DEFAULT_ICON = "/icon-192.png";
 const DEFAULT_BADGE = "/icon-192.png";
 const NAV_TIMEOUT_MS = 3500;
@@ -76,6 +76,15 @@ self.addEventListener("fetch", (event) => {
         return res;
       });
       if (!cached) return networkPromise;
+      // En ligne : toujours la dernière version publiée (jamais une ancienne barre de navigation en cache).
+      // Le cache ne sert de secours que hors ligne.
+      if (self.navigator.onLine !== false) {
+        try {
+          return await networkPromise;
+        } catch (_error) {
+          return cached;
+        }
+      }
       const timeoutPromise = new Promise((resolve) => setTimeout(() => resolve(cached), NAV_TIMEOUT_MS));
       try {
         return await Promise.race([networkPromise, timeoutPromise]);

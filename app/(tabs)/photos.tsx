@@ -1,6 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useThemeContext } from "@/lib/theme-provider";
-import { LowCreditBanner, PaymentMethodsBadge } from "@/components/low-credit-banner";
 import { MonetizationSlot } from "@/components/monetization-slot";
 
 import { useEffect, useRef, useState } from "react";
@@ -154,7 +153,6 @@ export default function PhotosScreen() {
   return (
     <Screen>
       <ScreenHeader eyebrow={t("CRÉATION D’IMAGES")} title={t("Photos")} subtitle={t("Créez, améliorez ou fusionnez des photos.")} />
-      <LowCreditBanner />
       {serverAuthLoading ? <ActivityIndicator color={KAM.violet} /> : null}
       {!serverAuthenticated && !serverAuthLoading ? <GlassCard>
         <InlineNotice tone="warning">Connectez-vous avec votre compte pour créer des images et retrouver vos créations.</InlineNotice>

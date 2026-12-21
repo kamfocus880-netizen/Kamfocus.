@@ -2,12 +2,10 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useThemeContext } from "@/lib/theme-provider";
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, Platform, View } from "react-native";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import type * as ImagePicker from "expo-image-picker";
 import { openAuthModal } from "@/lib/auth-modal-store";
-import { BuyCreditsSheet } from "@/components/buy-credits-sheet";
-import { LowCreditBanner, PaymentMethodsBadge } from "@/components/low-credit-banner";
 import { MonetizationSlot } from "@/components/monetization-slot";
 
 import { GenerationProgress } from "@/components/generation-progress";
@@ -15,6 +13,7 @@ import { GeneratedMediaActions } from "@/components/generated-media-actions";
 import { VideoImageProjectOption, VideoInspiration, VideoReferenceChoice } from "@/components/video-inspiration";
 import { VideoSourcePicker } from "@/components/video-source-picker";
 import { VideoMusicPickerButton, VideoMusicPreviewCard } from "@/components/video-music-picker";
+import { VoiceRecorder } from "@/components/voice-recorder";
 import { Field, GlassCard, InlineNotice, KAM, Pill, PrimaryButton, Screen, ScreenHeader, ui } from "@/components/kam-focus-ui";
 import { useAuth } from "@/hooks/use-auth";
 import { prepareVideoReferenceUpload } from "@/lib/video-reference-upload";
@@ -84,6 +83,9 @@ export function CreationStudio({ section }: { section: Mode }) {
   const [videoPrompt, setVideoPrompt] = useState("");
   const [musicLyrics, setMusicLyrics] = useState("");
   const [musicInstrumental, setMusicInstrumental] = useState(false);
+  // « Ma voix + mélodie » : la vraie voix de l’utilisateur (micro ou fichier) mixée sur la mélodie de référence.
+  const [musicOwnVoice, setMusicOwnVoice] = useState(false);
+  const [musicUserVoice, setMusicUserVoice] = useState<VideoMusicSelection | null>(null);
   const [musicReferenceAudio, setMusicReferenceAudio] = useState<VideoMusicSelection | null>(null);
   const mode: Mode = section;
   const [selectedReferences, setSelectedReferences] = useState<VideoReferenceChoice[]>([]);
@@ -97,7 +99,6 @@ export function CreationStudio({ section }: { section: Mode }) {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [resultKind, setResultKind] = useState<"video" | "music" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [buyOpen, setBuyOpen] = useState(false);
   const availability = trpc.providers.availability.useQuery();
   const wallet = trpc.wallet.summary.useQuery(undefined, { enabled: serverAuthenticated, refetchInterval: serverAuthenticated ? 15_000 : false });
   const projects = trpc.projects.list.useQuery(undefined, { enabled: serverAuthenticated, refetchInterval: serverAuthenticated && jobId ? 10_000 : false });
@@ -214,7 +215,14 @@ export function CreationStudio({ section }: { section: Mode }) {
       openAuthModal("signup");
       return;
     }
-    if (insufficientBalance) { setBuyOpen(true); return; }
+    if (insufficientBalance) {
+      setNotice(t("Votre solde est insuffisant pour cette création ({0} crédits nécessaires).", number(currentCost)));
+      return;
+    }
+    if (mode === "music" && musicOwnVoice && (!musicReferenceAudio || !musicUserVoice)) {
+      setNotice(t("Pour « Ma voix + mélodie », ajoutez votre voix (micro ou fichier) et une chanson de référence."));
+      return;
+    }
     if (mode === "video" && selectedReferencesRef.current.length > VIDEO_MAX_REFERENCES) return;
     if (mode === "video" && sourceVideo && (!selectedReferencesRef.current.length || !sourceConsent)) {
       setNotice(t("Ajoutez une photo de personnage et confirmez votre autorisation pour ces contenus."));
@@ -244,11 +252,13 @@ export function CreationStudio({ section }: { section: Mode }) {
         setNotice(t("Votre demande est lancée. La création peut prendre quelques minutes."));
       } else {
         const preparedReferenceAudio = musicReferenceAudio ? await prepareVideoMusicUpload(musicReferenceAudio) : undefined;
+        const preparedUserVoice = musicOwnVoice && musicUserVoice ? await prepareVideoMusicUpload(musicUserVoice) : undefined;
         // Un seul champ « Paroles et style » : le serveur sépare la description du style et les paroles.
         const result = await createMusic.mutateAsync({
           prompt: musicLyrics.trim(),
           ...(musicInstrumental ? { instrumental: true } : {}),
           ...(preparedReferenceAudio ? { referenceAudio: preparedReferenceAudio } : {}),
+          ...(preparedUserVoice ? { userVoiceAudio: preparedUserVoice } : {}),
         });
         setJobId(result.jobId);
         setProjectId(result.projectId);
@@ -289,7 +299,7 @@ export function CreationStudio({ section }: { section: Mode }) {
     ? sourceVideo
       ? t("Intégrer le personnage · {0} crédits", number(currentCost))
       : t("Créer la vidéo · {0} crédits", number(currentCost))
-    : t("Créer la musique · {0} crédits", number(currentCost));
+    : musicOwnVoice ? t("Mixer ma voix + mélodie · {0} crédits", number(currentCost)) : t("Créer la musique · {0} crédits", number(currentCost));
 
   return (
     <Screen>
@@ -301,7 +311,6 @@ export function CreationStudio({ section }: { section: Mode }) {
         <InlineNotice tone="warning">Un compte connecté est nécessaire pour créer des vidéos ou de la musique, assembler et retrouver vos projets.</InlineNotice>
         <PrimaryButton title="Connexion ou créer un compte" icon="person-add-outline" onPress={() => openAuthModal("signup")} />
       </GlassCard> : null}
-      {serverAuthenticated ? <LowCreditBanner creationCost={currentCost} onRecharge={() => setBuyOpen(true)} /> : null}
       {musicSection ? null : <PrimaryButton title="Créer une musique" icon="musical-notes-outline" secondary onPress={() => router.push("/(tabs)/music" as never)} />}
       {mode === "video" ? <VideoInspiration
         disabled={pending || composeVideo.isPending}
@@ -346,8 +355,8 @@ export function CreationStudio({ section }: { section: Mode }) {
         {mode === "video" ? <Field label={sourceVideo ? "Action du personnage" : "Description de la scène"} value={videoPrompt} onChangeText={setVideoPrompt} placeholder={sourceVideo ? "Le personnage de la première photo entre à droite et salue…" : "Décrivez la scène. Paroles exactes entre guillemets…"} multiline maxLength={3_000} /> : null}
         {mode === "music" ? <View style={{ gap: 10 }}>
           <View style={{ gap: 8 }}>
-            <Text style={[ui.body, { fontWeight: "700" }]}>Chanson de référence audio (facultatif)</Text>
-            <InlineNotice>{musicInstrumental ? "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) pour guider le style et le rythme." : "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Voix + musique », sa mélodie exacte est conservée et votre voix est mixée par-dessus avec vos paroles."}</InlineNotice>
+            <Text style={[ui.body, { fontWeight: "700" }]}>{musicOwnVoice ? "Chanson de référence audio (mélodie, obligatoire)" : "Chanson de référence audio (facultatif)"}</Text>
+            <InlineNotice>{musicOwnVoice ? "Ajoutez la chanson de référence (MP3 ou M4A, 8 Mo max) : sa mélodie est conservée, le chanteur d’origine est retiré, et votre vraie voix est mixée par-dessus." : musicInstrumental ? "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) pour guider le style et le rythme." : "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Voix + musique », sa mélodie exacte est conservée et une nouvelle voix est mixée par-dessus avec vos paroles."}</InlineNotice>
             <VideoMusicPickerButton
               disabled={pending || composeVideo.isPending}
               music={musicReferenceAudio}
@@ -369,31 +378,71 @@ export function CreationStudio({ section }: { section: Mode }) {
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Pressable
               accessibilityRole="radio"
-              accessibilityState={{ selected: !musicInstrumental, disabled: pending || composeVideo.isPending }}
+              accessibilityState={{ selected: !musicInstrumental && !musicOwnVoice, disabled: pending || composeVideo.isPending }}
               disabled={pending || composeVideo.isPending}
-              onPress={() => setMusicInstrumental(false)}
-              style={{ flex: 1, minHeight: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: !musicInstrumental ? KAM.violet : KAM.border, backgroundColor: !musicInstrumental ? KAM.selection : KAM.surfaceStrong }}
+              onPress={() => { setMusicInstrumental(false); setMusicOwnVoice(false); }}
+              style={{ flex: 1, minHeight: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: !musicInstrumental && !musicOwnVoice ? KAM.violet : KAM.border, backgroundColor: !musicInstrumental && !musicOwnVoice ? KAM.selection : KAM.surfaceStrong }}
             >
-              <Text style={[ui.body, { fontWeight: "700", color: !musicInstrumental ? KAM.text : KAM.muted }]}>Voix + musique</Text>
+              <Text style={[ui.body, { fontWeight: "700", color: !musicInstrumental && !musicOwnVoice ? KAM.text : KAM.muted }]}>Voix + musique</Text>
             </Pressable>
             <Pressable
               accessibilityRole="radio"
-              accessibilityState={{ selected: musicInstrumental, disabled: pending || composeVideo.isPending }}
+              accessibilityState={{ selected: musicInstrumental && !musicOwnVoice, disabled: pending || composeVideo.isPending }}
               disabled={pending || composeVideo.isPending}
-              onPress={() => setMusicInstrumental(true)}
-              style={{ flex: 1, minHeight: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: musicInstrumental ? KAM.violet : KAM.border, backgroundColor: musicInstrumental ? KAM.selection : KAM.surfaceStrong }}
+              onPress={() => { setMusicInstrumental(true); setMusicOwnVoice(false); }}
+              style={{ flex: 1, minHeight: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: musicInstrumental && !musicOwnVoice ? KAM.violet : KAM.border, backgroundColor: musicInstrumental && !musicOwnVoice ? KAM.selection : KAM.surfaceStrong }}
             >
-              <Text style={[ui.body, { fontWeight: "700", color: musicInstrumental ? KAM.text : KAM.muted }]}>Instrumental seul</Text>
+              <Text style={[ui.body, { fontWeight: "700", color: musicInstrumental && !musicOwnVoice ? KAM.text : KAM.muted }]}>Instrumental seul</Text>
             </Pressable>
           </View>
-          <Field
+          <Pressable
+            accessibilityRole="radio"
+            accessibilityState={{ selected: musicOwnVoice, disabled: pending || composeVideo.isPending }}
+            disabled={pending || composeVideo.isPending}
+            onPress={() => { setMusicOwnVoice(true); setMusicInstrumental(false); setNotice(null); }}
+            style={{ minHeight: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: musicOwnVoice ? 2 : 1, borderColor: musicOwnVoice ? KAM.violet : KAM.border, backgroundColor: musicOwnVoice ? KAM.selection : KAM.surfaceStrong }}
+          >
+            <Text style={[ui.body, { fontWeight: "700", color: musicOwnVoice ? KAM.text : KAM.muted }]}>Ma voix + mélodie</Text>
+          </Pressable>
+          {musicOwnVoice ? <View style={{ gap: 8 }}>
+            <Text style={[ui.body, { fontWeight: "700" }]}>Ma voix (obligatoire)</Text>
+            <InlineNotice>Enregistrez votre voix au micro ou importez un fichier audio de votre voix (8 Mo max). Votre vraie voix est conservée et mixée en qualité studio sur la mélodie de la chanson de référence.</InlineNotice>
+            <VoiceRecorder
+              disabled={pending || composeVideo.isPending}
+              onRecorded={(next) => {
+                if (submitLock.current) return;
+                if (musicUserVoice?.previewUrl && Platform.OS === "web") { try { URL.revokeObjectURL(musicUserVoice.previewUrl); } catch { /* ignore */ } }
+                setMusicUserVoice(next);
+                setNotice(null);
+              }}
+              onError={setNotice}
+            />
+            <VideoMusicPickerButton
+              disabled={pending || composeVideo.isPending}
+              music={musicUserVoice}
+              addLabel="Importer un fichier de ma voix"
+              changeLabel="Changer le fichier de ma voix"
+              onChange={(next) => { if (submitLock.current) return; setMusicUserVoice(next); setNotice(null); }}
+              onError={setNotice}
+            />
+            {musicUserVoice ? <VideoMusicPreviewCard
+              music={musicUserVoice}
+              disabled={pending || composeVideo.isPending}
+              onRemove={() => {
+                if (submitLock.current) return;
+                try { URL.revokeObjectURL(musicUserVoice.previewUrl); } catch { /* ignore */ }
+                setMusicUserVoice(null);
+              }}
+            /> : null}
+          </View> : null}
+          {musicOwnVoice ? null : <Field
             label="Paroles et style (facultatif)"
             value={musicLyrics}
             onChangeText={setMusicLyrics}
             placeholder={musicInstrumental ? "Décrivez le style ou l’ambiance souhaitée, ou utilisez seulement votre chanson de référence…" : "Écrivez vos paroles ou décrivez le style souhaité (laissez vide pour des paroles automatiques)…"}
             multiline
             maxLength={3_000}
-          />
+          />}
         </View> : null}
         {mode === "video" ? <View style={{ gap: 8 }}>
           <Text style={[ui.body, { fontWeight: "700" }]}>{t("Durée de la vidéo")}</Text>
@@ -411,8 +460,7 @@ export function CreationStudio({ section }: { section: Mode }) {
           </Pressable>
         </> : null}
         {mode === "video" && !sourceVideo && selectedReferences.length > 0 ? <InlineNotice>{VIDEO_REFERENCE_NOTICE}</InlineNotice> : null}
-        {serverAuthenticated ? <PrimaryButton title="Acheter des crédits" icon="wallet-outline" secondary onPress={() => setBuyOpen(true)} /> : null}
-        <PrimaryButton title={preparing ? "Préparation…" : costLabel} icon={mode === "video" ? "play-outline" : "musical-note-outline"} onPress={() => void submit()} disabled={(serverAuthenticated && balance === undefined) || (mode === "video" ? videoPrompt.trim().length < 3 : musicLyrics.trim().length < 3 && !musicReferenceAudio) || pending || composeVideo.isPending || activeJob || Boolean(unavailable) || availability.data?.mediaWorker !== true || Boolean(mode === "video" && sourceVideo && (!selectedReferences.length || !sourceConsent))} />
+        <PrimaryButton title={preparing ? "Préparation…" : costLabel} icon={mode === "video" ? "play-outline" : "musical-note-outline"} onPress={() => void submit()} disabled={(serverAuthenticated && balance === undefined) || (mode === "video" ? videoPrompt.trim().length < 3 : musicOwnVoice ? (!musicReferenceAudio || !musicUserVoice) : musicLyrics.trim().length < 3 && !musicReferenceAudio) || pending || composeVideo.isPending || activeJob || Boolean(unavailable) || availability.data?.mediaWorker !== true || Boolean(mode === "video" && sourceVideo && (!selectedReferences.length || !sourceConsent))} />
         {unavailable ? <InlineNotice tone="warning">Cette création est momentanément indisponible. Réessayez plus tard.</InlineNotice> : null}
         {availability.data?.mediaWorker === false ? <InlineNotice tone="warning">Les créations sont momentanément en pause. Réessayez plus tard.</InlineNotice> : null}
         {notice ? <InlineNotice tone="muted">{notice}</InlineNotice> : null}
@@ -453,7 +501,6 @@ export function CreationStudio({ section }: { section: Mode }) {
         <PrimaryButton title={composeVideo.isPending ? "Préparation…" : "Assembler mes créations"} icon="film-outline" secondary onPress={() => void compose()} disabled={!composeVideoProject || !composeMusicProject || composeVideo.isPending || pending || activeJob || availability.data?.mediaWorker !== true} />
       </GlassCard>)}
       <MonetizationSlot />
-      <BuyCreditsSheet visible={buyOpen} onClose={() => setBuyOpen(false)} />
 </Screen>
   );
 }

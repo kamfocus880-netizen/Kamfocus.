@@ -50,7 +50,7 @@ export default function TabLayout() {
       <Tabs.Screen name="videos" options={{ title: t("Vidéos") }} />
       <Tabs.Screen name="music" options={{ title: t("Musique") }} />
       {/* Projets : retiré de la barre (remplacé par Musique), toujours accessible depuis Profil › « Voir mes créations », l’onglet Musique et les notifications. */}
-      <Tabs.Screen name="projects" options={{ title: t("Projets"), href: null }} />
+      <Tabs.Screen name="projects" options={{ title: t("Projets"), href: null, tabBarItemStyle: { display: "none" } }} />
       <Tabs.Screen name="profile" options={{ title: t("Profil") }} />
     </Tabs>
   );

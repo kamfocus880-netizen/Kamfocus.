@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { deflateRawSync } from "node:zlib";
 const execFileAsync = promisify(execFile);
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildMurekaRemixPrompt, compactMurekaPrompt, detectVocalGender, estimateMelodyMixSeconds, extractExplicitLyrics, activeRmsDb, melodyMixGains, generateMurekaMusic, planMurekaReferenceDuration, readZipEntries, selectStems, splitMusicText } from "../server/services/mureka-music";
+import { buildMurekaRemixPrompt, compactMurekaPrompt, detectVocalGender, estimateMelodyMixSeconds, extractExplicitLyrics, activeRmsDb, melodyMixGains, generateMurekaMusic, mixUserVoiceOverReferenceMelody, planMurekaReferenceDuration, readZipEntries, selectStems, splitMusicText } from "../server/services/mureka-music";
 import { applyMusicStyleSuggestion } from "../shared/music-suggestions";
 import { ENV } from "../server/_core/env";
 
@@ -560,4 +560,138 @@ describe("mixage mélodie + voix : voix devant et rythme conservé", () => {
     expect(level!).toBeGreaterThan(-20);
     expect(level!).toBeLessThan(-10);
   });
+});
+
+describe("« Ma voix + mélodie » : vraie voix de l’utilisateur mixée sur la mélodie de référence", () => {
+  const previousKey = ENV.murekaApiKey;
+  let dir = "";
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    ENV.murekaApiKey = previousKey;
+    if (dir) await rm(dir, { recursive: true, force: true });
+    dir = "";
+  });
+
+  async function tone(freq: number, seconds: number, name: string): Promise<Buffer> {
+    if (!dir) dir = await mkdtemp(path.join(os.tmpdir(), "kam-focus-user-voice-test-"));
+    const out = path.join(dir, name);
+    await execFileAsync("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=" + freq + ":sample_rate=44100", "-t", String(seconds), "-ac", "2", "-c:a", "pcm_s16le", out]);
+    return readFile(out);
+  }
+  async function mp3(freq: number, seconds: number, name: string): Promise<Buffer> {
+    if (!dir) dir = await mkdtemp(path.join(os.tmpdir(), "kam-focus-user-voice-test-"));
+    const out = path.join(dir, name);
+    await execFileAsync("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=" + freq + ":sample_rate=44100", "-t", String(seconds), "-ac", "2", "-c:a", "libmp3lame", out]);
+    return readFile(out);
+  }
+  function makeZip(files: Record<string, Buffer>): Buffer {
+    const locals: Buffer[] = [];
+    const centrals: Buffer[] = [];
+    let offset = 0;
+    for (const [name, data] of Object.entries(files)) {
+      const nameBuf = Buffer.from(name);
+      const compressed = deflateRawSync(data);
+      const local = Buffer.alloc(30);
+      local.writeUInt32LE(0x04034b50, 0);
+      local.writeUInt16LE(20, 4);
+      local.writeUInt16LE(8, 8);
+      local.writeUInt32LE(compressed.length, 18);
+      local.writeUInt32LE(data.length, 22);
+      local.writeUInt16LE(nameBuf.length, 26);
+      const central = Buffer.alloc(46);
+      central.writeUInt32LE(0x02014b50, 0);
+      central.writeUInt16LE(20, 4);
+      central.writeUInt16LE(20, 6);
+      central.writeUInt16LE(8, 10);
+      central.writeUInt32LE(compressed.length, 20);
+      central.writeUInt32LE(data.length, 24);
+      central.writeUInt16LE(nameBuf.length, 28);
+      central.writeUInt32LE(offset, 42);
+      locals.push(local, nameBuf, compressed);
+      centrals.push(central, nameBuf);
+      offset += local.length + nameBuf.length + compressed.length;
+    }
+    const centralBuf = Buffer.concat(centrals);
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(Object.keys(files).length, 8);
+    end.writeUInt16LE(Object.keys(files).length, 10);
+    end.writeUInt32LE(centralBuf.length, 12);
+    end.writeUInt32LE(offset, 16);
+    return Buffer.concat([...locals, centralBuf, end]);
+  }
+  async function probeFile(data: Buffer) {
+    const file = path.join(dir, "probe-" + Math.random().toString(36).slice(2) + ".bin");
+    await writeFile(file, data);
+    const { stdout } = await execFileAsync("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_name,channels", "-of", "json", file]);
+    const parsed = JSON.parse(stdout) as { format: { duration: string }; streams: { codec_name: string; channels: number }[] };
+    return { duration: Number(parsed.format.duration), codec: parsed.streams[0].codec_name, channels: parsed.streams[0].channels };
+  }
+  async function bandVolume(data: Buffer, freq: number): Promise<number> {
+    const file = path.join(dir, "band-" + Math.random().toString(36).slice(2) + ".mp3");
+    await writeFile(file, data);
+    const { stderr } = await execFileAsync("ffmpeg", ["-nostdin", "-hide_banner", "-i", file, "-af", "bandpass=f=" + freq + ":width_type=h:w=30,volumedetect", "-f", "null", "-"]);
+    const match = /mean_volume:\s*(-?[\d.]+|-inf) dB/.exec(stderr);
+    return match ? (match[1] === "-inf" ? -120 : Number(match[1])) : -120;
+  }
+
+  it("mixe la voix réelle envoyée sur la mélodie séparée, sans générer ni cloner de voix", async () => {
+    ENV.murekaApiKey = "test-key";
+    const refSinger = await tone(880, 12, "ref-vocals.wav");
+    const refMelody = await tone(220, 12, "ref-melody.wav");
+    const referenceZip = makeZip({ "vocals.wav": refSinger, "instrumental.wav": refMelody });
+    const reference = await mp3(330, 12, "ref.mp3");
+    const userVoice = await mp3(660, 20, "ma-voix.mp3");
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.endsWith("/v1/song/stem")) return new Response(JSON.stringify({ zip_url: "https://cdn.example.com/ref.zip" }), { status: 200, headers: { "content-type": "application/json" } });
+      if (url === "https://cdn.example.com/ref.zip") return new Response(new Uint8Array(referenceZip), { status: 200 });
+      return new Response("not found", { status: 404 });
+    }));
+
+    const result = await mixUserVoiceOverReferenceMelody({
+      referenceAudio: { data: reference, contentType: "audio/mpeg", fileName: "reference.mp3" },
+      userVoice: { data: userVoice, contentType: "audio/mpeg", fileName: "ma-voix.mp3" },
+    });
+
+    // Aucune génération de voix : seulement la séparation de la mélodie.
+    expect(urls.some((u) => /\/v1\/(song\/generate|song\/remix|track\/generate|vocal)/.test(u))).toBe(false);
+    expect(urls.filter((u) => u.endsWith("/v1/song/stem")).length).toBe(1);
+    expect(result.removedReferenceVocals).toBe(true);
+    const out = await probeFile(result.data);
+    expect(out.codec).toBe("mp3");
+    expect(out.channels).toBe(2);
+    // Durée = durée de la voix de l’utilisateur (≈ 20 s + 2 s de fin), mélodie de 12 s bouclée.
+    expect(out.duration).toBeGreaterThan(19.5);
+    expect(out.duration).toBeLessThan(23.5);
+    const melody = await bandVolume(result.data, 220);
+    const voice = await bandVolume(result.data, 660);
+    const oldSinger = await bandVolume(result.data, 880);
+    expect(melody).toBeGreaterThan(-45);
+    expect(voice).toBeGreaterThan(-45);
+    expect(voice).toBeGreaterThan(melody + 3);
+    expect(oldSinger).toBeLessThan(melody - 20);
+  }, 60_000);
+
+  it("refuse une voix silencieuse et échoue proprement si la mélodie ne peut pas être séparée (pas de repli simulé)", async () => {
+    ENV.murekaApiKey = "test-key";
+    if (!dir) dir = await mkdtemp(path.join(os.tmpdir(), "kam-focus-user-voice-test-"));
+    const silentPath = path.join(dir, "silence.mp3");
+    await execFileAsync("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "6", "-c:a", "libmp3lame", silentPath]);
+    const silent = await readFile(silentPath);
+    const reference = await mp3(330, 12, "ref.mp3");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 500 })));
+    await expect(mixUserVoiceOverReferenceMelody({
+      referenceAudio: { data: reference, contentType: "audio/mpeg" },
+      userVoice: { data: silent, contentType: "audio/mpeg" },
+    })).rejects.toThrow(/silencieux/);
+
+    const voice = await mp3(660, 10, "voix.mp3");
+    await expect(mixUserVoiceOverReferenceMelody({
+      referenceAudio: { data: reference, contentType: "audio/mpeg" },
+      userVoice: { data: voice, contentType: "audio/mpeg" },
+    })).rejects.toThrow(/mélodie/);
+  }, 60_000);
 });

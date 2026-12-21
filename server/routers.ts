@@ -307,6 +307,7 @@ async function createJob(input: {
   musicLyrics?: string;
   musicInstrumental?: boolean;
   musicReferenceAudio?: VideoMusicTrack;
+  musicUserVoice?: VideoMusicTrack;
   photoEdit?: { mode: PhotoEditMode; prompt: string; references: PhotoEditReference[]; consent: true };
   model?: string;
   idempotencyKey?: string;
@@ -345,7 +346,7 @@ async function createJob(input: {
       ...(input.musicLyrics ? { musicLyrics: input.musicLyrics } : {}),
       ...(input.musicInstrumental ? { musicInstrumental: true } : {}),
     }),
-    prepareRequestPayload: input.videoReferences?.length || input.sourceVideo || input.backgroundMusic || input.musicReferences?.length || input.musicReferenceAudio || input.photoEdit ? async () => JSON.stringify({
+    prepareRequestPayload: input.videoReferences?.length || input.sourceVideo || input.backgroundMusic || input.musicReferences?.length || input.musicReferenceAudio || input.musicUserVoice || input.photoEdit ? async () => JSON.stringify({
       prompt: input.prompt,
       reservedCredits: input.creditCost ?? 0,
       durationSeconds: input.durationSeconds,
@@ -356,6 +357,7 @@ async function createJob(input: {
       ...(input.backgroundMusic ? { backgroundMusic: await storeVideoMusic(input.userId, jobId, input.backgroundMusic) } : {}),
       ...(input.musicReferences?.length ? { musicReferences: await storeMusicReferences(input.userId, jobId, input.musicReferences) } : {}),
       ...(input.musicReferenceAudio ? { musicReferenceAudio: await storeVideoMusic(input.userId, jobId, input.musicReferenceAudio) } : {}),
+      ...(input.musicUserVoice ? { musicUserVoice: await storeVideoMusic(input.userId, jobId, input.musicUserVoice) } : {}),
       ...(input.photoEdit ? { photoEdit: {
         mode: input.photoEdit.mode,
         prompt: input.photoEdit.prompt,
@@ -935,16 +937,28 @@ export const appRouter = router({
       lyrics: z.string().trim().max(5_000).optional(),
       instrumental: z.boolean().optional(),
       referenceAudio: videoMusicInputSchema.optional(),
+      /** « Ma voix + mélodie » : voix réelle de l’utilisateur (enregistrée au micro ou importée). */
+      userVoiceAudio: videoMusicInputSchema.optional(),
       references: musicReferencesSchema.optional(),
     }).strict()).mutation(async ({ ctx, input }) => {
       requireMediaWorker();
       if (!providerConfigured("music")) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La génération musicale n’est pas disponible pour le moment." });
+      if (input.userVoiceAudio && !input.referenceAudio) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Ajoutez la chanson de référence dont la mélodie sera mixée avec votre voix." });
+      }
       if (!input.referenceAudio && input.prompt.length < 3 && (input.lyrics ?? "").trim().length < 3) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Écrivez vos paroles ou décrivez le style, ou ajoutez une chanson de référence." });
       }
       if (input.references?.length) {
         try { await validateMusicReferences(ctx.user.id, input.references); }
         catch { throw new TRPCError({ code: "BAD_REQUEST", message: "Une image de référence n’est pas valide ou ne vous appartient pas. Choisissez une autre photo." }); }
+      }
+      let musicUserVoice: VideoMusicTrack | undefined;
+      if (input.userVoiceAudio) {
+        try { musicUserVoice = await prepareVideoMusic(input.userVoiceAudio, ctx.user.id); }
+        catch {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Votre voix n’a pas pu être préparée. Utilisez un enregistrement ou un fichier MP3, M4A, WAV, AAC, OGG ou WebM de 8 Mo maximum." });
+        }
       }
       let musicReferenceAudio: VideoMusicTrack | undefined;
       if (input.referenceAudio) {
@@ -964,8 +978,9 @@ export const appRouter = router({
           creditCost: MUSIC_PRICE_CREDITS,
           musicReferences: input.references,
           musicLyrics: input.lyrics || undefined,
-          musicInstrumental: input.instrumental === true,
+          musicInstrumental: input.instrumental === true && !musicUserVoice,
           musicReferenceAudio,
+          ...(musicUserVoice ? { musicUserVoice } : {}),
         });
       } catch (error) {
         if (error instanceof Error && error.name === "InsufficientCreditsError") {
