@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { deflateRawSync } from "node:zlib";
 const execFileAsync = promisify(execFile);
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildMurekaRemixPrompt, compactMurekaPrompt, detectVocalGender, estimateMelodyMixSeconds, extractExplicitLyrics, generateMurekaMusic, planMurekaReferenceDuration, readZipEntries, selectStems, splitMusicText } from "../server/services/mureka-music";
+import { buildMurekaRemixPrompt, compactMurekaPrompt, detectVocalGender, estimateMelodyMixSeconds, extractExplicitLyrics, activeRmsDb, melodyMixGains, generateMurekaMusic, planMurekaReferenceDuration, readZipEntries, selectStems, splitMusicText } from "../server/services/mureka-music";
 import { applyMusicStyleSuggestion } from "../shared/music-suggestions";
 import { ENV } from "../server/_core/env";
 
@@ -500,7 +500,11 @@ describe("Avec voix + référence : mélodie exacte + voix mixées", () => {
     const oldSinger = await bandVolume(result.data, 880);
     expect(melody).toBeGreaterThan(-45);
     expect(voice).toBeGreaterThan(-45);
+    // The sung voice must sit clearly above the reference melody (target about +4 to +5.5 dB).
+    expect(voice).toBeGreaterThan(melody + 3);
     expect(oldSinger).toBeLessThan(melody - 20);
+    expect(String(track.prompt)).toMatch(/downbeat|beat/i);
+    expect(String(track.prompt)).toMatch(/rhythm/i);
   }, 60_000);
 
   it("si la séparation échoue, repli sur Mureka Remix", async () => {
@@ -524,4 +528,36 @@ describe("Avec voix + référence : mélodie exacte + voix mixées", () => {
     expect(urls.some((u) => u.endsWith("/v1/song/remix"))).toBe(true);
     expect(result.model).toBe("mureka-9.5");
   }, 60_000);
+});
+
+describe("mixage mélodie + voix : voix devant et rythme conservé", () => {
+  it("retire une ligne d’instruction initiale des paroles et la garde comme note de style", () => {
+    const split = splitMusicText("Instruction homme chaleureux et rythme avec la mélodie.\nQuand le live s'allume\nIl y a des visages qui passent\nMais il y a une lumière qui reste");
+    expect(split.style).toMatch(/Instruction homme/);
+    expect(split.lyrics.startsWith("Quand le live")).toBe(true);
+    expect(split.lyrics).not.toMatch(/Instruction/);
+  });
+
+  it("détecte « homme » comme voix masculine", () => {
+    expect(detectVocalGender("Instruction homme chaleureux et rythme avec la mélodie.")).toBe("male");
+  });
+
+  it("calcule des gains qui placent la voix au-dessus de la mélodie", () => {
+    const gains = melodyMixGains(-25.6, -12.9);
+    const lead = (gains.voiceDb - gains.bedDb) + (-25.6 - -12.9);
+    expect(lead).toBeGreaterThan(3.2);
+    expect(lead).toBeLessThan(4.6);
+    const fallback = melodyMixGains(null, null);
+    expect(fallback.voiceDb).toBeGreaterThan(fallback.bedDb);
+  });
+
+  it("mesure le niveau actif en ignorant les silences", () => {
+    const sr = 16000;
+    const samples = new Float32Array(sr * 4);
+    for (let i = sr * 2; i < samples.length; i += 1) samples[i] = 0.2 * Math.sin((2 * Math.PI * 440 * i) / sr);
+    const level = activeRmsDb(samples, sr);
+    expect(level).not.toBeNull();
+    expect(level!).toBeGreaterThan(-20);
+    expect(level!).toBeLessThan(-10);
+  });
 });

@@ -163,6 +163,10 @@ function isStyleBriefLine(line: string): boolean {
     || /^d[ée]tails suppl[ée]mentaires\s*:/i.test(line.trim());
 }
 
+function isInstructionLine(line: string): boolean {
+  return /^(?:instruction|consigne)\b/i.test(line.trim());
+}
+
 function looksLikeStyleLine(line: string): boolean {
   const text = line.trim();
   if (!text) return false;
@@ -194,6 +198,14 @@ export function splitMusicText(raw: string): MurekaTextSplit {
   }
 
   const lines = text.split("\n").map((line) => line.trim()).filter(Boolean);
+  // A leading instruction line ("Instruction homme chaleureux et rythme avec la mélodie.") is a style note,
+  // not a sung lyric: keep it out of the lyrics so the singer does not sing the instruction.
+  if (lines.length >= 3 && isInstructionLine(lines[0])) {
+    return {
+      style: lines[0],
+      lyrics: lines.slice(1).join("\n").slice(0, MUREKA_LYRICS_MAX_CHARS),
+    };
+  }
   const briefLines = lines.filter(isStyleBriefLine).length;
   if (briefLines >= 2 || (briefLines === 1 && lines.length <= 2)) return { style: text, lyrics: "" };
   if (briefLines === 1 && isStyleBriefLine(lines[0])) {
@@ -219,8 +231,8 @@ export function splitMusicText(raw: string): MurekaTextSplit {
  * Detects an explicit vocal gender hint from the prompt when requested by the user.
  */
 export function detectVocalGender(text: string): "female" | "male" | undefined {
-  const hasFemale = /\b(?:voix\s+f[ée]minine|chanteuse|female\s+vocal|woman\s+singer|voix\s+de\s+femme)\b/i.test(text);
-  const hasMale = /\b(?:voix\s+masculine|chanteur|male\s+vocal|man\s+singer|voix\s+d['’]homme)\b/i.test(text);
+  const hasFemale = /\b(?:voix\s+f[ée]minine|chanteuse|female\s+vocal|woman\s+singer|voix\s+de\s+femme|femme)\b/i.test(text);
+  const hasMale = /\b(?:voix\s+masculine|chanteur|male\s+vocal|man\s+singer|voix\s+d['’]homme|homme|masculin|masculine)\b/i.test(text);
   if (hasFemale && !hasMale) return "female";
   if (hasMale && !hasFemale) return "male";
   return undefined;
@@ -549,9 +561,16 @@ const MAX_STEM_ZIP_BYTES = 150 * 1024 * 1024;
 const REFERENCE_VOCAL_SILENCE_DB = -45;
 /** A generated vocal track whose non-vocal part is louder than this still contains music. */
 const VOCAL_TRACK_MUSIC_DB = -40;
-/** Accompaniment level relative to the generated voice: brings the exact reference melody up to a natural studio balance. */
-const MELODY_BED_VOLUME = 1.6;
-const MELODY_VOICE_VOLUME = 1.0;
+/**
+ * Target lead of the sung voice over the reference melody while the singer is active.
+ * The previous fixed bed gain (1.6) left the voice about 12 dB under the melody on dense references.
+ */
+const MELODY_VOICE_LEAD_DB = 3.8;
+/** Keep automatic gains inside a safe range. */
+const MELODY_GAIN_MIN_DB = -30;
+const MELODY_GAIN_MAX_DB = 18;
+/** Gentle ducking of the melody while the lead vocal sings (about 3 dB), so the voice stays in front. */
+const MELODY_SIDECHAIN = "sidechaincompress=threshold=0.15:ratio=2:attack=15:release=300:knee=4:detection=rms";
 /**
  * Studio vocal chain for the generated voice: removes rumble, adds warmth (low mids) and presence
  * (so the voice sounds warm and clear instead of soft and dull), gentle compression, and a short
@@ -571,7 +590,7 @@ const MELODY_MASTER_LOUDNESS = "loudnorm=I=-14:TP=-1.5:LRA=11";
 
 /** Warm, joyful and energetic lead vocal, still locked to the uploaded accompaniment. */
 export const MUREKA_WARM_JOYFUL_VOCAL_PROMPT =
-  "Sing the provided lyrics as a warm, expressive, energetic and joyful lead vocal with a rich, full and confident voice and strong presence, lively and passionate, never soft, timid, dull or breathy, tightly locked to the melody, tempo, rhythm, beat and phrasing of the uploaded instrumental backing track.";
+  "Sing the provided lyrics as a warm, expressive, energetic and joyful lead vocal with a rich, full and confident voice and strong presence, lively and passionate, never soft, timid, dull or breathy. Stay strictly on the rhythm of the uploaded instrumental backing track: lock every syllable to its beat, downbeats and percussion groove, keep exactly the same tempo from the first bar to the last, place each phrase on the beat, and never rush ahead of or lag behind the rhythm.";
 
 export type ZipEntry = { name: string; data: Buffer };
 
@@ -778,15 +797,88 @@ async function isolateGeneratedVocals(dir: string, generated: Buffer): Promise<s
   }
 }
 
-/** Mixes the new vocals over the exact reference accompaniment (bed looped if shorter). */
+/** Decodes audio to mono 16 kHz float PCM for level analysis. */
+async function decodeMonoPcm(filePath: string): Promise<Float32Array | null> {
+  const out = filePath + ".f32";
+  try {
+    await ffmpegRun(["-i", filePath, "-ac", "1", "-ar", "16000", "-f", "f32le", out], "L’analyse du niveau audio a dépassé le délai autorisé.");
+    const raw = await readFile(out);
+    const count = Math.floor(raw.byteLength / 4);
+    const samples = new Float32Array(count);
+    for (let i = 0; i < count; i += 1) samples[i] = raw.readFloatLE(i * 4);
+    return samples;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Active RMS level (dB) of the louder passages, ignoring silence and pauses.
+ * Used to balance the generated voice against the reference melody regardless of their input levels.
+ */
+export function activeRmsDb(samples: Float32Array, sampleRate = 16_000): number | null {
+  const hop = Math.max(1, Math.round(0.05 * sampleRate));
+  const windows: number[] = [];
+  for (let i = 0; i + hop <= samples.length; i += hop) {
+    let sum = 0;
+    for (let j = 0; j < hop; j += 1) {
+      const v = samples[i + j];
+      sum += v * v;
+    }
+    windows.push(10 * Math.log10(sum / hop + 1e-12));
+  }
+  if (!windows.length) return null;
+  const sorted = [...windows].sort((a, b) => a - b);
+  const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
+  const active = windows.filter((w) => w > p95 - 25);
+  if (!active.length) return null;
+  const meanPower = active.reduce((acc, w) => acc + 10 ** (w / 10), 0) / active.length;
+  return 10 * Math.log10(meanPower + 1e-12);
+}
+
+function clampDb(value: number): number {
+  return Math.min(MELODY_GAIN_MAX_DB, Math.max(MELODY_GAIN_MIN_DB, value));
+}
+
+function dbToGain(db: number): string {
+  return (10 ** (db / 20)).toFixed(4);
+}
+
+/**
+ * Computes gains so the processed voice sits MELODY_VOICE_LEAD_DB above the melody.
+ * Falls back to a fixed voice-forward balance if levels cannot be measured.
+ */
+export function melodyMixGains(voiceActiveDb: number | null, bedActiveDb: number | null): { voiceDb: number; bedDb: number } {
+  if (voiceActiveDb === null || bedActiveDb === null) return { voiceDb: 6, bedDb: -8 };
+  const voiceDb = 0;
+  const bedDb = clampDb(voiceActiveDb - bedActiveDb - MELODY_VOICE_LEAD_DB);
+  return { voiceDb, bedDb };
+}
+
+/** Mixes the new vocals over the exact reference accompaniment, with the voice clearly in front. */
 async function mixVocalsOverMelody(dir: string, bedWav: string, vocalsPath: string): Promise<Buffer> {
   const out = path.join(dir, "melody-voice-mix.mp3");
-  const filter = `[0:a]aresample=44100,aformat=channel_layouts=stereo,volume=${MELODY_BED_VOLUME}[bed];`
-    + `[1:a]aresample=44100,aformat=channel_layouts=stereo,${MELODY_VOICE_CHAIN},volume=${MELODY_VOICE_VOLUME},apad=pad_dur=2[vox];`
-    + `[bed][vox]amix=inputs=2:duration=shortest:dropout_transition=0:normalize=0,${MELODY_MASTER_LOUDNESS},alimiter=limit=0.95[aout]`;
+  const voiceWav = path.join(dir, "voice-processed.wav");
+  await ffmpegRun([
+    "-i", vocalsPath,
+    "-af", `aresample=44100,aformat=channel_layouts=stereo,${MELODY_VOICE_CHAIN},asetpts=PTS-STARTPTS`,
+    "-c:a", "pcm_f32le", "-ar", "44100", "-ac", "2",
+    voiceWav,
+  ], "La préparation de la voix a dépassé le délai autorisé.");
+
+  const [voicePcm, bedPcm] = await Promise.all([decodeMonoPcm(voiceWav), decodeMonoPcm(bedWav)]);
+  const gains = melodyMixGains(
+    voicePcm ? activeRmsDb(voicePcm) : null,
+    bedPcm ? activeRmsDb(bedPcm) : null,
+  );
+
+  const filter = `[0:a]aresample=44100,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume=${dbToGain(gains.bedDb)}[bed];`
+    + `[1:a]aresample=44100,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume=${dbToGain(gains.voiceDb)},apad=pad_dur=2,asplit=2[vox][sc];`
+    + `[bed][sc]${MELODY_SIDECHAIN}[bedduck];`
+    + `[bedduck][vox]amix=inputs=2:duration=shortest:dropout_transition=0:normalize=0,${MELODY_MASTER_LOUDNESS},alimiter=limit=0.95[aout]`;
   await ffmpegRun([
     "-stream_loop", "-1", "-i", bedWav,
-    "-i", vocalsPath,
+    "-i", voiceWav,
     "-filter_complex", filter,
     "-map", "[aout]",
     "-c:a", "libmp3lame", "-b:a", "192k", "-ar", "44100", "-ac", "2",
