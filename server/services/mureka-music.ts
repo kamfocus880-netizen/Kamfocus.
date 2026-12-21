@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { inflateRawSync } from "node:zlib";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -29,7 +30,7 @@ const MUREKA_INSTRUMENTAL_REF_LOOP_SECONDS = 32;
 export const MUREKA_DEFAULT_REMIX_MODEL = "mureka-9.5";
 const MUREKA_ALLOWED_REMIX_MODELS = new Set(["mureka-8", "mureka-9.5"]);
 
-export type MurekaUploadPurpose = "remix" | "instrumental";
+export type MurekaUploadPurpose = "remix" | "instrumental" | "audio";
 
 export type MurekaReferenceAudio = {
   data: Buffer;
@@ -525,6 +526,310 @@ function instrumentalPrompt(input: { prompt: string; lyrics?: string }): string 
   return split.style || (input.lyrics ?? "").trim() || input.prompt.trim() || MUREKA_DEFAULT_INSTRUMENTAL_PROMPT;
 }
 
+
+// ---------------------------------------------------------------------------
+// "Avec voix" + reference audio: exact melody + new voice.
+// 1. The reference is split into stems (Mureka /v1/song/stem) and its accompaniment
+//    (melody without the original singer) is kept sample-exact.
+// 2. The accompaniment is looped to a song length matching the lyrics.
+// 3. Mureka writes a NEW vocal track that follows that accompaniment
+//    (/v1/track/generate, generate_type "Vocals").
+// 4. If the returned vocal track still contains music, its vocals are isolated.
+// 5. FFmpeg mixes the new vocals over the exact reference accompaniment.
+// If any step fails, the previous Mureka Remix path is used as a fallback.
+// ---------------------------------------------------------------------------
+
+const MELODY_MIX_MIN_SECONDS = 60;
+const MELODY_MIX_MAX_SECONDS = 300;
+const MELODY_MIX_SECONDS_PER_CHAR = 0.085;
+const MELODY_MIX_TAIL_SECONDS = 4;
+const STEM_TIMEOUT_MS = 180_000;
+const MAX_STEM_ZIP_BYTES = 150 * 1024 * 1024;
+/** Below this mean level the reference is considered instrumental (no singer to remove). */
+const REFERENCE_VOCAL_SILENCE_DB = -45;
+/** A generated vocal track whose non-vocal part is louder than this still contains music. */
+const VOCAL_TRACK_MUSIC_DB = -40;
+const MELODY_BED_VOLUME = 0.9;
+const MELODY_VOICE_VOLUME = 1.0;
+
+export type ZipEntry = { name: string; data: Buffer };
+
+/** Minimal ZIP reader (stored + deflate entries) so stem archives need no extra dependency. */
+export function readZipEntries(zip: Buffer): ZipEntry[] {
+  const entries: ZipEntry[] = [];
+  let eocd = -1;
+  for (let i = zip.length - 22; i >= Math.max(0, zip.length - 65_557); i -= 1) {
+    if (zip.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error("Archive des pistes séparées illisible.");
+  const count = zip.readUInt16LE(eocd + 10);
+  let offset = zip.readUInt32LE(eocd + 16);
+  for (let n = 0; n < count; n += 1) {
+    if (offset + 46 > zip.length || zip.readUInt32LE(offset) !== 0x02014b50) break;
+    const method = zip.readUInt16LE(offset + 10);
+    const compressedSize = zip.readUInt32LE(offset + 20);
+    const nameLen = zip.readUInt16LE(offset + 28);
+    const extraLen = zip.readUInt16LE(offset + 30);
+    const commentLen = zip.readUInt16LE(offset + 32);
+    const localOffset = zip.readUInt32LE(offset + 42);
+    const name = zip.subarray(offset + 46, offset + 46 + nameLen).toString("utf8");
+    if (localOffset + 30 <= zip.length && zip.readUInt32LE(localOffset) === 0x04034b50) {
+      const localNameLen = zip.readUInt16LE(localOffset + 26);
+      const localExtraLen = zip.readUInt16LE(localOffset + 28);
+      const start = localOffset + 30 + localNameLen + localExtraLen;
+      const raw = zip.subarray(start, start + compressedSize);
+      if (!name.endsWith("/")) {
+        if (method === 0) entries.push({ name, data: Buffer.from(raw) });
+        else if (method === 8) entries.push({ name, data: inflateRawSync(raw) });
+      }
+    }
+    offset += 46 + nameLen + extraLen + commentLen;
+  }
+  return entries;
+}
+
+function stemBaseName(name: string): string {
+  return (name.split("/").pop() ?? name).toLowerCase();
+}
+
+function isAudioName(name: string): boolean {
+  return /\.(wav|mp3|m4a|flac|ogg)$/i.test(name);
+}
+
+/** Picks the vocal stem and the accompaniment (instrumental stem, or every non-vocal stem). */
+export function selectStems(entries: ZipEntry[]): { vocals: Buffer | null; accompaniment: Buffer[] } {
+  const audio = entries.filter((e) => isAudioName(e.name) && !stemBaseName(e.name).startsWith("."));
+  const isVocal = (e: ZipEntry) => /vocal|voice|voix/.test(stemBaseName(e.name)) && !/no[_ -]?vocal|without/.test(stemBaseName(e.name));
+  const vocals = audio.find(isVocal)?.data ?? null;
+  const rest = audio.filter((e) => !isVocal(e));
+  const instrumental = rest.find((e) => /instrumental|accompan|no[_ -]?vocal|karaoke/.test(stemBaseName(e.name)));
+  return { vocals, accompaniment: instrumental ? [instrumental.data] : rest.map((e) => e.data) };
+}
+
+/** Target backing length for the sung lyrics (about 12 sung characters per second). */
+export function estimateMelodyMixSeconds(lyrics: string, referenceSeconds: number | null): number {
+  const chars = lyrics.replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim().length;
+  const wanted = Math.round(chars * MELODY_MIX_SECONDS_PER_CHAR) + MELODY_MIX_TAIL_SECONDS + 6;
+  let target = Math.min(MELODY_MIX_MAX_SECONDS, Math.max(MELODY_MIX_MIN_SECONDS, wanted));
+  if (referenceSeconds && referenceSeconds >= MELODY_MIX_MIN_SECONDS) {
+    target = Math.min(MELODY_MIX_MAX_SECONDS, Math.max(target, Math.min(referenceSeconds, MELODY_MIX_MAX_SECONDS)));
+  }
+  return target;
+}
+
+async function ffmpegRun(args: string[], timeoutMessage: string): Promise<void> {
+  await runProcess("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", ...args], 120_000, timeoutMessage);
+}
+
+async function measureMeanVolumeDb(filePath: string): Promise<number | null> {
+  return new Promise((resolve) => {
+    const child = spawn("ffmpeg", ["-nostdin", "-hide_banner", "-i", filePath, "-af", "volumedetect", "-f", "null", "-"], { stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    child.stderr.on("data", (chunk: Buffer) => { if (stderr.length < 65_536) stderr += chunk.toString("utf8"); });
+    child.on("error", () => resolve(null));
+    child.on("close", () => {
+      const match = /mean_volume:\s*(-?[\d.]+|-inf)\s*dB/.exec(stderr);
+      if (!match) return resolve(null);
+      resolve(match[1] === "-inf" ? -120 : Number(match[1]));
+    });
+  });
+}
+
+async function downloadBinary(url: string, maxBytes: number): Promise<Buffer> {
+  const parsed = new URL(url);
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+    throw new Error("L’adresse des pistes séparées renvoyée par Mureka n’est pas sécurisée.");
+  }
+  const response = await fetch(parsed, { signal: AbortSignal.timeout(STEM_TIMEOUT_MS) });
+  if (!response.ok) throw new Error(`Impossible de télécharger les pistes séparées (HTTP ${response.status}).`);
+  const media = await consumeMediaResponse(response, maxBytes);
+  if (!media.data.length) throw new Error("L’archive des pistes séparées est vide.");
+  return media.data;
+}
+
+async function separateStems(audio: Buffer, contentType: "audio/mpeg" | "audio/mp4"): Promise<ZipEntry[]> {
+  const response = await fetch(`${MUREKA_API_BASE}/v1/song/stem`, {
+    method: "POST",
+    headers: murekaHeaders(true),
+    body: JSON.stringify({
+      url: `data:${contentType};base64,${audio.toString("base64")}`,
+      model: "audio-separation-1",
+    }),
+    signal: AbortSignal.timeout(STEM_TIMEOUT_MS),
+  });
+  if (!response.ok) throw await murekaError(response);
+  const parsed = (await response.json()) as { zip_url?: string };
+  if (!parsed.zip_url) throw new Error("Mureka n’a pas renvoyé les pistes séparées de la chanson.");
+  return readZipEntries(await downloadBinary(parsed.zip_url, MAX_STEM_ZIP_BYTES));
+}
+
+async function writeTempFiles(dir: string, files: Record<string, Buffer>): Promise<void> {
+  await Promise.all(Object.entries(files).map(([name, data]) => writeFile(path.join(dir, name), data)));
+}
+
+/** Builds the exact accompaniment of the reference: original audio when instrumental, otherwise its non-vocal stems mixed. */
+async function extractReferenceAccompaniment(dir: string, referenceMp3: Buffer): Promise<{ path: string; removedVocals: boolean }> {
+  const originalPath = path.join(dir, "reference.mp3");
+  await writeFile(originalPath, referenceMp3);
+  let entries: ZipEntry[];
+  try {
+    entries = await separateStems(referenceMp3, "audio/mpeg");
+  } catch (error) {
+    // Without separation the original singer of the reference could remain under the new voice:
+    // abort so the caller falls back to Mureka Remix.
+    throw error instanceof Error ? error : new Error("Séparation de la mélodie impossible.");
+  }
+  const stems = selectStems(entries);
+  if (!stems.accompaniment.length) throw new Error("La mélodie de la chanson de référence n’a pas pu être isolée.");
+  if (stems.vocals) {
+    const vocalPath = path.join(dir, "reference-vocals.wav");
+    await writeFile(vocalPath, stems.vocals);
+    const level = await measureMeanVolumeDb(vocalPath);
+    if (level !== null && level < REFERENCE_VOCAL_SILENCE_DB) return { path: originalPath, removedVocals: false };
+  }
+  const inputs: string[] = [];
+  const names: Record<string, Buffer> = {};
+  stems.accompaniment.forEach((data, index) => {
+    const name = `acc-${index}.wav`;
+    names[name] = data;
+    inputs.push("-i", path.join(dir, name));
+  });
+  await writeTempFiles(dir, names);
+  const out = path.join(dir, "accompaniment.wav");
+  if (stems.accompaniment.length === 1) {
+    await ffmpegRun([...inputs, "-c:a", "pcm_s16le", "-ar", "44100", "-ac", "2", out], "La préparation de la mélodie a dépassé le délai autorisé.");
+  } else {
+    const labels = stems.accompaniment.map((_, i) => `[${i}:a]`).join("");
+    await ffmpegRun([...inputs, "-filter_complex", `${labels}amix=inputs=${stems.accompaniment.length}:duration=longest:normalize=0[a]`, "-map", "[a]", "-c:a", "pcm_s16le", "-ar", "44100", "-ac", "2", out], "La préparation de la mélodie a dépassé le délai autorisé.");
+  }
+  return { path: out, removedVocals: true };
+}
+
+/** Loops (or trims) the accompaniment to the target song length, as MP3 for upload. */
+async function buildMelodyBed(dir: string, accompanimentPath: string, targetSeconds: number): Promise<{ wav: string; mp3: Buffer }> {
+  const duration = await probeAudioDurationSeconds(accompanimentPath);
+  const wav = path.join(dir, "bed.wav");
+  const mp3Path = path.join(dir, "bed.mp3");
+  const loop = duration === null || duration < targetSeconds - 0.05;
+  const base = loop ? ["-stream_loop", "-1", "-i", accompanimentPath] : ["-i", accompanimentPath];
+  const limit = duration !== null && duration <= targetSeconds + 0.05 && !loop ? [] : ["-t", String(targetSeconds)];
+  await ffmpegRun([...base, ...limit, "-map", "0:a:0", "-c:a", "pcm_s16le", "-ar", "44100", "-ac", "2", wav], "La préparation de la mélodie a dépassé le délai autorisé.");
+  await ffmpegRun(["-i", wav, "-c:a", "libmp3lame", "-b:a", "192k", "-ar", "44100", "-ac", "2", mp3Path], "La préparation de la mélodie a dépassé le délai autorisé.");
+  return { wav, mp3: await readFile(mp3Path) };
+}
+
+async function uploadPreparedMp3(mp3: Buffer, purpose: MurekaUploadPurpose): Promise<string> {
+  const form = new FormData();
+  form.append("purpose", purpose);
+  form.append("file", new Blob([new Uint8Array(mp3)], { type: "audio/mpeg" }), "melody.mp3");
+  const response = await fetch(MUREKA_API_BASE + "/v1/files/upload", {
+    method: "POST",
+    headers: murekaHeaders(false),
+    body: form,
+    signal: AbortSignal.timeout(MUREKA_REQUEST_TIMEOUT_MS),
+  });
+  if (!response.ok) throw await murekaError(response);
+  const parsed = (await response.json()) as MurekaFileUploadResponse;
+  if (!parsed?.id || typeof parsed.id !== "string") throw new Error("Mureka n’a pas renvoyé d’identifiant pour la mélodie.");
+  return parsed.id;
+}
+
+/** If the generated vocal track still contains music, isolate its vocals. */
+async function isolateGeneratedVocals(dir: string, generated: Buffer): Promise<string> {
+  const genPath = path.join(dir, "generated-vocals-track");
+  await writeFile(genPath, generated);
+  try {
+    const entries = await separateStems(generated, "audio/mpeg");
+    const stems = selectStems(entries);
+    if (!stems.vocals) return genPath;
+    if (stems.accompaniment.length) {
+      const accPath = path.join(dir, "generated-acc.wav");
+      await writeFile(accPath, stems.accompaniment[0]);
+      const level = await measureMeanVolumeDb(accPath);
+      if (level !== null && level < VOCAL_TRACK_MUSIC_DB) return genPath;
+    }
+    const vocalPath = path.join(dir, "generated-vocals.wav");
+    await writeFile(vocalPath, stems.vocals);
+    return vocalPath;
+  } catch (error) {
+    console.warn("[Mureka] isolation de la voix générée ignorée :", error instanceof Error ? error.message.slice(0, 180) : "unknown");
+    return genPath;
+  }
+}
+
+/** Mixes the new vocals over the exact reference accompaniment (bed looped if shorter). */
+async function mixVocalsOverMelody(dir: string, bedWav: string, vocalsPath: string): Promise<Buffer> {
+  const out = path.join(dir, "melody-voice-mix.mp3");
+  const filter = `[0:a]aresample=44100,aformat=channel_layouts=stereo,volume=${MELODY_BED_VOLUME}[bed];`
+    + `[1:a]aresample=44100,aformat=channel_layouts=stereo,volume=${MELODY_VOICE_VOLUME},apad=pad_dur=2[vox];`
+    + `[bed][vox]amix=inputs=2:duration=shortest:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]`;
+  await ffmpegRun([
+    "-stream_loop", "-1", "-i", bedWav,
+    "-i", vocalsPath,
+    "-filter_complex", filter,
+    "-map", "[aout]",
+    "-c:a", "libmp3lame", "-b:a", "192k", "-ar", "44100", "-ac", "2",
+    out,
+  ], "Le mixage mélodie et voix a dépassé le délai autorisé.");
+  const data = await readFile(out);
+  if (!data.length) throw new Error("Le mixage mélodie et voix est vide.");
+  return data;
+}
+
+async function generateMelodyWithVoice(input: {
+  referenceAudio: MurekaReferenceAudio;
+  lyrics: string;
+  style: string;
+  gender?: "female" | "male";
+  report?: (percent: number, label: string) => Promise<void>;
+}): Promise<{ data: Buffer; contentType: string; model: string; taskId: string }> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "kam-focus-melody-mix-"));
+  try {
+    if (input.report) await input.report(18, "Préparation de la mélodie de référence…");
+    const prepared = await prepareReferenceAudioForMureka(input.referenceAudio, "remix");
+    const accompaniment = await extractReferenceAccompaniment(dir, prepared.data);
+    const referenceSeconds = await probeAudioDurationSeconds(accompaniment.path);
+    const target = estimateMelodyMixSeconds(input.lyrics, referenceSeconds);
+    const bed = await buildMelodyBed(dir, accompaniment.path, target);
+
+    if (input.report) await input.report(30, "Envoi de la mélodie…");
+    const bedId = await uploadPreparedMp3(bed.mp3, "audio");
+
+    const promptParts = [
+      "Sing the provided lyrics as a natural lead vocal that follows the melody, tempo, rhythm and phrasing of the uploaded instrumental backing track.",
+    ];
+    if (input.style.trim()) promptParts.push(`Note: ${input.style.replace(/\s+/g, " ").trim()}`);
+    const body: Record<string, unknown> = {
+      generate_type: "Vocals",
+      upload_audio_id: bedId,
+      lyrics: input.lyrics,
+      prompt: compactMurekaPrompt(promptParts.join(" ")),
+      ...(input.gender ? { vocal_gender: input.gender } : {}),
+    };
+    if (input.report) await input.report(36, "Écriture de la voix sur votre mélodie…");
+    const startRes = await fetch(`${MUREKA_API_BASE}/v1/track/generate`, {
+      method: "POST",
+      headers: murekaHeaders(true),
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(MUREKA_REQUEST_TIMEOUT_MS),
+    });
+    if (!startRes.ok) throw await murekaError(startRes);
+    const created = (await startRes.json()) as MurekaTaskResponse;
+    if (!created.id) throw new Error("Mureka n’a pas renvoyé d’identifiant de tâche vocale.");
+    const completed = await pollMurekaTask("song", created.id, input.report);
+    const choice = completed.choices?.[0];
+    if (!choice) throw new Error("Mureka n’a renvoyé aucune voix générée.");
+    const generated = await downloadMurekaAudio(choice);
+
+    if (input.report) await input.report(86, "Mixage de la mélodie exacte et de la voix…");
+    const vocalsPath = await isolateGeneratedVocals(dir, generated.data);
+    const mixed = await mixVocalsOverMelody(dir, bed.wav, vocalsPath);
+    return { data: mixed, contentType: "audio/mpeg", model: `${completed.model || "mureka"}+melody-mix`, taskId: created.id };
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
 /**
  * Generates music via the official Mureka API:
  * - Full song with vocals (/v1/song/generate) using user lyrics or auto-generated lyrics
@@ -601,8 +906,32 @@ export async function generateMurekaMusic(input: {
     generatedTitle = auto.title;
   }
 
-  if (input.report) await input.report(28, "Lancement de la création musicale…");
   const gender = detectVocalGender(split.style + "\n" + input.prompt);
+
+  // Avec voix + référence : keep the exact melody of the reference and mix the new voice over it.
+  if (input.referenceAudio) {
+    try {
+      const mixed = await generateMelodyWithVoice({
+        referenceAudio: input.referenceAudio,
+        lyrics: finalLyrics,
+        style: split.style,
+        ...(gender ? { gender } : {}),
+        report: input.report,
+      });
+      return {
+        data: mixed.data,
+        contentType: mixed.contentType,
+        lyrics: finalLyrics,
+        title: generatedTitle,
+        model: mixed.model,
+        taskId: mixed.taskId,
+      };
+    } catch (error) {
+      console.warn("[Mureka] mixage mélodie + voix indisponible, repli sur Remix :", error instanceof Error ? error.message.slice(0, 180) : "unknown");
+    }
+  }
+
+  if (input.report) await input.report(28, "Lancement de la création musicale…");
   // With a reference audio, use Mureka Remix to preserve the exact sound, tempo, rhythm and
   // instrumentation of the uploaded track; without one, keep the fast and inexpensive song generation.
   const useRemix = Boolean(referenceFileId);

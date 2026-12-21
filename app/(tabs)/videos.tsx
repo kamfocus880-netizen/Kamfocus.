@@ -341,7 +341,7 @@ export default function VideosScreen() {
         {mode === "music" ? <View style={{ gap: 10 }}>
           <View style={{ gap: 8 }}>
             <Text style={[ui.body, { fontWeight: "700" }]}>Chanson de référence audio (facultatif)</Text>
-            <InlineNotice>Importez une chanson de référence (MP3 ou M4A, 8 Mo max) pour guider le style et le rythme.</InlineNotice>
+            <InlineNotice>{musicInstrumental ? "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) pour guider le style et le rythme." : "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Avec voix », sa mélodie exacte est conservée et votre voix est mixée par-dessus avec vos paroles."}</InlineNotice>
             <VideoMusicPickerButton
               disabled={pending || composeVideo.isPending}
               music={musicReferenceAudio}

@@ -3,9 +3,10 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { deflateRawSync } from "node:zlib";
 const execFileAsync = promisify(execFile);
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildMurekaRemixPrompt, compactMurekaPrompt, detectVocalGender, extractExplicitLyrics, generateMurekaMusic, planMurekaReferenceDuration, splitMusicText } from "../server/services/mureka-music";
+import { buildMurekaRemixPrompt, compactMurekaPrompt, detectVocalGender, estimateMelodyMixSeconds, extractExplicitLyrics, generateMurekaMusic, planMurekaReferenceDuration, readZipEntries, selectStems, splitMusicText } from "../server/services/mureka-music";
 import { applyMusicStyleSuggestion } from "../shared/music-suggestions";
 import { ENV } from "../server/_core/env";
 
@@ -340,4 +341,183 @@ describe("chanson de référence audio : Mureka Remix", () => {
     expect(res.contentType).toBe("audio/mpeg");
     expect(res.data).toEqual(Buffer.from("ID3-ok"));
   }, 30_000);
+});
+
+describe("Avec voix + référence : mélodie exacte + voix mixées", () => {
+  const previousKey = ENV.murekaApiKey;
+  let dir = "";
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    ENV.murekaApiKey = previousKey;
+    if (dir) await rm(dir, { recursive: true, force: true });
+    dir = "";
+  });
+
+  async function tone(freq: number, seconds: number, name: string): Promise<Buffer> {
+    if (!dir) dir = await mkdtemp(path.join(os.tmpdir(), "kam-focus-melody-test-"));
+    const out = path.join(dir, name);
+    await execFileAsync("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", `sine=frequency=${freq}:sample_rate=44100`, "-t", String(seconds), "-ac", "2", "-c:a", "pcm_s16le", out]);
+    return readFile(out);
+  }
+
+  async function mp3Clip(seconds: number): Promise<Buffer> {
+    if (!dir) dir = await mkdtemp(path.join(os.tmpdir(), "kam-focus-melody-test-"));
+    const out = path.join(dir, "ref.mp3");
+    await execFileAsync("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=44100", "-t", String(seconds), "-ac", "2", "-c:a", "libmp3lame", out]);
+    return readFile(out);
+  }
+
+  function makeZip(files: Record<string, Buffer>): Buffer {
+    const locals: Buffer[] = [];
+    const centrals: Buffer[] = [];
+    let offset = 0;
+    for (const [name, data] of Object.entries(files)) {
+      const nameBuf = Buffer.from(name);
+      const compressed = deflateRawSync(data);
+      const local = Buffer.alloc(30);
+      local.writeUInt32LE(0x04034b50, 0);
+      local.writeUInt16LE(20, 4);
+      local.writeUInt16LE(8, 8);
+      local.writeUInt32LE(compressed.length, 18);
+      local.writeUInt32LE(data.length, 22);
+      local.writeUInt16LE(nameBuf.length, 26);
+      const central = Buffer.alloc(46);
+      central.writeUInt32LE(0x02014b50, 0);
+      central.writeUInt16LE(20, 4);
+      central.writeUInt16LE(20, 6);
+      central.writeUInt16LE(8, 10);
+      central.writeUInt32LE(compressed.length, 20);
+      central.writeUInt32LE(data.length, 24);
+      central.writeUInt16LE(nameBuf.length, 28);
+      central.writeUInt32LE(offset, 42);
+      locals.push(local, nameBuf, compressed);
+      centrals.push(central, nameBuf);
+      offset += local.length + nameBuf.length + compressed.length;
+    }
+    const centralBuf = Buffer.concat(centrals);
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(Object.keys(files).length, 8);
+    end.writeUInt16LE(Object.keys(files).length, 10);
+    end.writeUInt32LE(centralBuf.length, 12);
+    end.writeUInt32LE(offset, 16);
+    return Buffer.concat([...locals, centralBuf, end]);
+  }
+
+  async function probeFile(data: Buffer) {
+    const file = path.join(dir, "probe-" + Math.random().toString(36).slice(2) + ".bin");
+    await writeFile(file, data);
+    const { stdout } = await execFileAsync("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_name,channels", "-of", "json", file]);
+    const parsed = JSON.parse(stdout) as { format: { duration: string }; streams: { codec_name: string; channels: number }[] };
+    return { duration: Number(parsed.format.duration), codec: parsed.streams[0].codec_name, channels: parsed.streams[0].channels };
+  }
+
+  async function bandVolume(data: Buffer, freq: number): Promise<number> {
+    const file = path.join(dir, "band-" + Math.random().toString(36).slice(2) + ".mp3");
+    await writeFile(file, data);
+    const { stderr } = await execFileAsync("ffmpeg", ["-nostdin", "-hide_banner", "-i", file, "-af", `bandpass=f=${freq}:width_type=h:w=30,volumedetect`, "-f", "null", "-"]);
+    const match = /mean_volume:\s*(-?[\d.]+|-inf) dB/.exec(stderr);
+    return match ? (match[1] === "-inf" ? -120 : Number(match[1])) : -120;
+  }
+
+  const lyrics = "[Couplet 1]\nQuand le live s'allume\nIl y a des visages qui passent\n[Refrain]\nGravés dans mon cœur pour la vie";
+
+  it("lit les archives ZIP des pistes séparées et choisit voix / accompagnement", () => {
+    const zip = makeZip({ "out/vocals.wav": Buffer.from("voix"), "out/instrumental.wav": Buffer.from("melodie") });
+    const entries = readZipEntries(zip);
+    expect(entries.map((e) => e.name)).toEqual(["out/vocals.wav", "out/instrumental.wav"]);
+    const stems = selectStems(entries);
+    expect(stems.vocals?.toString()).toBe("voix");
+    expect(stems.accompaniment.map((b) => b.toString())).toEqual(["melodie"]);
+    expect(estimateMelodyMixSeconds("a".repeat(1850), 18)).toBeGreaterThan(150);
+    expect(estimateMelodyMixSeconds("court", 18)).toBe(60);
+  });
+
+  it("sépare la référence, fait chanter les paroles sur sa mélodie puis mixe la mélodie exacte avec la nouvelle voix", async () => {
+    ENV.murekaApiKey = "test-key";
+    const refVocals = await tone(880, 18, "ref-vocals.wav");
+    const refMelody = await tone(220, 18, "ref-melody.wav");
+    const newVoice = await tone(660, 40, "new-voice.wav");
+    const referenceZip = makeZip({ "vocals.wav": refVocals, "instrumental.wav": refMelody });
+    const generatedZip = makeZip({ "vocals.wav": newVoice, "instrumental.wav": await tone(220, 40, "gen-acc.wav") });
+    const clip = await mp3Clip(18);
+    const calls: { url: string; body: Record<string, unknown> | null; purpose?: string; file?: Buffer }[] = [];
+    let stemCalls = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const call: { url: string; body: Record<string, unknown> | null; purpose?: string; file?: Buffer } = { url, body: null };
+      if (init?.body instanceof FormData) {
+        call.purpose = String(init.body.get("purpose"));
+        const file = init.body.get("file");
+        if (file instanceof Blob) call.file = Buffer.from(await file.arrayBuffer());
+      } else if (typeof init?.body === "string") {
+        call.body = JSON.parse(init.body) as Record<string, unknown>;
+      }
+      calls.push(call);
+      const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
+      if (url.endsWith("/v1/song/stem")) {
+        stemCalls += 1;
+        return json({ zip_url: stemCalls === 1 ? "https://cdn.example.com/ref.zip" : "https://cdn.example.com/gen.zip" });
+      }
+      if (url === "https://cdn.example.com/ref.zip") return new Response(new Uint8Array(referenceZip), { status: 200 });
+      if (url === "https://cdn.example.com/gen.zip") return new Response(new Uint8Array(generatedZip), { status: 200 });
+      if (url.endsWith("/v1/files/upload")) return json({ id: call.purpose === "audio" ? "bed-1" : "file-ref-1" });
+      if (url.endsWith("/v1/track/generate")) return json({ id: "track-1", status: "preparing" });
+      if (url.includes("/v1/song/query/track-1")) return json({ id: "track-1", status: "succeeded", model: "mureka", choices: [{ url: "https://cdn.example.com/voice.wav" }] });
+      if (url === "https://cdn.example.com/voice.wav") return new Response(new Uint8Array(newVoice), { status: 200, headers: { "content-type": "audio/wav" } });
+      return new Response("not found", { status: 404 });
+    }));
+
+    const result = await generateMurekaMusic({ prompt: lyrics, referenceAudio: { data: clip, contentType: "audio/mpeg", fileName: "reference.mp3" } });
+
+    const bedUpload = calls.find((c) => c.url.endsWith("/v1/files/upload") && c.purpose === "audio")!;
+    expect(bedUpload).toBeDefined();
+    const bed = await probeFile(bedUpload.file!);
+    expect(bed.duration).toBeGreaterThan(59);
+    expect(bed.duration).toBeLessThan(61.5);
+    // The uploaded backing is the reference melody (220 Hz) without the reference singer (880 Hz).
+    expect(await bandVolume(bedUpload.file!, 220)).toBeGreaterThan(await bandVolume(bedUpload.file!, 880) + 20);
+
+    const track = calls.find((c) => c.url.endsWith("/v1/track/generate"))!.body!;
+    expect(track.generate_type).toBe("Vocals");
+    expect(track.upload_audio_id).toBe("bed-1");
+    expect(track.lyrics).toBe(lyrics);
+    expect(calls.some((c) => c.url.endsWith("/v1/song/remix"))).toBe(false);
+
+    expect(result.contentType).toBe("audio/mpeg");
+    expect(result.model).toContain("melody-mix");
+    const out = await probeFile(result.data);
+    expect(out.codec).toBe("mp3");
+    expect(out.channels).toBe(2);
+    expect(out.duration).toBeGreaterThan(39);
+    expect(out.duration).toBeLessThan(44);
+    const melody = await bandVolume(result.data, 220);
+    const voice = await bandVolume(result.data, 660);
+    const oldSinger = await bandVolume(result.data, 880);
+    expect(melody).toBeGreaterThan(-45);
+    expect(voice).toBeGreaterThan(-45);
+    expect(oldSinger).toBeLessThan(melody - 20);
+  }, 60_000);
+
+  it("si la séparation échoue, repli sur Mureka Remix", async () => {
+    ENV.murekaApiKey = "test-key";
+    const clip = await mp3Clip(18);
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      urls.push(url);
+      const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
+      if (url.endsWith("/v1/files/upload")) return json({ id: "file-ref-1" });
+      if (url.endsWith("/v1/song/remix")) return json({ id: "task-1", status: "preparing" });
+      if (url.includes("/query/")) return json({ id: "task-1", status: "succeeded", model: "mureka-9.5", choices: [{ url: "https://cdn.example.com/song.mp3" }] });
+      if (url === "https://cdn.example.com/song.mp3") return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "content-type": "audio/mpeg" } });
+      return new Response("nope", { status: 500 });
+    }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const result = await generateMurekaMusic({ prompt: lyrics, referenceAudio: { data: clip, contentType: "audio/mpeg" } });
+    warn.mockRestore();
+    expect(urls.some((u) => u.endsWith("/v1/song/stem"))).toBe(true);
+    expect(urls.some((u) => u.endsWith("/v1/song/remix"))).toBe(true);
+    expect(result.model).toBe("mureka-9.5");
+  }, 60_000);
 });

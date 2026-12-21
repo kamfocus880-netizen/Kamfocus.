@@ -1470,6 +1470,7 @@
   "Laissez vide pour des paroles automatiques, ou écrivez vos couplets et refrains…": "اتركه فارغاً لكلمات تلقائية، أو اكتب المقاطع واللازمة…",
   "Chanson de référence audio (facultatif)": "أغنية مرجعية صوتية (اختياري)",
   "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) pour guider le style et le rythme.": "استورد أغنية مرجعية (MP3 أو M4A، بحد أقصى 8 ميغابايت) لتوجيه الأسلوب والإيقاع.",
+  "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Avec voix », sa mélodie exacte est conservée et votre voix est mixée par-dessus avec vos paroles.": "استورد أغنية مرجعية (MP3 أو M4A، بحد أقصى 8 ميغابايت): مع «مع غناء» يتم الحفاظ على لحنها الأصلي بدقة ويُمزج صوتك فوقه مع كلماتك.",
   "Ajouter une chanson de référence": "إضافة أغنية مرجعية",
   "Changer la chanson de référence": "تغيير الأغنية المرجعية",
   "La chanson de référence n’a pas pu être préparée. Choisissez un fichier MP3, M4A, WAV, AAC ou OGG de 8 Mo maximum.": "تعذر تجهيز الأغنية المرجعية. اختر ملف MP3 أو M4A أو WAV أو AAC أو OGG بحجم 8 ميغابايت كحد أقصى.",
