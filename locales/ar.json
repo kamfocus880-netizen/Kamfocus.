@@ -1376,7 +1376,7 @@
   "Aucune image terminée pour le moment. Créez une image ou ajoutez une photo de votre appareil.": "لا توجد صور مكتملة حاليًا. أنشئ صورة أو أضف صورة من جهازك.",
   "Cette photo n’a pas pu être préparée.": "تعذّر تجهيز هذه الصورة.",
   "Cette musique dépasse 8 Mo ou est vide.": "يتجاوز ملف الموسيقى هذا 8 ميغابايت أو أنه فارغ.",
-  "Impossible de lire ce fichier audio. Réessayez avec un autre fichier.": "تعذّرت قراءة ملف الصوت هذا. حاول مرة أخرى بملف آخر.",
+  "Impossible de lire ce fichier audio. Réessayez avec un autre fichier.": "تعذّرت قراءة ملف الصوت هذا. جرّب ملفاً آخر.",
   "La musique n’a pas pu être préparée. Choisissez un fichier MP3, WAV, M4A, AAC ou OGG de 8 Mo maximum.": "تعذّر تجهيز الموسيقى. اختر ملف MP3 أو WAV أو M4A أو AAC أو OGG بحد أقصى 8 ميغابايت.",
   "Une image de référence n’est pas valide ou ne vous appartient pas. Choisissez une autre photo.": "إحدى الصور المرجعية غير صالحة أو لا تعود إلى حسابك. اختر صورة أخرى.",
   "Activer les notifications": "تفعيل الإشعارات",
@@ -1529,5 +1529,6 @@
   "Voix IA + musique : une voix IA chante les paroles que vous écrivez, dans leur langue (arabe = chanté uniquement en arabe).": "صوت الذكاء الاصطناعي + موسيقى: يغني صوت ذكاء اصطناعي الكلمات التي تكتبها بلغتها (العربية = تُغنّى بالعربية فقط).",
   "Écrivez ici les paroles que vous allez chanter : elles restent affichées pendant que vous enregistrez votre voix…": "اكتب هنا الكلمات التي ستغنيها: تبقى ظاهرة أثناء تسجيل صوتك…",
   "Écrivez vos paroles ou décrivez le style souhaité (laissez vide pour des paroles automatiques). Paroles en arabe : la chanson est chantée uniquement en arabe…": "اكتب كلماتك أو صف النمط المطلوب (اتركه فارغًا لكلمات تلقائية). كلمات بالعربية: تُغنّى الأغنية بالعربية فقط…",
-  "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Voix IA + musique », sa mélodie exacte est conservée et une nouvelle voix est mixée par-dessus avec vos paroles.": "استورد أغنية مرجعية (MP3 أو M4A، بحد أقصى 8 ميغابايت): مع «صوت الذكاء الاصطناعي + موسيقى» يتم الاحتفاظ بلحنها كما هو ويُمزج صوت جديد فوقه مع كلماتك."
+  "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Voix IA + musique », sa mélodie exacte est conservée et une nouvelle voix est mixée par-dessus avec vos paroles.": "استورد أغنية مرجعية (MP3 أو M4A، بحد أقصى 8 ميغابايت): مع «صوت الذكاء الاصطناعي + موسيقى» يتم الاحتفاظ بلحنها كما هو ويُمزج صوت جديد فوقه مع كلماتك.",
+  "Impossible d’ouvrir les fichiers audio. Vérifiez les autorisations et réessayez.": "تعذّر فتح ملفات الصوت. تحقّق من الأذونات وحاول مجدداً."
 }

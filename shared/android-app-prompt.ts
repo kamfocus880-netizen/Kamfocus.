@@ -9,8 +9,8 @@
 export const ANDROID_APK_PATH = "/kamfocus.apk";
 export const ANDROID_APK_FILE_NAME = "kamfocus.apk";
 /** Version de l’APK proposé par la suggestion (identique à app.config.ts et shared/app-update.ts). */
-export const ANDROID_APK_VERSION = "1.0.27";
-export const ANDROID_APK_VERSION_CODE = 10027;
+export const ANDROID_APK_VERSION = "1.0.28";
+export const ANDROID_APK_VERSION_CODE = 10028;
 /** Ancienne clé (délai de 24 h après « Plus tard ») : supprimée à l’ouverture pour les visiteurs qui l’avaient. */
 export const ANDROID_PROMPT_LEGACY_DISMISSED_KEY = "kamfocus_android_prompt_dismissed_at";
 

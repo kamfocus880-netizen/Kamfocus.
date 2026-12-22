@@ -7,6 +7,7 @@ import { ENV } from "../_core/env";
 import { MUSIC_EXTRA_DETAILS_LABEL } from "../../shared/music-suggestions";
 import { videoMusicExtension, type VideoMusicContentType } from "../../shared/video-music";
 import { ProviderError, consumeMediaResponse } from "./media-providers";
+import { analyzeAndArrangeSongForMureka } from "./music-arranger";
 
 const MUREKA_API_BASE = "https://api.mureka.ai";
 export const MUREKA_DEFAULT_MODEL = "mureka-9.5";
@@ -1158,6 +1159,7 @@ async function generateMelodyWithVoice(input: {
   referenceAudio: MurekaReferenceAudio;
   lyrics: string;
   style: string;
+  arrangedPrompt?: string;
   arabic?: boolean;
   gender?: "female" | "male";
   report?: (percent: number, label: string) => Promise<void>;
@@ -1174,10 +1176,12 @@ async function generateMelodyWithVoice(input: {
     if (input.report) await input.report(30, "Envoi de la mélodie…");
     const bedId = await uploadPreparedMp3(bed.mp3, "audio");
 
-    const promptParts = [
-      MUREKA_WARM_JOYFUL_VOCAL_PROMPT,
-    ];
-    if (input.style.trim()) promptParts.push(`Note: ${input.style.replace(/\s+/g, " ").trim()}`);
+    const promptParts = input.arrangedPrompt
+      ? [input.arrangedPrompt]
+      : [
+          MUREKA_WARM_JOYFUL_VOCAL_PROMPT,
+          ...(input.style.trim() ? [`Note: ${input.style.replace(/\s+/g, " ").trim()}`] : []),
+        ];
     const body: Record<string, unknown> = {
       generate_type: "Vocals",
       upload_audio_id: bedId,
@@ -1293,13 +1297,29 @@ export async function generateMurekaMusic(input: {
 
   const gender = detectVocalGender(split.style + "\n" + input.prompt);
 
+  // Real multimodal AI pre-processor (Gemini 2.5 Flash): analyzes user lyrics (exact language/dialect)
+  // and reference audio (tempo, groove, melody, phrasing) to reorganize the song into singable sections
+  // aligned with the melody strictly in the user's entered language.
+  if (input.report) await input.report(14, "Analyse IA des paroles et de la mélodie…");
+  const arranged = await analyzeAndArrangeSongForMureka({
+    rawLyrics: finalLyrics,
+    rawStyle: split.style,
+    referenceAudio: input.referenceAudio,
+    userGender: gender,
+  });
+  if (arranged) {
+    finalLyrics = arranged.arrangedLyrics;
+  }
+  const effectiveStyle = arranged?.murekaStylePrompt || split.style;
+
   // Avec voix + référence : keep the exact melody of the reference and mix the new voice over it.
   if (input.referenceAudio) {
     try {
       const mixed = await generateMelodyWithVoice({
         referenceAudio: input.referenceAudio,
         lyrics: finalLyrics,
-        style: split.style,
+        style: effectiveStyle,
+        ...(arranged?.murekaStylePrompt ? { arrangedPrompt: arranged.murekaStylePrompt } : {}),
         arabic: arabicSong,
         ...(gender ? { gender } : {}),
         report: input.report,
@@ -1328,13 +1348,13 @@ export async function generateMurekaMusic(input: {
         model: songModel,
         n: 1,
         lyrics: finalLyrics,
-        prompt: withArabicLanguageLock(buildMurekaRemixPrompt(split.style), arabicSong, { keepReferenceTempo: true, userText: split.style }),
+        prompt: withArabicLanguageLock(buildMurekaRemixPrompt(effectiveStyle), arabicSong, { keepReferenceTempo: true, userText: split.style }),
       }
     : {
         model,
         n: 1,
         lyrics: finalLyrics,
-        prompt: withArabicLanguageLock(compactMurekaPrompt(arabicSong && !split.style ? "أغنية عربية، صوت عربي أصيل" : split.style || MUREKA_DEFAULT_SONG_PROMPT), arabicSong, { userText: split.style }),
+        prompt: withArabicLanguageLock(compactMurekaPrompt(effectiveStyle || (arabicSong ? "أغنية عربية، صوت عربي أصيل" : MUREKA_DEFAULT_SONG_PROMPT)), arabicSong, { userText: split.style }),
         ...(gender ? { gender } : {}),
       };
 

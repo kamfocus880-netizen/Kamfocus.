@@ -17,10 +17,10 @@ export type AppUpdateInfo = {
 export const APP_RELEASE_SETTING_KEY = "android_app_release";
 export const DEFAULT_APK_URL = "https://kamfocus.com/kamfocus.apk";
 /** Version embarquée dans ce code : sert de repli tant qu’aucune version n’a été publiée par l’Admin. */
-export const CURRENT_APP_VERSION = "1.0.27";
-export const CURRENT_APP_VERSION_CODE = 10027;
-export const DEFAULT_RELEASE_NOTES = "Onglet Musique dans la barre de navigation à la place de Projets. Nouveau bouton « Ma voix + mélodie » : enregistrez votre voix au micro ou importez-la, elle est mixée sur la mélodie de votre chanson de référence. La recharge de crédits se trouve désormais uniquement dans le Portefeuille.";
-export const DEFAULT_PUBLISHED_AT = "2026-12-21T16:30:00.000Z";
+export const CURRENT_APP_VERSION = "1.0.28";
+export const CURRENT_APP_VERSION_CODE = 10028;
+export const DEFAULT_RELEASE_NOTES = "Analyse IA des paroles et de la mélodie de référence (réorganisation sur le rythme, chant strictement dans la langue saisie). Import et écoute de musique de référence et de voix désormais fonctionnels sur l’application Android, avec les paroles affichées dans « Ma voix + mélodie ».";
+export const DEFAULT_PUBLISHED_AT = "2026-12-22T09:40:00.000Z";
 /** « Plus tard » masque une mise à jour facultative pendant 6 heures. */
 export const UPDATE_SNOOZE_MS = 6 * 60 * 60 * 1000;
 /** Vérification au retour dans l’application : au plus une fois toutes les 5 minutes. */

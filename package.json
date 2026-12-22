@@ -1,6 +1,6 @@
 {
   "name": "kam-focus",
-  "version": "1.0.27",
+  "version": "1.0.28",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -44,6 +44,7 @@
     "expo-clipboard": "~57.0.2",
     "expo-constants": "~57.0.24",
     "expo-crypto": "~57.0.4",
+    "expo-document-picker": "~57.0.3",
     "expo-file-system": "~57.0.7",
     "expo-font": "~57.0.4",
     "expo-haptics": "~57.0.3",

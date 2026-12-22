@@ -1376,7 +1376,7 @@
   "Aucune image terminée pour le moment. Créez une image ou ajoutez une photo de votre appareil.": "No completed images yet. Create an image or add a photo from your device.",
   "Cette photo n’a pas pu être préparée.": "This photo could not be prepared.",
   "Cette musique dépasse 8 Mo ou est vide.": "This music file exceeds 8 MB or is empty.",
-  "Impossible de lire ce fichier audio. Réessayez avec un autre fichier.": "Unable to read this audio file. Try again with another file.",
+  "Impossible de lire ce fichier audio. Réessayez avec un autre fichier.": "Could not read this audio file. Please try another file.",
   "La musique n’a pas pu être préparée. Choisissez un fichier MP3, WAV, M4A, AAC ou OGG de 8 Mo maximum.": "The music could not be prepared. Choose an MP3, WAV, M4A, AAC or OGG file up to 8 MB.",
   "Une image de référence n’est pas valide ou ne vous appartient pas. Choisissez une autre photo.": "A reference image is not valid or does not belong to you. Choose another photo.",
   "Activer les notifications": "Enable notifications",
@@ -1529,5 +1529,6 @@
   "Voix IA + musique : une voix IA chante les paroles que vous écrivez, dans leur langue (arabe = chanté uniquement en arabe).": "AI voice + music: an AI voice sings the lyrics you write, in their language (Arabic = sung only in Arabic).",
   "Écrivez ici les paroles que vous allez chanter : elles restent affichées pendant que vous enregistrez votre voix…": "Write here the lyrics you are going to sing: they stay on screen while you record your voice…",
   "Écrivez vos paroles ou décrivez le style souhaité (laissez vide pour des paroles automatiques). Paroles en arabe : la chanson est chantée uniquement en arabe…": "Write your lyrics or describe the style you want (leave empty for automatic lyrics). Arabic lyrics: the song is sung only in Arabic…",
-  "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Voix IA + musique », sa mélodie exacte est conservée et une nouvelle voix est mixée par-dessus avec vos paroles.": "Import a reference song (MP3 or M4A, 8 MB max): with “AI voice + music”, its exact melody is kept and a new voice is mixed over it with your lyrics."
+  "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Voix IA + musique », sa mélodie exacte est conservée et une nouvelle voix est mixée par-dessus avec vos paroles.": "Import a reference song (MP3 or M4A, 8 MB max): with “AI voice + music”, its exact melody is kept and a new voice is mixed over it with your lyrics.",
+  "Impossible d’ouvrir les fichiers audio. Vérifiez les autorisations et réessayez.": "Could not open audio files. Check permissions and try again."
 }

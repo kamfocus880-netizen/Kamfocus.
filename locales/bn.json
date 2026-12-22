@@ -1376,7 +1376,7 @@
   "Aucune image terminée pour le moment. Créez une image ou ajoutez une photo de votre appareil.": "এখনো কোনো সম্পূর্ণ ছবি নেই। একটি ছবি তৈরি করুন অথবা আপনার ডিভাইস থেকে একটি ছবি যোগ করুন।",
   "Cette photo n’a pas pu être préparée.": "এই ছবিটি প্রস্তুত করা যায়নি।",
   "Cette musique dépasse 8 Mo ou est vide.": "এই সঙ্গীত ফাইলটি ৮ এমবির বেশি অথবা খালি।",
-  "Impossible de lire ce fichier audio. Réessayez avec un autre fichier.": "এই অডিও ফাইলটি পড়া যায়নি। অন্য একটি ফাইল দিয়ে আবার চেষ্টা করুন।",
+  "Impossible de lire ce fichier audio. Réessayez avec un autre fichier.": "এই অডিও ফাইলটি পড়া যায়নি। অনুগ্রহ করে অন্য ফাইল চেষ্টা করুন।",
   "La musique n’a pas pu être préparée. Choisissez un fichier MP3, WAV, M4A, AAC ou OGG de 8 Mo maximum.": "সঙ্গীতটি প্রস্তুত করা যায়নি। সর্বোচ্চ ৮ এমবির একটি MP3, WAV, M4A, AAC বা OGG ফাইল বেছে নিন।",
   "Une image de référence n’est pas valide ou ne vous appartient pas. Choisissez une autre photo.": "একটি রেফারেন্স ছবি বৈধ নয় বা এটি আপনার নয়। অন্য একটি ছবি বেছে নিন।",
   "Activer les notifications": "বিজ্ঞপ্তি চালু করুন",
@@ -1529,5 +1529,6 @@
   "Voix IA + musique : une voix IA chante les paroles que vous écrivez, dans leur langue (arabe = chanté uniquement en arabe).": "এআই কণ্ঠ + সঙ্গীত: একটি এআই কণ্ঠ আপনার লেখা গানের কথা সেই ভাষাতেই গায় (আরবি = শুধু আরবিতে গাওয়া হয়)।",
   "Écrivez ici les paroles que vous allez chanter : elles restent affichées pendant que vous enregistrez votre voix…": "আপনি যে গানের কথা গাইবেন তা এখানে লিখুন: আপনার কণ্ঠ রেকর্ড করার সময় সেগুলো পর্দায় থাকবে…",
   "Écrivez vos paroles ou décrivez le style souhaité (laissez vide pour des paroles automatiques). Paroles en arabe : la chanson est chantée uniquement en arabe…": "আপনার গানের কথা লিখুন বা কাঙ্ক্ষিত স্টাইল বর্ণনা করুন (স্বয়ংক্রিয় কথার জন্য খালি রাখুন)। আরবি কথা: গানটি শুধু আরবিতে গাওয়া হয়…",
-  "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Voix IA + musique », sa mélodie exacte est conservée et une nouvelle voix est mixée par-dessus avec vos paroles.": "একটি রেফারেন্স গান ইমপোর্ট করুন (MP3 বা M4A, সর্বোচ্চ 8 MB): «এআই কণ্ঠ + সঙ্গীত» দিয়ে এর সঠিক সুর রাখা হয় এবং আপনার কথা সহ একটি নতুন কণ্ঠ তার উপর মেশানো হয়।"
+  "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Voix IA + musique », sa mélodie exacte est conservée et une nouvelle voix est mixée par-dessus avec vos paroles.": "একটি রেফারেন্স গান ইমপোর্ট করুন (MP3 বা M4A, সর্বোচ্চ 8 MB): «এআই কণ্ঠ + সঙ্গীত» দিয়ে এর সঠিক সুর রাখা হয় এবং আপনার কথা সহ একটি নতুন কণ্ঠ তার উপর মেশানো হয়।",
+  "Impossible d’ouvrir les fichiers audio. Vérifiez les autorisations et réessayez.": "অডিও ফাইল খোলা যায়নি। অনুমতি যাচাই করে আবার চেষ্টা করুন।"
 }

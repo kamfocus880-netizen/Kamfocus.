@@ -8,11 +8,19 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://kamfocus.com",
+        "EXPO_PUBLIC_APP_URL": "https://kamfocus.com"
       }
     },
     "production": {
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://kamfocus.com",
+        "EXPO_PUBLIC_APP_URL": "https://kamfocus.com"
       }
     }
   }
