@@ -172,9 +172,9 @@ export function isArabicText(text: string): boolean {
  * ("never ... English or French") are avoided: only positive Arabic tags are sent.
  */
 export const MUREKA_ARABIC_LANGUAGE_LOCK =
-  "Arabic song, Arabic vocal, native Arabic singer, clear Arabic pronunciation, sung in Arabic";
-export const MUREKA_ARABIC_UPBEAT_TAGS = "upbeat lively tempo 122 BPM, energetic rhythmic groove, joyful";
-export const MUREKA_ARABIC_REFERENCE_TAGS = "lively energetic Arabic vocal, tight rhythmic phrasing on the beat";
+  "Arabic pop song, melodic singing, expressive sung Arabic vocals, soaring catchy chorus, rich vocal melody with pitch variation, warm joyful Arabic singer, native Arabic singer, sung in Arabic";
+export const MUREKA_ARABIC_UPBEAT_TAGS = "upbeat lively tempo 122 BPM, oud, darbuka, festive celebratory groove, joyful";
+export const MUREKA_ARABIC_REFERENCE_TAGS = "melodic Arabic singing following the melody of the music, sung melodic chorus";
 
 const SLOW_REQUEST_RE = /\b(?:slow|ballad|lent|lente|calm|calme|sad|triste|soft|douce?|mélancoli\w*|melancoli\w*|romantic|romantique)\b|\b\d{2}\s*bpm\b|(?:بطيء|بطيئة|هادئ|هادئة|حزين|حزينة|رومانسي)/i;
 
@@ -188,8 +188,12 @@ const LATIN_SECTION_WORD_LINE_RE = /^\s*(?:verse|chorus|bridge|intro|outro|pre[-
 
 /**
  * Prepares Arabic lyrics for Mureka without changing a single Arabic word:
- * - rewrites Latin section tags ([Intro], [Verse 1], [Chorus]…) as Arabic section tags ([مقدمة]، [مقطع]، [لازمة]…)
- *   so the song structure stays while no Latin tag word can be sung or pull the singer toward another language;
+ * - keeps the standard Latin section tags ([Intro], [Verse 1], [Chorus]…) exactly as written: they are the
+ *   structural markers Mureka recognises to sing verses and a melodic chorus (the 20:38 Arabic song that was
+ *   sung melodically was sent with these tags). Arabic bracket tags ([مقدمة]، [مقطع]…) are not recognised and
+ *   are converted back to the standard markers;
+ * - when the Arabic lyrics arrive as one single block without tags and without blank lines, restores the song
+ *   structure as blank-line stanzas (repeated chorus detected) so the singer does not recite a continuous text;
  * - removes trailing copied notes placed after a "***" separator (e.g. a style suggestion written for another tool);
  * - removes trailing lines written only in Latin letters that are not sung Arabic lyrics (style notes in English/French);
  * - removes empty parentheses left by the cleanup.
@@ -198,7 +202,10 @@ export function prepareArabicLyricsForMureka(lyrics: string): string {
   let text = lyrics.replace(/\r\n/g, "\n");
   const sep = text.search(/\n\s*\*{3,}\s*(?:\n|$)/);
   if (sep > 0 && ARABIC_SCRIPT_RE.test(text.slice(0, sep))) text = text.slice(0, sep);
-  const lines = text.split("\n").map((line) => line.replace(LATIN_SECTION_TAG_RE, (tag) => arabicSectionTag(tag)).replace(/\(\s*\)|\[\s*\]/g, "").trimEnd());
+  const lines = text.split("\n").map((line) => line
+    .replace(LATIN_SECTION_TAG_RE, (tag) => standardSectionTag(tag))
+    .replace(ARABIC_SECTION_TAG_LINE_RE, (tag) => latinSectionTagFromArabic(tag))
+    .replace(/\(\s*\)|\[\s*\]/g, "").trimEnd());
   // Trailing non-Arabic note lines (Latin letters only) after the last Arabic line are not lyrics.
   let end = lines.length;
   while (end > 0) {
@@ -210,30 +217,105 @@ export function prepareArabicLyricsForMureka(lyrics: string): string {
     }
     break;
   }
-  return lines
+  const cleaned = lines
     .slice(0, end)
     .filter((line) => !LATIN_SECTION_WORD_LINE_RE.test(line))
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
-    .trim()
-    .slice(0, MUREKA_LYRICS_MAX_CHARS);
+    .trim();
+  return restoreArabicStanzas(cleaned).slice(0, MUREKA_LYRICS_MAX_CHARS);
 }
 
-const ARABIC_TAG_BY_LATIN: [RegExp, string][] = [
-  [/^intro/i, "مقدمة"],
-  [/^outro|^end/i, "خاتمة"],
-  [/^(?:pre|post)[- ]?chorus/i, "لازمة"],
-  [/^chorus|^refrain|^hook/i, "لازمة"],
-  [/^bridge|^pont/i, "جسر"],
-  [/^interlude|^instrumental|^solo|^break|^drop/i, "فاصل موسيقي"],
-  [/^verse|^couplet/i, "مقطع"],
+/** Normalises one Latin section tag to a clean standard marker line, e.g. "[Chorus]". */
+export function standardSectionTag(tag: string): string {
+  const inner = tag.replace(/^\s*[\[(【]\s*/, "").replace(/\s*[\])】]\s*[:：]?\s*$/, "").trim();
+  return "[" + inner + "]\n";
+}
+
+const ARABIC_SECTION_TAG_LINE_RE = /^\s*[\[(【]\s*(?:مقدمة|مقدّمة|مقطع|كوبليه|لازمة|اللازمة|قرار|جسر|خاتمة|فاصل موسيقي)\s*\d*\s*[\])】]\s*[:：]?\s*/;
+const LATIN_TAG_BY_ARABIC: [RegExp, string][] = [
+  [/^(?:مقدمة|مقدّمة)/, "Intro"],
+  [/^خاتمة/, "Outro"],
+  [/^(?:لازمة|اللازمة|قرار)/, "Chorus"],
+  [/^جسر/, "Bridge"],
+  [/^فاصل موسيقي/, "Interlude"],
+  [/^(?:مقطع|كوبليه)/, "Verse"],
 ];
 
-/** Converts one Latin section tag into the equivalent Arabic section tag. */
-export function arabicSectionTag(tag: string): string {
+/** Converts an Arabic bracket tag back to the standard structural marker Mureka recognises. */
+export function latinSectionTagFromArabic(tag: string): string {
   const word = tag.replace(/^\s*[\[(【]\s*/, "");
-  for (const [re, ar] of ARABIC_TAG_BY_LATIN) if (re.test(word)) return "[" + ar + "]\n";
+  for (const [re, latin] of LATIN_TAG_BY_ARABIC) if (re.test(word)) return "[" + latin + "]\n";
   return "";
+}
+
+const ANY_SECTION_TAG_LINE_RE = /^\s*[\[(【][^\])】]*[\])】]\s*$/;
+
+function normalizeStanzaLine(line: string): string {
+  return line.replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Restores blank-line stanzas in Arabic lyrics written as one continuous block (no section tags, no blank lines),
+ * without changing any word. A block of lines repeated later in the song is treated as the chorus: a blank line is
+ * placed before and after each occurrence. Remaining long runs are split into stanzas of about 4–6 lines,
+ * preferably after a line ending with sentence punctuation.
+ */
+export function restoreArabicStanzas(lyrics: string): string {
+  const text = lyrics.replace(/\r\n/g, "\n").trim();
+  const lines = text.split("\n");
+  if (lines.some((l) => !l.trim()) || lines.some((l) => ANY_SECTION_TAG_LINE_RE.test(l))) return text;
+  const sung = lines.map((l) => l.trim()).filter(Boolean);
+  if (sung.length < 8) return text;
+  const norm = sung.map(normalizeStanzaLine);
+
+  // Longest block (2–8 lines) that appears at least twice.
+  let best: { start: number; len: number; starts: number[] } | null = null;
+  for (let len = Math.min(8, Math.floor(sung.length / 2)); len >= 2; len -= 1) {
+    for (let i = 0; i + len <= sung.length; i += 1) {
+      const block = norm.slice(i, i + len).join("\n");
+      if (!block.trim()) continue;
+      const starts: number[] = [];
+      for (let j = 0; j + len <= sung.length; j += 1) {
+        if (norm.slice(j, j + len).join("\n") === block && (starts.length === 0 || j >= starts[starts.length - 1] + len)) starts.push(j);
+      }
+      if (starts.length >= 2 && (!best || len > best.len)) best = { start: i, len, starts };
+    }
+    if (best) break;
+  }
+
+  const breaks = new Set<number>(); // blank line BEFORE this index
+  const chorus = new Set<number>();
+  if (best) {
+    for (const st of best.starts) {
+      chorus.add(st);
+      if (st > 0) breaks.add(st);
+      if (st + best.len < sung.length) breaks.add(st + best.len);
+    }
+  }
+  // Split long non-chorus runs into stanzas of 4–6 lines.
+  const boundaries = [0, ...[...breaks].sort((a, b) => a - b), sung.length];
+  for (let b = 0; b + 1 < boundaries.length; b += 1) {
+    const from = boundaries[b];
+    const to = boundaries[b + 1];
+    if (chorus.has(from) || to - from <= 7) continue;
+    let k = from;
+    while (to - k > 7) {
+      let cut = k + 5;
+      for (const c of [k + 4, k + 5, k + 6]) {
+        if (c < to && /[.!?؟…]\s*$/.test(sung[c - 1])) { cut = c; break; }
+      }
+      if (to - cut < 3) cut = to - 3;
+      breaks.add(cut);
+      k = cut;
+    }
+  }
+  const out: string[] = [];
+  sung.forEach((line, i) => {
+    if (i > 0 && breaks.has(i)) out.push("");
+    out.push(line);
+  });
+  return out.join("\n");
 }
 
 /**
@@ -262,6 +344,17 @@ export type MurekaTextSplit = {
   /** Lyrics written by the user (may be empty when the user only described a style). */
   lyrics: string;
 };
+
+/** Untagged multi-line lyrics: keep the blank lines between stanzas (song structure), collapse 3+ blank lines. */
+function untaggedLyricsKeepingStanzas(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, MUREKA_LYRICS_MAX_CHARS);
+}
 
 function isStyleBriefLine(line: string): boolean {
   return /^(?:style|tempo|instruments?|groove|genre|ambiance|mood|rythme|bpm)\s*:/i.test(line.trim())
@@ -322,7 +415,7 @@ export function splitMusicText(raw: string): MurekaTextSplit {
     if (looksLikeStyleLine(lines[0])) {
       return { style: lines[0], lyrics: lines.slice(1).join("\n").slice(0, MUREKA_LYRICS_MAX_CHARS) };
     }
-    return { style: "", lyrics: lines.join("\n").slice(0, MUREKA_LYRICS_MAX_CHARS) };
+    return { style: "", lyrics: untaggedLyricsKeepingStanzas(text) };
   }
 
   if (lines.length === 2 && looksLikeStyleLine(lines[0]) && !looksLikeStyleLine(lines[1])) {
@@ -699,7 +792,7 @@ const MELODY_MASTER_LOUDNESS = "loudnorm=I=-14:TP=-1.5:LRA=11";
 
 /** Warm, joyful and energetic lead vocal, still locked to the uploaded accompaniment. */
 export const MUREKA_WARM_JOYFUL_VOCAL_PROMPT =
-  "Sing the provided lyrics as a warm, expressive, energetic and joyful lead vocal with a rich, full and confident voice and strong presence, lively and passionate, never soft, timid, dull or breathy. Stay strictly on the rhythm of the uploaded instrumental backing track: lock every syllable to its beat, downbeats and percussion groove, keep exactly the same tempo from the first bar to the last, place each phrase on the beat, and never rush ahead of or lag behind the rhythm.";
+  "Sing the provided lyrics melodically as a warm, expressive, energetic and joyful lead singer with a rich, full and confident voice and strong presence, lively and passionate, never soft, timid, dull or breathy: a real sung melody with pitch variation, sustained notes and a catchy sung chorus, following the melody and the tempo of the uploaded instrumental backing track from the first bar to the last.";
 
 export type ZipEntry = { name: string; data: Buffer };
 

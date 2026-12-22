@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { deflateRawSync } from "node:zlib";
 const execFileAsync = promisify(execFile);
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildMurekaRemixPrompt, compactMurekaPrompt, detectVocalGender, estimateMelodyMixSeconds, extractExplicitLyrics, activeRmsDb, melodyMixGains, generateMurekaMusic, mixUserVoiceOverReferenceMelody, planMurekaReferenceDuration, readZipEntries, selectStems, splitMusicText, isArabicText, prepareArabicLyricsForMureka, withArabicLanguageLock, MUREKA_ARABIC_LANGUAGE_LOCK } from "../server/services/mureka-music";
+import { buildMurekaRemixPrompt, compactMurekaPrompt, detectVocalGender, estimateMelodyMixSeconds, extractExplicitLyrics, activeRmsDb, melodyMixGains, generateMurekaMusic, mixUserVoiceOverReferenceMelody, planMurekaReferenceDuration, readZipEntries, selectStems, splitMusicText, isArabicText, prepareArabicLyricsForMureka, withArabicLanguageLock, MUREKA_ARABIC_LANGUAGE_LOCK, MUREKA_WARM_JOYFUL_VOCAL_PROMPT, restoreArabicStanzas } from "../server/services/mureka-music";
 import { applyMusicStyleSuggestion } from "../shared/music-suggestions";
 import { ENV } from "../server/_core/env";
 
@@ -503,8 +503,9 @@ describe("Avec voix + référence : mélodie exacte + voix mixées", () => {
     // The sung voice must sit clearly above the reference melody (target about +4 to +5.5 dB).
     expect(voice).toBeGreaterThan(melody + 3);
     expect(oldSinger).toBeLessThan(melody - 20);
-    expect(String(track.prompt)).toMatch(/downbeat|beat/i);
-    expect(String(track.prompt)).toMatch(/rhythm/i);
+    expect(String(track.prompt)).toMatch(/melodic/i);
+    expect(String(track.prompt)).toMatch(/tempo/i);
+    expect(String(track.prompt)).not.toMatch(/syllable|pronunciation/i);
   }, 60_000);
 
   it("si la séparation échoue, repli sur Mureka Remix", async () => {
@@ -716,21 +717,28 @@ describe("paroles arabes chantées uniquement en arabe", () => {
     expect(isArabicText("[Intro]\nيا ماما…\nmerci maman")).toBe(true);
   });
 
-  it("garde chaque mot arabe tel quel, passe les balises en arabe et retire les notes copiées", () => {
+  it("garde chaque mot arabe tel quel, garde les balises de structure standard et retire les notes copiées", () => {
     const pasted = arabicLyrics + "\n\n***\n\nلو هتولّدها في Suno، جرب الستايل ده: \"Warm Afro-Arabic pop, 95 BPM\"\n";
     const cleaned = prepareArabicLyricsForMureka(pasted);
-    expect(cleaned).toBe("[مقدمة]\nوقت اللايف يفتح\nفي وجوه كتار يمرّوا\n\n[لازمة]\nيا إيلاف ديور\nفي تيك توك في آلاف الناس\n\n[خاتمة]\nشكراً على كل شي");
-    expect(cleaned).not.toMatch(/\[(?:intro|chorus|outro|verse)/i);
+    expect(cleaned).toBe("[Intro]\nوقت اللايف يفتح\nفي وجوه كتار يمرّوا\n\n[Chorus]\nيا إيلاف ديور\nفي تيك توك في آلاف الناس\n\n[Outro]\nشكراً على كل شي");
+    expect(cleaned).not.toMatch(/\[(?:مقدمة|مقطع|لازمة|جسر|خاتمة)\]/);
     expect(cleaned).not.toMatch(/Suno|Afro-Arabic/);
     const arabicWords = (text: string) => text.split(/\s+/).filter((w) => /[\u0600-\u06FF]/.test(w) && !/Suno|جرّب|جرب|هتولّدها|الستايل|ده:/.test(w));
     const withoutTags = (text: string) => text.replace(/\[[^\]]*\]/g, " ");
     expect(arabicWords(withoutTags(cleaned))).toEqual(arabicWords(withoutTags(arabicLyrics)));
   });
 
-  it("verrouille la langue arabe dans le prompt Mureka", () => {
+  it("demande un chant mélodique en arabe dans le prompt Mureka, sans mots qui poussent à la récitation", () => {
     const locked = withArabicLanguageLock("Sing the provided lyrics", true);
     expect(locked.startsWith(MUREKA_ARABIC_LANGUAGE_LOCK)).toBe(true);
+    expect(locked).toContain("melodic singing");
+    expect(locked).toContain("sung Arabic vocals");
     expect(locked).toContain("Arabic vocal");
+    for (const prompt of [locked, withArabicLanguageLock("Sing", true, { keepReferenceTempo: true }), MUREKA_WARM_JOYFUL_VOCAL_PROMPT]) {
+      expect(prompt).not.toMatch(/pronunciation|syllable|rhythmic phrasing|recit|spoken|rap\b|chant/i);
+      expect(prompt).not.toMatch(/English|French|français|anglais/i);
+    }
+    expect(MUREKA_WARM_JOYFUL_VOCAL_PROMPT).toMatch(/melodic/i);
     expect(locked).toContain("122 BPM");
     // No negative wording and no other language names in the Mureka prompt.
     expect(locked).not.toMatch(/never|English|French/i);
@@ -748,7 +756,32 @@ describe("paroles arabes chantées uniquement en arabe", () => {
       ENV.murekaApiKey = previousKey;
     });
 
-    it("envoie les paroles arabes avec balises arabes et des tags arabes positifs à /v1/song/generate", async () => {
+    it("restaure des strophes séparées par des lignes vides quand les paroles arabes arrivent en un seul bloc", () => {
+    const block = [
+      "وقت اللايف يفتح", "في وجوه كتار يمرّوا", "لكن في نور واحد قاعد ما يغيب", "الغناية دي ليكي إنتي", "إيلاف ديور",
+      "ورا الشاشة، مرات الزول يحس روحو وحيد", "يفتّش ليهو سند، بسمة وترحاب", "وإنتي جيتي بهدوء، بلا حس", "زي نجمة تضوّي ليلي",
+      "ما في داعي لي كلام كتير عشان توري قيمتك", "كرمك يمشي طوالي للقلب", "كل هدية تنزل، كل معروف تسويه", "دا قوّة تعطيني ليها، ودا...", "عمري ما بنساهو",
+      "يا إيلاف ديور", "حفرتي إسمك في حياتي", "في تيك توك في آلاف الناس", "لكن إنتي براكي، إنتي غير", "شكراً على القوّة، شكراً على المحبّة", "الله يعوّضك أضعاف كل يوم", "يا إيلاف ديور", "محفورة في قلبي طول العمر",
+      "المسألة ما بس أسود، ورود ولا مجرّات", "دا الاحترام والطيبة اللي بتحطّيها في كل شي", "إنتي بتسندي حلمي، بترفعيني لي فوق", "عشان أقول ليكي شكراً، الكلام ما يكفي",
+      "يا إيلاف ديور", "حفرتي إسمك في حياتي", "في تيك توك في آلاف الناس", "لكن إنتي براكي، إنتي غير", "شكراً على القوّة، شكراً على المحبّة", "الله يعوّضك أضعاف كل يوم", "يا إيلاف ديور", "محفورة في قلبي طول العمر",
+      "البركة تمشي معاكي وين ما تمشي", "والنجاح والسلام ما يفارقوكي أبداً", "شكراً على كل شي",
+    ].join("\n");
+    // Le découpage du champ unique ne doit plus supprimer les lignes vides des paroles sans balises.
+    const withBlank = "بيت أول هنا\nسطر ثاني هنا\n\nبيت ثاني هنا\nسطر رابع هنا";
+    expect(splitMusicText(withBlank).lyrics).toBe(withBlank);
+    const restored = prepareArabicLyricsForMureka(splitMusicText(block).lyrics);
+    const stanzas = restored.split("\n\n");
+    expect(stanzas.length).toBeGreaterThanOrEqual(4);
+    const chorus = "يا إيلاف ديور\nحفرتي إسمك في حياتي\nفي تيك توك في آلاف الناس\nلكن إنتي براكي، إنتي غير\nشكراً على القوّة، شكراً على المحبّة\nالله يعوّضك أضعاف كل يوم\nيا إيلاف ديور\nمحفورة في قلبي طول العمر";
+    expect(stanzas.filter((stanza) => stanza === chorus)).toHaveLength(2);
+    expect(restored).not.toMatch(/\[/);
+    const words = (text: string) => text.split(/\s+/).filter(Boolean);
+    expect(words(restored)).toEqual(words(block));
+    // Des paroles déjà structurées ne sont pas modifiées.
+    expect(restoreArabicStanzas(withBlank)).toBe(withBlank);
+  });
+
+  it("envoie les paroles arabes avec leurs balises de structure standard et des tags de chant mélodique à /v1/song/generate", async () => {
       ENV.murekaApiKey = "test-key";
       const calls: { url: string; body: Record<string, unknown> | null }[] = [];
       vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -768,7 +801,9 @@ describe("paroles arabes chantées uniquement en arabe", () => {
       const song = calls.find((c) => c.url.endsWith("/v1/song/generate"))?.body;
       expect(song).toBeDefined();
       expect(calls.some((c) => c.url.endsWith("/v1/lyrics/generate"))).toBe(false);
-      expect(String(song?.lyrics)).toBe("[مقدمة]\nوقت اللايف يفتح\nفي وجوه كتار يمرّوا\n\n[لازمة]\nيا إيلاف ديور\nفي تيك توك في آلاف الناس\n\n[خاتمة]\nشكراً على كل شي");
+      expect(String(song?.lyrics)).toBe("[Intro]\nوقت اللايف يفتح\nفي وجوه كتار يمرّوا\n\n[Chorus]\nيا إيلاف ديور\nفي تيك توك في آلاف الناس\n\n[Outro]\nشكراً على كل شي");
+      expect(String(song?.prompt)).toContain("melodic singing");
+      expect(String(song?.prompt)).not.toMatch(/pronunciation|syllable/i);
       expect(String(song?.prompt)).toContain("Arabic vocal");
       expect(String(song?.prompt)).toContain("native Arabic singer");
       expect(String(song?.prompt)).not.toMatch(/English|French/i);
