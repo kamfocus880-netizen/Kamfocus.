@@ -4,7 +4,7 @@ import { generationJobs, projects } from "../../drizzle/schema";
 import { createProjectAndJob, getDb, getProjectForUser, refundCreditsForJob } from "../db";
 import { ENV } from "../_core/env";
 import { notifyOwner } from "../_core/notification";
-import { generateMurekaMusic, mixUserVoiceOverReferenceMelody, murekaMusicModel } from "./mureka-music";
+import { generateMurekaMusic, mixUserVoiceOverReferenceMelody, murekaMusicModel, type MusicVoiceGender, type MusicVoiceLanguage } from "./mureka-music";
 import { notifyGenerationFinished } from "./notifications";
 import { StorageUnavailableError, storageGetSignedUrl, storagePut } from "../storage";
 import { assembleVideoWithMusic } from "./ffmpeg-assembly";
@@ -116,6 +116,8 @@ export type MediaRequest = {
   musicReferences?: StoredMusicReference[];
   musicLyrics?: string;
   musicInstrumental?: boolean;
+  musicVoiceLanguage?: MusicVoiceLanguage;
+  musicVoiceGender?: MusicVoiceGender;
   musicReferenceAudio?: StoredVideoMusic;
   /** « Ma voix + mélodie » : voix réelle de l’utilisateur (micro ou import) mixée sur la mélodie de référence. */
   musicUserVoice?: StoredVideoMusic;
@@ -473,6 +475,8 @@ export async function processClaimedJob(job: typeof generationJobs.$inferSelect)
         prompt: request.prompt,
         lyrics: request.musicLyrics,
         instrumental: request.musicInstrumental,
+        voiceLanguage: request.musicVoiceLanguage,
+        voiceGender: request.musicVoiceGender,
         referenceAudio: referenceAudioData && request.musicReferenceAudio ? {
           data: referenceAudioData,
           contentType: request.musicReferenceAudio.contentType,

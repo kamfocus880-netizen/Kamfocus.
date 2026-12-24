@@ -42,6 +42,7 @@ export type ArrangeSongInput = {
     fileName?: string;
   };
   userGender?: "female" | "male";
+  preferredLanguage?: "ar" | "fr";
 };
 
 type GeminiTextResponse = {
@@ -209,9 +210,13 @@ function buildArrangerInstruction(input: ArrangeSongInput): string {
     "2. REORGANIZE TO FIT THE MELODY: Transform the user's raw text into a clean, singable song structure using standard English section markers ONLY on their own lines: [Intro], [Verse 1], [Chorus], [Verse 2], [Chorus], [Bridge], [Outro]. NEVER put parenthetical instrumental cues or stage directions like (Oud melody) inside arrangedLyrics. Break overly long prose-like lines into balanced, rhythmic, singable lines whose cadence and breath pauses match the reference melody's tempo and groove. Make the [Chorus] catchy, melodic, and repeated cleanly.",
     "3. REMOVE META-NOTES FROM LYRICS: Strip any non-lyric instructions (e.g. text after ***, Suno style notes, 'Instruction homme...') out of arrangedLyrics and reflect their musical/vocal intent in murekaStylePrompt instead.",
     "4. MUREKA STYLE PROMPT (murekaStylePrompt): Write concise, positive English music tags (max 420 chars) for Mureka:",
-    "   - Specify ONLY the user's exact vocal language (e.g. 'Arabic song, expressive melodic Arabic singing, native Arabic singer, sung in Arabic'). NEVER mention any other language even negatively.",
-    "   - Emphasize MELODIC SINGING (e.g. 'soaring sung melody, expressive pitch variation, held vocal notes, catchy melodic chorus, warm emotional lead vocal'). NEVER use words that cause recitation or spoken-word delivery (NEVER write 'pronunciation', 'syllable', 'tight rhythmic phrasing', 'spoken', or 'recite').",
-    "   - Describe the musical genre, tempo/groove, instruments, and mood matching the reference audio (if attached) or the user's style.",
+    input.preferredLanguage === "ar"
+      ? "   - SERVER VOICE LOCK: ARABIC. Specify ONLY native Arabic singing ('Arabic pop song, expressive melodic Arabic singing, native Arabic singer, sung exclusively in fluent Arabic'). NEVER mention any other language and keep every lyric line in natural Arabic."
+      : input.preferredLanguage === "fr"
+        ? "   - SERVER VOICE LOCK: FRENCH. Specify ONLY native French singing ('French pop song, expressive melodic French singing, native French singer, sung exclusively in fluent French'). NEVER mention any other language and keep every lyric line in natural French."
+        : "   - Specify ONLY the user's exact vocal language (e.g. 'Arabic song, expressive melodic Arabic singing, native Arabic singer, sung in Arabic' or 'French pop song, native French singer, sung in French'). NEVER mention any other language even negatively.",
+    "   - Emphasize MELODIC SINGING AT NATURAL FLUID SPEED (e.g. 'soaring sung melody, expressive pitch variation, catchy melodic chorus, warm energetic lead vocal, natural fluid singing speed without slowing down or dragging'). NEVER use words that cause recitation or spoken-word delivery (NEVER write 'pronunciation', 'syllable', 'tight rhythmic phrasing', 'spoken', or 'recite').",
+    "   - Describe the musical genre, natural lively tempo/groove (avoid slow dragging ballad tempo unless explicitly requested), instruments, and mood matching the reference audio (if attached) or the user's style.",
     `   - ${genderNote}`,
     "",
     "Return ONLY valid JSON matching this exact shape:",

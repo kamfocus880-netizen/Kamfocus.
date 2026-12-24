@@ -83,6 +83,8 @@ export function CreationStudio({ section }: { section: Mode }) {
   const [videoPrompt, setVideoPrompt] = useState("");
   const [musicLyrics, setMusicLyrics] = useState("");
   const [musicInstrumental, setMusicInstrumental] = useState(false);
+  const [musicVoiceLanguage, setMusicVoiceLanguage] = useState<"auto" | "ar" | "fr">("auto");
+  const [musicVoiceGender, setMusicVoiceGender] = useState<"auto" | "male" | "female">("auto");
   // « Ma voix + mélodie » : la vraie voix de l’utilisateur (micro ou fichier) mixée sur la mélodie de référence.
   const [musicOwnVoice, setMusicOwnVoice] = useState(false);
   const [musicUserVoice, setMusicUserVoice] = useState<VideoMusicSelection | null>(null);
@@ -257,6 +259,8 @@ export function CreationStudio({ section }: { section: Mode }) {
         const result = await createMusic.mutateAsync({
           prompt: musicLyrics.trim(),
           ...(musicInstrumental ? { instrumental: true } : {}),
+          ...(!musicInstrumental && !musicOwnVoice && musicVoiceLanguage !== "auto" ? { voiceLanguage: musicVoiceLanguage } : {}),
+          ...(!musicInstrumental && !musicOwnVoice && musicVoiceGender !== "auto" ? { voiceGender: musicVoiceGender } : {}),
           ...(preparedReferenceAudio ? { referenceAudio: preparedReferenceAudio } : {}),
           ...(preparedUserVoice ? { userVoiceAudio: preparedUserVoice } : {}),
         });
@@ -404,7 +408,46 @@ export function CreationStudio({ section }: { section: Mode }) {
           >
             <Text style={[ui.body, { fontWeight: "700", color: musicOwnVoice ? KAM.text : KAM.muted }]}>Ma voix + mélodie</Text>
           </Pressable>
-          <Text style={[ui.body, { color: KAM.muted }]}>{musicOwnVoice ? "Ma voix + mélodie : mixe votre propre voix (enregistrée au micro ou importée) sur la mélodie de la chanson de référence." : musicInstrumental ? "Instrumental seul : musique sans chant." : "Voix IA + musique : une voix IA chante les paroles que vous écrivez, dans leur langue (arabe = chanté uniquement en arabe)."}</Text>
+          <Text style={[ui.body, { color: KAM.muted }]}>{musicOwnVoice ? "Ma voix + mélodie : mixe votre propre voix (enregistrée au micro ou importée) sur la mélodie de la chanson de référence." : musicInstrumental ? "Instrumental seul : musique sans chant." : "Voix IA + musique : une voix du serveur (Arabe ou Français) chante vos paroles de façon fluide et mélodique, sans ralentissement."}</Text>
+          {!musicInstrumental && !musicOwnVoice ? <View style={{ gap: 8 }}>
+            <Text style={[ui.body, { fontWeight: "700" }]}>Voix du serveur</Text>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {([
+                { id: "auto", label: "Auto" },
+                { id: "ar", label: "Voix arabe" },
+                { id: "fr", label: "Voix française" },
+              ] as const).map((opt) => (
+                <Pressable
+                  key={opt.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: musicVoiceLanguage === opt.id, disabled: pending || composeVideo.isPending }}
+                  disabled={pending || composeVideo.isPending}
+                  onPress={() => setMusicVoiceLanguage(opt.id)}
+                  style={{ flex: 1, minHeight: 38, borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: musicVoiceLanguage === opt.id ? KAM.violet : KAM.border, backgroundColor: musicVoiceLanguage === opt.id ? KAM.selection : KAM.surfaceStrong }}
+                >
+                  <Text style={[ui.body, { fontWeight: "700", color: musicVoiceLanguage === opt.id ? KAM.text : KAM.muted }]}>{opt.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {([
+                { id: "auto", label: "Timbre auto" },
+                { id: "male", label: "Homme" },
+                { id: "female", label: "Femme" },
+              ] as const).map((opt) => (
+                <Pressable
+                  key={opt.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: musicVoiceGender === opt.id, disabled: pending || composeVideo.isPending }}
+                  disabled={pending || composeVideo.isPending}
+                  onPress={() => setMusicVoiceGender(opt.id)}
+                  style={{ flex: 1, minHeight: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: musicVoiceGender === opt.id ? KAM.violet : KAM.border, backgroundColor: musicVoiceGender === opt.id ? KAM.selection : KAM.surfaceStrong }}
+                >
+                  <Text style={[ui.body, { fontWeight: "700", color: musicVoiceGender === opt.id ? KAM.text : KAM.muted }]}>{opt.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View> : null}
           {musicOwnVoice ? <View style={{ gap: 8 }}>
             <Text style={[ui.body, { fontWeight: "700" }]}>Ma voix (obligatoire)</Text>
             <InlineNotice>Enregistrez votre voix au micro ou importez un fichier audio de votre voix (8 Mo max). Votre vraie voix est conservée et mixée en qualité studio sur la mélodie de la chanson de référence.</InlineNotice>

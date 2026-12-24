@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { deflateRawSync } from "node:zlib";
 const execFileAsync = promisify(execFile);
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildMurekaRemixPrompt, compactMurekaPrompt, detectVocalGender, estimateMelodyMixSeconds, extractExplicitLyrics, activeRmsDb, melodyMixGains, generateMurekaMusic, mixUserVoiceOverReferenceMelody, planMurekaReferenceDuration, readZipEntries, selectStems, splitMusicText, isArabicText, prepareArabicLyricsForMureka, withArabicLanguageLock, MUREKA_ARABIC_LANGUAGE_LOCK, MUREKA_WARM_JOYFUL_VOCAL_PROMPT, restoreArabicStanzas } from "../server/services/mureka-music";
+import { buildMurekaRemixPrompt, compactMurekaPrompt, detectVocalGender, detectVocalLanguage, estimateMelodyMixSeconds, extractExplicitLyrics, activeRmsDb, melodyMixGains, generateMurekaMusic, mixUserVoiceOverReferenceMelody, planMurekaReferenceDuration, readZipEntries, selectStems, splitMusicText, isArabicText, isFrenchText, prepareArabicLyricsForMureka, withArabicLanguageLock, withVocalLanguageLock, MUREKA_ARABIC_LANGUAGE_LOCK, MUREKA_FRENCH_LANGUAGE_LOCK, MUREKA_WARM_JOYFUL_VOCAL_PROMPT, restoreArabicStanzas } from "../server/services/mureka-music";
 import { applyMusicStyleSuggestion } from "../shared/music-suggestions";
 import { ENV } from "../server/_core/env";
 
@@ -109,9 +109,10 @@ describe("requêtes Mureka depuis le champ unique", () => {
 
   it("description de style seule : prompt = style, paroles générées", async () => {
     const { calls } = await run({ prompt: "Chanson festive de mariage à N'Djamena" });
-    expect(find(calls, "/v1/lyrics/generate")?.body).toMatchObject({ prompt: "Chanson festive de mariage à N'Djamena" });
+    expect(String(find(calls, "/v1/lyrics/generate")?.body?.prompt)).toContain("Chanson festive de mariage à N'Djamena");
     const song = find(calls, "/v1/song/generate")!.body!;
-    expect(song.prompt).toBe("Chanson festive de mariage à N'Djamena");
+    expect(String(song.prompt)).toContain("Chanson festive de mariage à N'Djamena");
+    expect(String(song.prompt)).toContain(MUREKA_FRENCH_LANGUAGE_LOCK);
     expect(String(song.lyrics)).toContain("Paroles générées automatiquement");
     expect(song.reference_id).toBeUndefined();
   });
@@ -120,7 +121,8 @@ describe("requêtes Mureka depuis le champ unique", () => {
     const { calls } = await run({ prompt: "Zouk romantique\n[Couplet 1]\nSous le ciel de N'Djamena\n[Refrain]\nOn danse" });
     expect(find(calls, "/v1/lyrics/generate")).toBeUndefined();
     const song = find(calls, "/v1/song/generate")!.body!;
-    expect(song.prompt).toBe("Zouk romantique");
+    expect(String(song.prompt)).toContain("Zouk romantique");
+    expect(String(song.prompt)).toContain(MUREKA_FRENCH_LANGUAGE_LOCK);
     expect(song.lyrics).toBe("[Couplet 1]\nSous le ciel de N'Djamena\n[Refrain]\nOn danse");
   });
 
@@ -136,7 +138,8 @@ describe("requêtes Mureka depuis le champ unique", () => {
   it("anciens clients : lyrics séparé + prompt de style", async () => {
     const { calls } = await run({ prompt: "Afrobeat joyeux", lyrics: "Mes paroles à moi" });
     const song = find(calls, "/v1/song/generate")!.body!;
-    expect(song.prompt).toBe("Afrobeat joyeux");
+    expect(String(song.prompt)).toContain("Afrobeat joyeux");
+    expect(String(song.prompt)).toContain(MUREKA_FRENCH_LANGUAGE_LOCK);
     expect(song.lyrics).toBe("Mes paroles à moi");
   });
 
@@ -429,8 +432,9 @@ describe("Avec voix + référence : mélodie exacte + voix mixées", () => {
     const stems = selectStems(entries);
     expect(stems.vocals?.toString()).toBe("voix");
     expect(stems.accompaniment.map((b) => b.toString())).toEqual(["melodie"]);
-    expect(estimateMelodyMixSeconds("a".repeat(1850), 18)).toBeGreaterThan(150);
-    expect(estimateMelodyMixSeconds("court", 18)).toBe(60);
+    expect(estimateMelodyMixSeconds("a".repeat(1850), 18)).toBeGreaterThan(100);
+    expect(estimateMelodyMixSeconds("a".repeat(1850), 18)).toBeLessThan(130);
+    expect(estimateMelodyMixSeconds("court", 18)).toBe(45);
   });
 
   it("sépare la référence, fait chanter les paroles sur sa mélodie puis mixe la mélodie exacte avec la nouvelle voix", async () => {
@@ -473,8 +477,8 @@ describe("Avec voix + référence : mélodie exacte + voix mixées", () => {
     const bedUpload = calls.find((c) => c.url.endsWith("/v1/files/upload") && c.purpose === "audio")!;
     expect(bedUpload).toBeDefined();
     const bed = await probeFile(bedUpload.file!);
-    expect(bed.duration).toBeGreaterThan(59);
-    expect(bed.duration).toBeLessThan(61.5);
+    expect(bed.duration).toBeGreaterThan(44);
+    expect(bed.duration).toBeLessThan(46.5);
     // The uploaded backing is the reference melody (220 Hz) without the reference singer (880 Hz).
     expect(await bandVolume(bedUpload.file!, 220)).toBeGreaterThan(await bandVolume(bedUpload.file!, 880) + 20);
 
@@ -833,5 +837,43 @@ describe("paroles arabes chantées uniquement en arabe", () => {
       expect(song?.lyrics).toBe(lyrics);
       expect(String(song?.prompt)).not.toContain("exclusively in Arabic");
     });
+  });
+});
+
+describe("voix serveur arabe et français sans ralentissement", () => {
+  it("détecte le français et l’arabe automatiquement et respecte la sélection serveur explicite", () => {
+    expect(isFrenchText("Quand le live s'allume, merci pour votre soutien et votre amour")).toBe(true);
+    expect(isFrenchText("وقت اللايف يفتح في وجوه كتار")).toBe(false);
+    expect(detectVocalLanguage("Quand le live s'allume, merci pour tout", "")).toBe("fr");
+    expect(detectVocalLanguage("وقت اللايف يفتح في وجوه كتار", "")).toBe("ar");
+    expect(detectVocalLanguage("Hello world", "", "fr")).toBe("fr");
+    expect(detectVocalLanguage("Hello world", "", "ar")).toBe("ar");
+  });
+
+  it("applique un verrou vocal français et arabe avec tempo naturel (sans ralentissement)", () => {
+    const frPrompt = withVocalLanguageLock("Chanson pop moderne", "fr", { gender: "male" });
+    expect(frPrompt).toContain(MUREKA_FRENCH_LANGUAGE_LOCK);
+    expect(frPrompt).toContain("expressive male French lead singer");
+    expect(frPrompt).toContain("118 BPM");
+
+    const arPrompt = withVocalLanguageLock("أغنية عربية حديثة", "ar", { gender: "female" });
+    expect(arPrompt).toContain(MUREKA_ARABIC_LANGUAGE_LOCK);
+    expect(arPrompt).toContain("expressive female Arabic lead singer");
+    expect(arPrompt).toContain("122 BPM");
+
+    const refPrompt = withVocalLanguageLock("Pop", "fr", { keepReferenceTempo: true });
+    expect(refPrompt).toContain("without slowing down");
+    expect(refPrompt).not.toContain("118 BPM");
+  });
+
+  it("évite l’étirement et le ralentissement de la piste d’accompagnement sur des paroles françaises ou courtes", () => {
+    const frenchLyrics = Array.from({ length: 16 }, () => "Merci pour la force et pour tout votre soutien chaque jour").join("\n");
+    const durFr = estimateMelodyMixSeconds(frenchLyrics, 220, "fr");
+    expect(durFr).toBeLessThan(120);
+    expect(durFr).toBeGreaterThanOrEqual(45);
+
+    const shortArabic = "يا غالي شكراً على المحبة\nنورك يضوي حياتي كل يوم";
+    const durShortWithLongRef = estimateMelodyMixSeconds(shortArabic, 240, "ar");
+    expect(durShortWithLongRef).toBeLessThanOrEqual(60);
   });
 });

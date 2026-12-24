@@ -19,7 +19,7 @@ import { adminProcedure, generationProcedure, publicProcedure, router, verifiedP
 import { storageGetClientUrl } from "./storage";
 import { createFingerprint } from "./services/fingerprint";
 import { huggingFaceEditModel, huggingFaceImageModel, GEMINI_OMNI_FLASH_MODEL, LYRIA_MODEL } from "./services/media-providers";
-import { murekaMusicModel } from "./services/mureka-music";
+import { murekaMusicModel, type MusicVoiceGender, type MusicVoiceLanguage } from "./services/mureka-music";
 import { createVideoComposition } from "./services/media-service";
 import { AppReleaseError, publishAppUpdate, readAppRelease } from "./services/app-release";
 import { MAX_VERSION_CODE, SEMVER_PATTERN, isSafeApkUrl } from "../shared/app-update";
@@ -306,6 +306,8 @@ async function createJob(input: {
   musicReferences?: MusicReferenceInput[];
   musicLyrics?: string;
   musicInstrumental?: boolean;
+  musicVoiceLanguage?: MusicVoiceLanguage;
+  musicVoiceGender?: MusicVoiceGender;
   musicReferenceAudio?: VideoMusicTrack;
   musicUserVoice?: VideoMusicTrack;
   photoEdit?: { mode: PhotoEditMode; prompt: string; references: PhotoEditReference[]; consent: true };
@@ -345,6 +347,8 @@ async function createJob(input: {
       reservedCredits: input.creditCost ?? 0,
       ...(input.musicLyrics ? { musicLyrics: input.musicLyrics } : {}),
       ...(input.musicInstrumental ? { musicInstrumental: true } : {}),
+      ...(input.musicVoiceLanguage && input.musicVoiceLanguage !== "auto" ? { musicVoiceLanguage: input.musicVoiceLanguage } : {}),
+      ...(input.musicVoiceGender && input.musicVoiceGender !== "auto" ? { musicVoiceGender: input.musicVoiceGender } : {}),
     }),
     prepareRequestPayload: input.videoReferences?.length || input.sourceVideo || input.backgroundMusic || input.musicReferences?.length || input.musicReferenceAudio || input.musicUserVoice || input.photoEdit ? async () => JSON.stringify({
       prompt: input.prompt,
@@ -352,6 +356,8 @@ async function createJob(input: {
       durationSeconds: input.durationSeconds,
       ...(input.musicLyrics ? { musicLyrics: input.musicLyrics } : {}),
       ...(input.musicInstrumental ? { musicInstrumental: true } : {}),
+      ...(input.musicVoiceLanguage && input.musicVoiceLanguage !== "auto" ? { musicVoiceLanguage: input.musicVoiceLanguage } : {}),
+      ...(input.musicVoiceGender && input.musicVoiceGender !== "auto" ? { musicVoiceGender: input.musicVoiceGender } : {}),
       ...(input.videoReferences?.length ? { videoReferences: await storeVideoReferences(input.userId, jobId, input.videoReferences) } : {}),
       ...(input.sourceVideo ? { sourceVideo: await storeVideoSource(input.userId, jobId, input.sourceVideo), sourceConsent: true, sourceConsentedAt: new Date().toISOString() } : {}),
       ...(input.backgroundMusic ? { backgroundMusic: await storeVideoMusic(input.userId, jobId, input.backgroundMusic) } : {}),
@@ -936,6 +942,8 @@ export const appRouter = router({
       prompt: z.string().trim().max(3_000).default(""),
       lyrics: z.string().trim().max(5_000).optional(),
       instrumental: z.boolean().optional(),
+      voiceLanguage: z.enum(["auto", "ar", "fr"]).optional(),
+      voiceGender: z.enum(["auto", "male", "female"]).optional(),
       referenceAudio: videoMusicInputSchema.optional(),
       /** « Ma voix + mélodie » : voix réelle de l’utilisateur (enregistrée au micro ou importée). */
       userVoiceAudio: videoMusicInputSchema.optional(),
@@ -979,6 +987,8 @@ export const appRouter = router({
           musicReferences: input.references,
           musicLyrics: input.lyrics || undefined,
           musicInstrumental: input.instrumental === true && !musicUserVoice,
+          musicVoiceLanguage: input.voiceLanguage && input.voiceLanguage !== "auto" ? input.voiceLanguage : undefined,
+          musicVoiceGender: input.voiceGender && input.voiceGender !== "auto" ? input.voiceGender : undefined,
           musicReferenceAudio,
           ...(musicUserVoice ? { musicUserVoice } : {}),
         });
