@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import { Image } from "expo-image";
 import { VideoView, useVideoPlayer } from "expo-video";
@@ -16,7 +16,7 @@ import { isAllowedEmbedUrl, isSocialPlatform, parseSocialLink } from "@/shared/s
 
 export type CommunityPost = inferRouterOutputs<AppRouter>["community"]["feed"][number];
 
-function CommunityVideo({ uri, autoPlayMuted = false }: { uri: string; autoPlayMuted?: boolean }) {
+function NativeCommunityVideo({ uri, autoPlayMuted = false }: { uri: string; autoPlayMuted?: boolean }) {
   const player = useVideoPlayer(uri, (instance) => {
     instance.loop = autoPlayMuted;
     if (autoPlayMuted) {
@@ -25,6 +25,24 @@ function CommunityVideo({ uri, autoPlayMuted = false }: { uri: string; autoPlayM
     }
   });
   return <VideoView player={player} style={{ width: "100%", height: 220, borderRadius: 16, backgroundColor: "#08050C" }} nativeControls contentFit="contain" />;
+}
+
+function CommunityVideo({ uri, autoPlayMuted = false }: { uri: string; autoPlayMuted?: boolean }) {
+  if (Platform.OS === "web") {
+    // Sur le web, preload="none" évite de télécharger des mégaoctets de vidéo dès l’ouverture de l’accueil.
+    return (
+      <video
+        src={uri}
+        controls
+        playsInline
+        preload="none"
+        muted={autoPlayMuted}
+        loop={autoPlayMuted}
+        style={{ width: "100%", height: 220, borderRadius: 16, backgroundColor: "#08050C", objectFit: "contain", display: "block" }}
+      />
+    );
+  }
+  return <NativeCommunityVideo uri={uri} autoPlayMuted={autoPlayMuted} />;
 }
 
 /** Lien partagé par l’Admin : lecteur intégré (lecture auto, sans son) ou carte avec aperçu ; un toucher ouvre la plateforme. */

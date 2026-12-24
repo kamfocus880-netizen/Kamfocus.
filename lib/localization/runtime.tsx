@@ -2,6 +2,7 @@ import { AppState, Alert as NativeAlert, I18nManager, Platform, Pressable as Nat
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getLocales } from "expo-localization";
 import { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { ensureLocaleCatalog } from "./catalog";
 import {
   formatDate,
   formatNumber,
@@ -23,12 +24,14 @@ type LocaleContextValue = {
   locale: AppLocale;
   preference: AppLocale | null;
   setPreference: (preference: AppLocale | "auto") => Promise<void>;
+  catalogVersion: number;
 };
 
 const LocaleContext = createContext<LocaleContextValue>({
   locale: "fr",
   preference: null,
   setPreference: async () => undefined,
+  catalogVersion: 0,
 });
 
 function readPhoneLocale(): AppLocale {
@@ -44,6 +47,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   const [phoneLocale, setPhoneLocale] = useState<AppLocale>(readPhoneLocale);
   const [preference, setPreferenceState] = useState<AppLocale | null>(null);
   const [preferenceReady, setPreferenceReady] = useState(false);
+  const [catalogVersion, setCatalogVersion] = useState(0);
   const locale = preference ?? phoneLocale;
   const restartNeeded = Platform.OS !== "web" && I18nManager.isRTL !== isRtlLocale(locale);
 
@@ -93,8 +97,17 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     }
   }, [locale]);
 
+  useEffect(() => {
+    if (locale === "fr") return;
+    let active = true;
+    void ensureLocaleCatalog(locale).then((updated) => {
+      if (active && updated) setCatalogVersion((v) => v + 1);
+    });
+    return () => { active = false; };
+  }, [locale]);
+
   return (
-    <LocaleContext.Provider value={{ locale, preference, setPreference }}>
+    <LocaleContext.Provider value={{ locale, preference, setPreference, catalogVersion }}>
       <View style={{ flex: 1, direction: isRtlLocale(locale) ? "rtl" : "ltr" }}>
         {preferenceReady && restartNeeded ? <NativeText style={{ padding: 10, color: "#13446B", backgroundColor: "#DCEEFF", writingDirection: isRtlLocale(locale) ? "rtl" : "ltr", textAlign: isRtlLocale(locale) ? "right" : "left", fontSize: 12 }}>
           {{ en: "Close the app completely, then reopen it to finish updating the reading direction.", fr: "Fermez complètement l’application puis rouvrez-la pour finaliser le sens de lecture.", ar: "أغلق التطبيق تمامًا ثم افتحه مجددًا لإكمال تحديث اتجاه القراءة.", bn: "লেখার দিক পরিবর্তন সম্পন্ন করতে অ্যাপটি পুরোপুরি বন্ধ করে আবার খুলুন।" }[locale]}
@@ -110,7 +123,7 @@ export function useAppLocale(): AppLocale {
 }
 
 export function useLocalization() {
-  const { locale, preference, setPreference } = useContext(LocaleContext);
+  const { locale, preference, setPreference, catalogVersion } = useContext(LocaleContext);
   return useMemo(() => ({
     locale,
     isRTL: isRtlLocale(locale),
@@ -120,7 +133,7 @@ export function useLocalization() {
     number: (value: number, options?: Intl.NumberFormatOptions) => formatNumber(value, locale, options),
     date: (value: Date | string | number, options?: Intl.DateTimeFormatOptions) => formatDate(value, locale, options),
     error: (value: unknown) => localizeError(value, locale),
-  }), [locale, preference, setPreference]);
+  }), [locale, preference, setPreference, catalogVersion]);
 }
 
 function isSymbolOnly(value: string): boolean {

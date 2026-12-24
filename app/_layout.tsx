@@ -3,9 +3,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 import { Stack, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
-import "react-native-reanimated";
-import { AppState, Platform } from "react-native";
+import { AppState, Platform, View } from "react-native";
 import "@/lib/_core/nativewind-pressable";
 import { ThemeProvider, useThemeContext } from "@/lib/theme-provider";
 
@@ -108,6 +106,8 @@ export default function RootLayout() {
         defaultOptions: {
           queries: {
             refetchOnWindowFocus: false,
+            staleTime: 30_000,
+            gcTime: 10 * 60_000,
             retry: shouldRetryQuery,
             retryDelay: queryRetryDelay,
           },
@@ -132,7 +132,7 @@ export default function RootLayout() {
 
   const content = (
     <LocaleProvider>
-      <GestureHandlerRootView style={{ flex: 1 }}>
+      <View style={{ flex: 1 }}>
         <trpc.Provider client={trpcClient} queryClient={queryClient}>
           <QueryClientProvider client={queryClient}>
             <SessionQueryCacheGuard />
@@ -161,7 +161,7 @@ export default function RootLayout() {
             <ThemedStatusBar />
           </QueryClientProvider>
         </trpc.Provider>
-      </GestureHandlerRootView>
+      </View>
     </LocaleProvider>
   );
 

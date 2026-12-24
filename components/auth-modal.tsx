@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Modal, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { usePathname } from "expo-router";
 import { LocalizedPressable as Pressable, LocalizedText as Text, useLocalization } from "@/lib/localization/runtime";
 import { useThemeContext } from "@/lib/theme-provider";
 import { KAM } from "@/components/kam-focus-ui";
-import { AuthPanel } from "@/components/auth-panel";
+const LazyAuthPanel = lazy(() => import("@/components/auth-panel").then((mod) => ({ default: mod.AuthPanel })));
 import { useAuth } from "@/hooks/use-auth";
 import { closeAuthModal, getAuthModalState, openAuthModal, subscribeAuthModal } from "@/lib/auth-modal-store";
 import {
@@ -93,7 +93,9 @@ export function AuthModal() {
             </Pressable>
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-            <AuthPanel key={modal.nonce} embedded initialMode={modal.mode} onSuccess={closeAuthModal} />
+            <Suspense fallback={<View style={{ paddingVertical: 40, alignItems: "center" }}><ActivityIndicator color={KAM.violet} /></View>}>
+              <LazyAuthPanel key={modal.nonce} embedded initialMode={modal.mode} onSuccess={closeAuthModal} />
+            </Suspense>
             <Pressable accessibilityRole="button" onPress={closeAuthModal} style={styles.later}>
               <Text style={styles.laterText}>Plus tard</Text>
             </Pressable>

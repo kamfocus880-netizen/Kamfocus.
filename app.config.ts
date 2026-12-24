@@ -94,7 +94,15 @@ const config: ExpoConfig = {
   },
   plugins: [
     "expo-asset",
-    "expo-router",
+    [
+      "expo-router",
+      {
+        asyncRoutes: {
+          web: true,
+          default: "development",
+        },
+      },
+    ],
     [
       "expo-localization",
       {
