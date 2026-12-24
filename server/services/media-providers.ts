@@ -515,7 +515,7 @@ export async function startGeminiOmniFlashVideo(prompt: string, resolution: Vide
 export type GeminiRetryKind = "transient" | "quota";
 export type GeminiOmniFlashPollResult =
   | { done: false }
-  | { done: true; error: string; retry?: GeminiRetryKind; resolutionRejected?: boolean }
+  | { done: true; error: string; retry?: GeminiRetryKind; resolutionRejected?: boolean; contentBlocked?: boolean }
   | { done: true; video: { data: Buffer; contentType: string } };
 
 /**
@@ -575,6 +575,7 @@ export async function pollGeminiOmniFlashVideo(interactionId: string, options: {
             : `La génération vidéo Google Gemini Omni Flash a échoué${suffix}.`,
       ...(failure.retry ? { retry: failure.retry } : {}),
       ...(failure.resolutionRejected ? { resolutionRejected: true } : {}),
+      ...(failure.safety && !failure.retry ? { contentBlocked: true } : {}),
     };
   }
   if (result.status === "cancelled") return { done: true, error: "La génération vidéo Google a été annulée." };
@@ -587,6 +588,13 @@ export async function pollGeminiOmniFlashVideo(interactionId: string, options: {
   const uri = typeof videoOutput?.uri === "string" ? videoOutput.uri : options.creationUri ?? undefined;
   if (!videoOutput && !uri) {
     const failure = classifyInteractionFailure(result);
+    if (failure.safety) {
+      return {
+        done: true,
+        error: "La demande a été refusée par les règles de sécurité de Google (contenu bloqué). Modifiez la description ou les photos.",
+        contentBlocked: true,
+      };
+    }
     const incomplete = result.status === "incomplete"
       ? "Google Gemini Omni Flash a renvoyé un résultat incomplet sans vidéo."
       : "Google Gemini Omni Flash a terminé sans fournir de vidéo.";

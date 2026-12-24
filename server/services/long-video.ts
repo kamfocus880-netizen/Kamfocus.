@@ -20,6 +20,7 @@ import { assembleVideoWithMusic } from "./ffmpeg-assembly";
 import { loadVideoMusic } from "./video-music";
 import type { StoredVideoMusic } from "../../shared/video-music";
 import { logResolutionFallback, preferredVideoResolution, resolutionRetryTarget, type VideoResolution } from "./video-resolution";
+import { rewriteVideoPromptForSafety, VIDEO_CONTENT_BLOCKED_FINAL_MESSAGE } from "./video-prompt-safety";
 import { MAX_GEMINI_OMNI_WAIT_MS, MAX_VIDEO_ATTEMPTS, geminiRetryDelayMs } from "./video-job-policy";
 import { isValidSegmentPlan, planVideoSegments, segmentContinuityPrompt, shouldAttachContinuityFrame } from "../../shared/video-segments";
 import { videoPromptWithReferences, VIDEO_MAX_REFERENCES, type StoredVideoReference } from "../../shared/video-inspiration";
@@ -61,6 +62,10 @@ export type LongVideoRequest = {
   videoReferences?: StoredVideoReference[];
   backgroundMusic?: StoredVideoMusic;
   longVideo?: LongVideoState;
+  /** Set once the server automatically rewrote a blocked prompt so we retry at most once. */
+  safetyPromptRewritten?: boolean;
+  /** Original user prompt kept for diagnostics when safetyPromptRewritten is true. */
+  originalPrompt?: string;
 };
 
 type Job = typeof generationJobs.$inferSelect;
@@ -262,6 +267,20 @@ export async function processLongVideoJob(job: Job, project: Project, request: L
         state.resolutionFallbackUsed = true;
         Object.assign(segment, { status: "pending", interactionId: undefined, startedAt: undefined, videoUri: undefined, resolution: retryResolution });
         await persist({ delayMs: 0, label: `${part} : nouvelle tentative en ${retryResolution}.` });
+        return;
+      }
+      if (result.contentBlocked && !request.safetyPromptRewritten) {
+        const rewritten = await rewriteVideoPromptForSafety(request.prompt);
+        console.warn(`[LongVideo] job ${job.id} ${part} content_blocked on interaction ${segment.interactionId}; retrying once with adapted safe prompt (usedModel=${rewritten.usedModel}).`);
+        request.originalPrompt = request.originalPrompt ?? request.prompt;
+        request.prompt = rewritten.prompt;
+        request.safetyPromptRewritten = true;
+        Object.assign(segment, { status: "pending", interactionId: undefined, startedAt: undefined, videoUri: undefined });
+        await persist({ delayMs: 0, label: `${part} : adaptation automatique de la scène et nouvelle tentative.` });
+        return;
+      }
+      if (result.contentBlocked && request.safetyPromptRewritten) {
+        await deps.failJob(job, project, `${part} : ${VIDEO_CONTENT_BLOCKED_FINAL_MESSAGE}`, reserved);
         return;
       }
       if (result.retry && segment.attempts + 1 < MAX_VIDEO_ATTEMPTS) {

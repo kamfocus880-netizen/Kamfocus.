@@ -47,6 +47,7 @@ import {
 } from "./video-job-policy";
 import { DEFAULT_VIDEO_DURATION_SECONDS, type VideoResolution } from "../../shared/video-duration";
 import { logResolutionFallback, preferredVideoResolution, resolutionRetryTarget } from "./video-resolution";
+import { rewriteVideoPromptForSafety, VIDEO_CONTENT_BLOCKED_FINAL_MESSAGE } from "./video-prompt-safety";
 
 const MAX_ATTEMPTS = MAX_VIDEO_ATTEMPTS;
 const VIDEO_POLL_MS = 10_000;
@@ -126,6 +127,10 @@ export type MediaRequest = {
   videoResolution?: VideoResolution;
   /** Set once the single retry after a 360p resolution rejection has been used (360p again by default, 720p if allowed). */
   resolutionFallbackUsed?: boolean;
+  /** Set once the server automatically rewrote a blocked prompt so we retry at most once. */
+  safetyPromptRewritten?: boolean;
+  /** Original user prompt kept for diagnostics when safetyPromptRewritten is true. */
+  originalPrompt?: string;
 };
 
 export function mediaProviderFor(kind: MediaKind) {
@@ -399,6 +404,31 @@ export async function processClaimedJob(job: typeof generationJobs.$inferSelect)
             lockedUntil: null,
             lastError: `360p rejeté ; nouvelle tentative en ${retryResolution}.`,
           }).where(eq(generationJobs.id, job.id));
+          return;
+        }
+        if (result.contentBlocked && !request.safetyPromptRewritten) {
+          const rewritten = await rewriteVideoPromptForSafety(request.prompt);
+          console.warn(`[MediaService] job ${job.id} content_blocked on interaction ${job.providerJobId}; retrying once with adapted safe prompt (usedModel=${rewritten.usedModel}).`);
+          const { providerStartedAt: _s, providerVideoUri: _u, ...cleanRequest } = request;
+          await db.update(generationJobs).set({
+            providerJobId: null,
+            requestPayload: JSON.stringify({
+              ...cleanRequest,
+              prompt: rewritten.prompt,
+              originalPrompt: request.originalPrompt ?? request.prompt,
+              safetyPromptRewritten: true,
+            }),
+            status: "retry_wait",
+            progressPercent: 15,
+            progressLabel: "Adaptation automatique de la scène et nouvelle tentative.",
+            nextAttemptAt: new Date(),
+            lockedUntil: null,
+            lastError: "Contenu bloqué par Google ; nouvelle tentative automatique avec description adaptée.",
+          }).where(eq(generationJobs.id, job.id));
+          return;
+        }
+        if (result.contentBlocked && request.safetyPromptRewritten) {
+          await failJob(job, project, VIDEO_CONTENT_BLOCKED_FINAL_MESSAGE, request.reservedCredits ?? 0);
           return;
         }
         // Google reported the interaction as failed (not billed): start a new one for
