@@ -3,6 +3,7 @@ import {
   MAX_AUTO_VIDEO_SECONDS,
   MIN_AUTO_VIDEO_SECONDS,
   countPromptSequences,
+  countTitledSceneHeadings,
   deriveVideoDuration,
   explicitDurationFromPrompt,
 } from "../shared/video-auto-duration";
@@ -82,6 +83,49 @@ describe("durée vidéo automatique selon le prompt et les séquences", () => {
         expect(plan).toHaveLength(segments);
       }
     }
+  });
+
+
+  it("compte les scènes titrées en début de ligne (INTRODUCTION :, DÉCOUVERTE : …) et ignore les blocs de métadonnées", () => {
+    const episode = [
+      "Réaliste 3D cinématique, style Unreal Engine, qualité standard mobile, profondeur de champ cinéma simple, éclairage naturel filtrant à travers les arbres d'une forêt tropicale dense, ambiance légèrement brumeuse.",
+      "",
+      "INTRODUCTION : Un groupe de 8 jeunes marche dans une forêt dense en montagne en riant et plaisantant.",
+      "",
+      "DÉCOUVERTE : Dans une clairière brumeuse apparaît un être gigantesque, humanoïde, avec un œil unique au milieu du visage.",
+      "",
+      "RÉACTION : Tous les jeunes crient de terreur et fuient en courant entre les arbres. Seule FOCUS reste figée sur place.",
+      "",
+      "CONTACT : Il s'approche lentement d'elle, sans agressivité, et s'agenouille devant elle pour être à sa hauteur.",
+      "",
+      "ÉVANOUISSEMENT : Un léger éclat bleu émane de la pierre, et FOCUS s'évanouit, tombant doucement dans ses bras.",
+      "",
+      "FUITE : Plus loin dans la forêt, les autres retrouvent les deux hommes masqués, puis remontent dans leur voiture et démarrent en trombe.",
+      "",
+      "POURSUITE : Portant toujours Focus évanouie, il entend le moteur s'éloigner. Il tente de les suivre, puis s'arrête au bord de la forêt.",
+      "",
+      "STYLE VISUEL : Réaliste simple, mouvements de caméra fluides, éclairage dramatique simple, musique orchestrale mystérieuse. Rythme cinématographique lent.",
+    ].join("\n");
+    expect(countTitledSceneHeadings(episode)).toBe(7);
+    expect(deriveVideoDuration(episode)).toMatchObject({ sequences: 7, durationSeconds: 45, segments: 3, reason: "sequences" });
+    expect(deriveVideoDuration(episode).durationSeconds).toBeGreaterThanOrEqual(45);
+    expect(deriveVideoDuration(episode).durationSeconds).toBeLessThanOrEqual(60);
+  });
+
+  it("reconnaît aussi les titres en casse de titre et les chapitres numérotés", () => {
+    expect(countPromptSequences("Introduction : un chat dort\nDécouverte : il voit un oiseau\nFin : il s'endort")).toBe(3);
+    expect(countPromptSequences("CHAPITRE 1 : le départ\nCHAPITRE 2 : le voyage\nCONCLUSION : le retour")).toBe(3);
+  });
+
+  it("ne prend pas les répliques de dialogue ni les métadonnées pour des scènes titrées", () => {
+    expect(countTitledSceneHeadings("Rikole dit : bonjour")).toBe(0);
+    expect(countPromptSequences("Rikole dit : bonjour")).toBe(1);
+    expect(countTitledSceneHeadings("Rikole dit : bonjour\nGorille répond : salut\nFocus demande : qui es-tu ?")).toBe(0);
+    expect(countPromptSequences("Rikole dit : bonjour\nGorille répond : salut")).toBe(1);
+    expect(countTitledSceneHeadings("Style : réaliste")).toBe(0);
+    expect(countTitledSceneHeadings("Style : réaliste\nMusique : douce\nAmbiance : calme\nCaméra : travelling")).toBe(0);
+    expect(deriveVideoDuration("Style : réaliste\nMusique : douce")).toMatchObject({ sequences: 1, durationSeconds: 8 });
+    expect(countTitledSceneHeadings("INTRODUCTION : une seule scène titrée, le reste est une description.")).toBe(0);
   });
 
   it("avec un clip source : couvre le clip et reste dans un seul appel de 15 s", () => {

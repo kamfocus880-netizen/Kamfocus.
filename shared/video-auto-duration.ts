@@ -61,7 +61,62 @@ export function explicitDurationFromPrompt(prompt: string): number | null {
   return first ? first.seconds : null;
 }
 
-/** Number of sequences (scenes, numbered steps, "puis / ensuite / then" transitions) described by the prompt, between 1 and 15. */
+/**
+ * Titled scene headings at the start of a line, e.g. "INTRODUCTION :", "Découverte :", "CHAPITRE 1 :".
+ * The label is 1 to 3 words, written in capitals or title case, and followed by a colon.
+ */
+const TITLED_HEADING_LINE = /^\s*([\p{L}][\p{L}'’\-]*(?:\s+(?:[\p{L}][\p{L}'’\-]*|\d{1,2})){0,2})\s*:/u;
+
+/** Metadata labels that describe the look or the sound, not a narrative scene. Compared without accents. */
+const METADATA_HEADINGS = new Set([
+  "STYLE", "STYLE VISUEL", "AMBIANCE", "MUSIQUE", "AUDIO", "SON", "CAMERA", "ECLAIRAGE", "LUMIERE",
+  "QUALITE", "FORMAT", "DUREE", "NOTE", "NOTES", "LANGUE", "VOIX", "PERSONNAGES", "PERSONNAGE",
+  "DECOR", "LIEU", "GENRE", "TON", "RYTHME", "DESCRIPTION", "TITRE", "SYNOPSIS", "RESUME",
+]);
+
+/** A speaker introducing a line of dialogue ("Rikole dit :", "Gorille répond :") is not a scene heading. */
+const DIALOGUE_SPEAKER = /(?:^|\s)(?:dit|disent|repond|repondent|demande|demandent|ajoute|ajoutent|crie|crient|murmure|murmurent|soupire|lance|s'ecrie|s’ecrie|says|said|replies|asks|answers)\s*$/u;
+
+function foldHeading(label: string): string {
+  return label.normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/gu, " ").trim().toUpperCase();
+}
+
+function isHeadingCase(label: string): boolean {
+  const words = label.split(/\s+/u).filter((word) => /\p{L}/u.test(word));
+  if (words.length === 0) return false;
+  const letters = label.replace(/[^\p{L}]/gu, "");
+  const allCaps = letters === letters.toUpperCase() && letters !== letters.toLowerCase();
+  if (allCaps) return true;
+  return words.every((word) => {
+    const chars = [...word].filter((char) => /\p{L}/u.test(char));
+    const first = chars[0] ?? "";
+    const rest = chars.slice(1).join("");
+    return first === first.toUpperCase() && first !== first.toLowerCase() && rest === rest.toLowerCase();
+  });
+}
+
+/**
+ * Number of distinct titled narrative scenes ("INTRODUCTION :", "FUITE :" …) written at the start of separate lines.
+ * Returns 0 when fewer than 2 narrative headings are found, so a single "Style : réaliste" or "Rikole dit : bonjour"
+ * never turns a one-scene prompt into a multi-scene script. Metadata headings (STYLE VISUEL, MUSIQUE…) are ignored.
+ */
+export function countTitledSceneHeadings(prompt: string): number {
+  const text = prompt.replace(QUOTE_PAIRS, " ");
+  const headings = new Set<string>();
+  for (const line of text.split(/\r?\n/u)) {
+    const match = TITLED_HEADING_LINE.exec(line);
+    if (!match) continue;
+    const label = match[1].trim();
+    if (!isHeadingCase(label)) continue;
+    const folded = foldHeading(label);
+    if (METADATA_HEADINGS.has(folded) || folded.startsWith("STYLE ")) continue;
+    if (DIALOGUE_SPEAKER.test(foldHeading(label).toLowerCase())) continue;
+    headings.add(folded);
+  }
+  return headings.size >= 2 ? headings.size : 0;
+}
+
+/** Number of sequences (scenes, numbered steps, titled scene headings, "puis / ensuite / then" transitions) described by the prompt, between 1 and 24. */
 export function countPromptSequences(prompt: string): number {
   const text = prompt.replace(QUOTE_PAIRS, " ");
   const numbered = new Set<number>();
@@ -69,7 +124,8 @@ export function countPromptSequences(prompt: string): number {
   const byNumber = numbered.size;
   const byList = (text.match(LIST_LINE) ?? []).length;
   const byConnectors = (text.match(CONNECTORS) ?? []).length + 1;
-  const count = Math.max(1, byNumber, byList, byConnectors);
+  const byTitles = countTitledSceneHeadings(prompt);
+  const count = Math.max(1, byNumber, byList, byConnectors, byTitles);
   return Math.min(count, Math.floor(MAX_AUTO_VIDEO_SECONDS / SECONDS_PER_SEQUENCE));
 }
 
