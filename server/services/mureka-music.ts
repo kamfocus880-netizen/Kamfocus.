@@ -29,7 +29,7 @@ const MUREKA_REMIX_LOOP_SECONDS = 15;
 const MUREKA_INSTRUMENTAL_REF_SECONDS = 30;
 const MUREKA_INSTRUMENTAL_REF_LOOP_SECONDS = 32;
 export const MUREKA_DEFAULT_REMIX_MODEL = "mureka-9.5";
-const MUREKA_ALLOWED_REMIX_MODELS = new Set(["mureka-8", "mureka-9.5"]);
+const MUREKA_ALLOWED_REMIX_MODELS = new Set(["mureka-8", "mureka-9", "mureka-9.5"]);
 
 export type MurekaUploadPurpose = "remix" | "instrumental" | "audio";
 export type MusicVoiceLanguage = "auto" | "ar" | "fr";
@@ -175,9 +175,9 @@ export function isArabicText(text: string): boolean {
  * ("never ... English or French") are avoided: only positive Arabic tags are sent.
  */
 export const MUREKA_ARABIC_LANGUAGE_LOCK =
-  "Arabic pop song, melodic singing, expressive sung Arabic vocals, soaring catchy chorus, rich vocal melody with pitch variation, warm joyful native Arabic singer, sung exclusively in fluent natural Arabic, crisp natural vocal speed without slowing down or dragging";
+  "Modern Standard Arabic pop song, melodic singing, expressive sung Arabic vocals, soaring catchy chorus, rich vocal melody with pitch variation, warm joyful native Arabic singer, sung exclusively in fluent Modern Standard Arabic, crisp natural vocal speed without slowing down or dragging";
 export const MUREKA_ARABIC_UPBEAT_TAGS = "upbeat lively natural tempo 122 BPM, oud, darbuka, festive celebratory groove, steady energetic rhythm, joyful";
-export const MUREKA_ARABIC_REFERENCE_TAGS = "melodic native Arabic singing locked tightly to the exact tempo and groove of the music, natural vocal speed without slowing down, catchy sung chorus";
+export const MUREKA_ARABIC_REFERENCE_TAGS = "melodic native Modern Standard Arabic singing locked tightly to the exact tempo and groove of the music, natural vocal speed without slowing down, catchy sung chorus";
 
 export const MUREKA_FRENCH_LANGUAGE_LOCK =
   "French pop song, melodic singing, expressive sung French vocals, soaring catchy chorus, rich vocal melody with pitch variation, warm joyful native French singer, sung exclusively in fluent natural French, crisp natural vocal speed without slowing down or dragging";
@@ -678,9 +678,9 @@ async function generateMurekaLyrics(prompt: string, language?: "ar" | "fr" | "ot
   const frenchRequest = !arabicRequest && (language === "fr" || isFrenchText(prompt));
   const lyricsPrompt = compactMurekaPrompt(
     arabicRequest
-      ? `اكتب كلمات الأغنية كاملة باللغة العربية فقط، دون أي كلمة بأي لغة أخرى، بمقاطع قصيرة إيقاعية سهلة الغناء. الموضوع: ${prompt}`
+      ? `اكتب كلمات الأغنية كاملة باللغة العربية الفصحى المبسطة (العربية الدولية الواضحة السهلة الغناء) فقط، دون أي لهجة محلية ثقيلة ودون أي كلمة بلغة أخرى، بمقاطع قصيرة إيقاعية متوازنة سهلة الغناء. الموضوع: ${prompt}`
       : frenchRequest
-        ? `Écris les paroles complètes de la chanson uniquement en français naturel et fluide, avec des couplets et un refrain mélodiques et rythmés faciles à chanter. Thème : ${prompt}`
+        ? `Écris les paroles complètes de la chanson uniquement en français naturel et fluide, avec des couplets et un refrain courts, mélodiques et rythmés faciles à chanter. Thème : ${prompt}`
         : prompt,
   );
   try {
@@ -822,8 +822,6 @@ const STEM_TIMEOUT_MS = 180_000;
 const MAX_STEM_ZIP_BYTES = 260 * 1024 * 1024;
 /** Below this mean level the reference is considered instrumental (no singer to remove). */
 const REFERENCE_VOCAL_SILENCE_DB = -45;
-/** A generated vocal track whose non-vocal part is louder than this still contains music. */
-const VOCAL_TRACK_MUSIC_DB = -40;
 /**
  * Target lead of the sung voice over the reference melody while the singer is active.
  * The previous fixed bed gain (1.6) left the voice about 12 dB under the melody on dense references.
@@ -1030,45 +1028,6 @@ async function buildMelodyBed(dir: string, accompanimentPath: string, targetSeco
   return { wav, mp3: await readFile(mp3Path) };
 }
 
-async function uploadPreparedMp3(mp3: Buffer, purpose: MurekaUploadPurpose): Promise<string> {
-  const form = new FormData();
-  form.append("purpose", purpose);
-  form.append("file", new Blob([new Uint8Array(mp3)], { type: "audio/mpeg" }), "melody.mp3");
-  const response = await fetch(MUREKA_API_BASE + "/v1/files/upload", {
-    method: "POST",
-    headers: murekaHeaders(false),
-    body: form,
-    signal: AbortSignal.timeout(MUREKA_REQUEST_TIMEOUT_MS),
-  });
-  if (!response.ok) throw await murekaError(response);
-  const parsed = (await response.json()) as MurekaFileUploadResponse;
-  if (!parsed?.id || typeof parsed.id !== "string") throw new Error("Mureka n’a pas renvoyé d’identifiant pour la mélodie.");
-  return parsed.id;
-}
-
-/** If the generated vocal track still contains music, isolate its vocals. */
-async function isolateGeneratedVocals(dir: string, generated: Buffer): Promise<string> {
-  const genPath = path.join(dir, "generated-vocals-track");
-  await writeFile(genPath, generated);
-  try {
-    const entries = await separateStems(generated, "audio/mpeg");
-    const stems = selectStems(entries);
-    if (!stems.vocals) return genPath;
-    if (stems.accompaniment.length) {
-      const accPath = path.join(dir, "generated-acc.wav");
-      await writeFile(accPath, stems.accompaniment[0]);
-      const level = await measureMeanVolumeDb(accPath);
-      if (level !== null && level < VOCAL_TRACK_MUSIC_DB) return genPath;
-    }
-    const vocalPath = path.join(dir, "generated-vocals.wav");
-    await writeFile(vocalPath, stems.vocals);
-    return vocalPath;
-  } catch (error) {
-    console.warn("[Mureka] isolation de la voix générée ignorée :", error instanceof Error ? error.message.slice(0, 180) : "unknown");
-    return genPath;
-  }
-}
-
 /** Decodes audio to mono 16 kHz float PCM for level analysis. */
 async function decodeMonoPcm(filePath: string): Promise<Float32Array | null> {
   const out = filePath + ".f32";
@@ -1224,66 +1183,6 @@ export async function mixUserVoiceOverReferenceMelody(input: {
   }
 }
 
-async function generateMelodyWithVoice(input: {
-  referenceAudio: MurekaReferenceAudio;
-  lyrics: string;
-  style: string;
-  arrangedPrompt?: string;
-  vocalLanguage?: "ar" | "fr" | "other";
-  arabic?: boolean;
-  gender?: "female" | "male";
-  report?: (percent: number, label: string) => Promise<void>;
-}): Promise<{ data: Buffer; contentType: string; model: string; taskId: string }> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "kam-focus-melody-mix-"));
-  try {
-    const resolvedLang: "ar" | "fr" | "other" = input.vocalLanguage ?? (input.arabic ? "ar" : "other");
-    if (input.report) await input.report(18, "Préparation de la mélodie de référence…");
-    const prepared = await prepareReferenceAudioForMureka(input.referenceAudio, "remix");
-    const accompaniment = await extractReferenceAccompaniment(dir, prepared.data);
-    const referenceSeconds = await probeAudioDurationSeconds(accompaniment.path);
-    const target = estimateMelodyMixSeconds(input.lyrics, referenceSeconds, resolvedLang);
-    const bed = await buildMelodyBed(dir, accompaniment.path, target);
-
-    if (input.report) await input.report(30, "Envoi de la mélodie…");
-    const bedId = await uploadPreparedMp3(bed.mp3, "audio");
-
-    const promptParts = input.arrangedPrompt
-      ? [input.arrangedPrompt]
-      : [
-          MUREKA_WARM_JOYFUL_VOCAL_PROMPT,
-          ...(input.style.trim() ? [`Note: ${input.style.replace(/\s+/g, " ").trim()}`] : []),
-        ];
-    const body: Record<string, unknown> = {
-      generate_type: "Vocals",
-      upload_audio_id: bedId,
-      lyrics: input.lyrics,
-      prompt: withVocalLanguageLock(compactMurekaPrompt(promptParts.join(" ")), resolvedLang, { keepReferenceTempo: true, userText: input.style, gender: input.gender }),
-      ...(input.gender ? { vocal_gender: input.gender } : {}),
-    };
-    if (input.report) await input.report(36, "Écriture de la voix sur votre mélodie…");
-    const startRes = await fetch(`${MUREKA_API_BASE}/v1/track/generate`, {
-      method: "POST",
-      headers: murekaHeaders(true),
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(MUREKA_REQUEST_TIMEOUT_MS),
-    });
-    if (!startRes.ok) throw await murekaError(startRes);
-    const created = (await startRes.json()) as MurekaTaskResponse;
-    if (!created.id) throw new Error("Mureka n’a pas renvoyé d’identifiant de tâche vocale.");
-    const completed = await pollMurekaTask("song", created.id, input.report);
-    const choice = completed.choices?.[0];
-    if (!choice) throw new Error("Mureka n’a renvoyé aucune voix générée.");
-    const generated = await downloadMurekaAudio(choice);
-
-    if (input.report) await input.report(86, "Mixage de la mélodie exacte et de la voix…");
-    const vocalsPath = await isolateGeneratedVocals(dir, generated.data);
-    const mixed = await mixVocalsOverMelody(dir, bed.wav, vocalsPath);
-    return { data: mixed, contentType: "audio/mpeg", model: `${completed.model || "mureka"}+melody-mix`, taskId: created.id };
-  } finally {
-    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
-  }
-}
-
 /**
  * Generates music via the official Mureka API:
  * - Full song with vocals (/v1/song/generate) using user lyrics or auto-generated lyrics
@@ -1389,39 +1288,13 @@ export async function generateMurekaMusic(input: {
   }
   const effectiveStyle = arranged?.murekaStylePrompt || split.style;
 
-  // Avec voix + référence : keep the exact melody of the reference and mix the new voice over it.
-  if (input.referenceAudio) {
-    try {
-      const mixed = await generateMelodyWithVoice({
-        referenceAudio: input.referenceAudio,
-        lyrics: finalLyrics,
-        style: effectiveStyle,
-        ...(arranged?.murekaStylePrompt ? { arrangedPrompt: arranged.murekaStylePrompt } : {}),
-        vocalLanguage,
-        arabic: arabicSong,
-        ...(gender ? { gender } : {}),
-        report: input.report,
-      });
-      return {
-        data: mixed.data,
-        contentType: mixed.contentType,
-        lyrics: finalLyrics,
-        title: generatedTitle,
-        model: mixed.model,
-        taskId: mixed.taskId,
-      };
-    } catch (error) {
-      console.warn("[Mureka] mixage mélodie + voix indisponible, repli sur Remix :", error instanceof Error ? error.message.slice(0, 180) : "unknown");
-    }
-  }
-
   if (input.report) await input.report(28, "Lancement de la création musicale…");
   // With a reference audio, use Mureka Remix to preserve the exact sound, tempo, rhythm and
   // instrumentation of the uploaded track; without one, keep the fast and inexpensive song generation.
   const useRemix = Boolean(referenceFileId);
   const songModel = useRemix ? murekaRemixModel() : model;
   const defaultPromptForLang = vocalLanguage === "ar"
-    ? "أغنية عربية، صوت عربي أصيل"
+    ? "أغنية عربية فصحى حديثة، غناء عربي لحني أصيل، إيقاع حيوي طبيعي"
     : vocalLanguage === "fr"
       ? "Chanson française moderne, chant mélodique fluide, voix française naturelle, rythme entraînant"
       : MUREKA_DEFAULT_SONG_PROMPT;

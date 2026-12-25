@@ -72,7 +72,7 @@ describe("« Ma voix + mélodie » : les paroles restent visibles", () => {
   });
 
   it("explique simplement les trois modes", () => {
-    for (const needle of ["Voix IA + musique", "Instrumental seul", "Ma voix + mélodie", "une voix IA chante les paroles que vous écrivez", "mixe votre propre voix", "musique sans chant"]) {
+    for (const needle of ["Voix IA + musique", "Instrumental seul", "Ma voix + mélodie", "une voix du serveur (Arabe ou Français) chante vos paroles", "mixe votre propre voix", "musique sans chant"]) {
       expect(studio, needle).toContain(needle);
     }
   });

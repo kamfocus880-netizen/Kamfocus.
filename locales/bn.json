@@ -1530,5 +1530,7 @@
   "Écrivez ici les paroles que vous allez chanter : elles restent affichées pendant que vous enregistrez votre voix…": "আপনি যে গানের কথা গাইবেন তা এখানে লিখুন: আপনার কণ্ঠ রেকর্ড করার সময় সেগুলো পর্দায় থাকবে…",
   "Écrivez vos paroles ou décrivez le style souhaité (laissez vide pour des paroles automatiques). Paroles en arabe : la chanson est chantée uniquement en arabe…": "আপনার গানের কথা লিখুন বা কাঙ্ক্ষিত স্টাইল বর্ণনা করুন (স্বয়ংক্রিয় কথার জন্য খালি রাখুন)। আরবি কথা: গানটি শুধু আরবিতে গাওয়া হয়…",
   "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Voix IA + musique », sa mélodie exacte est conservée et une nouvelle voix est mixée par-dessus avec vos paroles.": "একটি রেফারেন্স গান ইমপোর্ট করুন (MP3 বা M4A, সর্বোচ্চ 8 MB): «এআই কণ্ঠ + সঙ্গীত» দিয়ে এর সঠিক সুর রাখা হয় এবং আপনার কথা সহ একটি নতুন কণ্ঠ তার উপর মেশানো হয়।",
-  "Impossible d’ouvrir les fichiers audio. Vérifiez les autorisations et réessayez.": "অডিও ফাইল খোলা যায়নি। অনুমতি যাচাই করে আবার চেষ্টা করুন।"
+  "Impossible d’ouvrir les fichiers audio. Vérifiez les autorisations et réessayez.": "অডিও ফাইল খোলা যায়নি। অনুমতি যাচাই করে আবার চেষ্টা করুন।",
+  "Voix du serveur": "সার্ভার কণ্ঠ",
+  "Voix IA + musique : une voix du serveur (Arabe ou Français) chante vos paroles de façon fluide et mélodique, sans ralentissement.": "এআই কণ্ঠ + সংগীত: একটি সার্ভার কণ্ঠ (আরবি বা ফরাসি) আপনার কথাগুলো ধীরগতি ছাড়া সাবলীল ও সুরেলাভাবে গায়।"
 }

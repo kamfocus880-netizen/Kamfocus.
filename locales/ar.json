@@ -1530,5 +1530,7 @@
   "Écrivez ici les paroles que vous allez chanter : elles restent affichées pendant que vous enregistrez votre voix…": "اكتب هنا الكلمات التي ستغنيها: تبقى ظاهرة أثناء تسجيل صوتك…",
   "Écrivez vos paroles ou décrivez le style souhaité (laissez vide pour des paroles automatiques). Paroles en arabe : la chanson est chantée uniquement en arabe…": "اكتب كلماتك أو صف النمط المطلوب (اتركه فارغًا لكلمات تلقائية). كلمات بالعربية: تُغنّى الأغنية بالعربية فقط…",
   "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Voix IA + musique », sa mélodie exacte est conservée et une nouvelle voix est mixée par-dessus avec vos paroles.": "استورد أغنية مرجعية (MP3 أو M4A، بحد أقصى 8 ميغابايت): مع «صوت الذكاء الاصطناعي + موسيقى» يتم الاحتفاظ بلحنها كما هو ويُمزج صوت جديد فوقه مع كلماتك.",
-  "Impossible d’ouvrir les fichiers audio. Vérifiez les autorisations et réessayez.": "تعذّر فتح ملفات الصوت. تحقّق من الأذونات وحاول مجدداً."
+  "Impossible d’ouvrir les fichiers audio. Vérifiez les autorisations et réessayez.": "تعذّر فتح ملفات الصوت. تحقّق من الأذونات وحاول مجدداً.",
+  "Voix du serveur": "صوت الخادم",
+  "Voix IA + musique : une voix du serveur (Arabe ou Français) chante vos paroles de façon fluide et mélodique, sans ralentissement.": "صوت ذكاء اصطناعي + موسيقى: يغني صوت من الخادم (عربي أو فرنسي) كلماتك بسلاسة ولحن جميل دون بطء."
 }
