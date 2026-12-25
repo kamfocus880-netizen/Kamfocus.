@@ -22,7 +22,7 @@ import type { StoredVideoMusic } from "../../shared/video-music";
 import { logResolutionFallback, preferredVideoResolution, resolutionRetryTarget, type VideoResolution } from "./video-resolution";
 import { rewriteVideoPromptForSafety, VIDEO_CONTENT_BLOCKED_FINAL_MESSAGE } from "./video-prompt-safety";
 import { MAX_GEMINI_OMNI_WAIT_MS, MAX_VIDEO_ATTEMPTS, geminiRetryDelayMs } from "./video-job-policy";
-import { isValidSegmentPlan, planVideoSegments, segmentContinuityPrompt, shouldAttachContinuityFrame } from "../../shared/video-segments";
+import { isValidSegmentPlan, planVideoSegments, segmentContinuityPrompt, segmentScenePrompt, shouldAttachContinuityFrame } from "../../shared/video-segments";
 import { videoPromptWithReferences, VIDEO_MAX_REFERENCES, type StoredVideoReference } from "../../shared/video-inspiration";
 import { videoPromptWithOriginalDialogue } from "../../shared/video-dialogue";
 
@@ -198,11 +198,14 @@ export async function processLongVideoJob(job: Job, project: Project, request: L
       return;
     }
     const usedReferences = continuityFrame ? references.slice(0, VIDEO_MAX_REFERENCES - 1) : references;
+    // Multi-scene scripts are split so each part only receives its own scenes (shared style kept on every part).
+    const scenePrompt = segmentScenePrompt(request.prompt, index, count);
     const prompt = videoPromptWithOriginalDialogue(segmentContinuityPrompt(
-      videoPromptWithReferences(request.prompt, usedReferences.length, { opensVideo: index === 0 }), index, count, {
+      videoPromptWithReferences(scenePrompt.prompt, usedReferences.length, { opensVideo: index === 0 }), index, count, {
         continuityFrameAttached: Boolean(continuityFrame),
         referenceCount: usedReferences.length,
         segmentSeconds: state.segments.map((item) => item.seconds),
+        scenesPartitioned: scenePrompt.partitioned,
       }));
 
     const resolution = state.videoResolution ?? preferredVideoResolution();

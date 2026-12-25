@@ -341,4 +341,68 @@ describe("vidéos longues : nouvelle tentative de résolution puis canevas uniqu
     expect(h.deps.failJob).toHaveBeenCalledTimes(1);
     expect(h.state().resolutionFallbackUsed).toBeFalsy();
   });
+
+  it("45 s, épisode à 7 scènes titrées : chaque partie ne reçoit que ses propres scènes, style partagé conservé", async () => {
+    const script = [
+      "Réaliste 3D cinématique, style Unreal Engine, forêt tropicale brumeuse.",
+      "",
+      "INTRODUCTION : Le groupe marche dans la forêt.",
+      "",
+      "DÉCOUVERTE : KAM apparaît dans la clairière.",
+      "",
+      "RÉACTION : Les jeunes crient et s’enfuient.",
+      "",
+      "CONTACT : KAM s’agenouille devant Focus.",
+      "",
+      "ÉVANOUISSEMENT : Focus s’évanouit dans les bras de KAM.",
+      "",
+      "FUITE : Les autres remontent dans leur voiture et démarrent.",
+      "",
+      "POURSUITE : KAM regarde la voiture disparaître.",
+      "",
+      "STYLE VISUEL : Réaliste simple, rythme cinématographique lent.",
+    ].join("\n");
+    const h = harness(initialLongVideoState(45), {
+      requestPayload: JSON.stringify({ prompt: script, durationSeconds: 45, reservedCredits: 750, longVideo: initialLongVideoState(45) }),
+    });
+    const starts: Record<string, unknown>[] = [];
+    let polls = 0;
+    vi.stubGlobal("fetch", vi.fn<MockFetch>(async (_input, init) => {
+      if (init?.method === "POST") {
+        starts.push(JSON.parse(String(init.body)));
+        return json({ id: `v1_seg${starts.length}`, status: "in_progress" });
+      }
+      polls += 1;
+      if (polls % 2 === 1) return json({ status: "in_progress" });
+      return json({ status: "completed", steps: [{ type: "model_output", content: [{ type: "video", mime_type: "video/mp4", data: video(`s${starts.length}`) }] }] });
+    }));
+
+    for (let i = 0; i < 14 && h.deps.saveCompletedMedia.mock.calls.length === 0; i += 1) await h.tick();
+
+    expect(starts).toHaveLength(3);
+    const textOf = (body: Record<string, unknown>) => typeof body.input === "string"
+      ? body.input
+      : ((body.input as { text?: string }[]).find((part) => typeof part.text === "string")?.text ?? "");
+    const texts = starts.map(textOf);
+    expect(texts[0]).toContain("INTRODUCTION :");
+    expect(texts[0]).toContain("DÉCOUVERTE :");
+    expect(texts[0]).not.toContain("FUITE :");
+    expect(texts[0]).not.toContain("POURSUITE :");
+    expect(texts[1]).toContain("RÉACTION :");
+    expect(texts[1]).toContain("CONTACT :");
+    expect(texts[1]).toContain("ÉVANOUISSEMENT :");
+    expect(texts[1]).not.toContain("INTRODUCTION :");
+    expect(texts[1]).not.toContain("FUITE :");
+    expect(texts[1]).toContain("Depict ONLY the scenes below");
+    expect(texts[2]).toContain("FUITE :");
+    expect(texts[2]).toContain("POURSUITE :");
+    expect(texts[2]).not.toContain("INTRODUCTION :");
+    expect(texts[2]).not.toContain("DÉCOUVERTE :");
+    for (const text of texts) {
+      expect(text).toContain("Réaliste 3D cinématique, style Unreal Engine");
+      expect(text).toContain("STYLE VISUEL :");
+      expect(text).not.toContain("This part covers seconds");
+    }
+    expect(h.deps.saveCompletedMedia).toHaveBeenCalledTimes(1);
+  });
 });
