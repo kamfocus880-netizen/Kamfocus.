@@ -28,6 +28,7 @@ export function visibleUiPhrases(source: string, path: string): string[] {
 
   const visit = (node: ts.Node) => {
     if (ts.isJsxAttribute(node) && copyProps.has(node.name.getText(file))) variants(node.initializer).forEach(remember);
+    if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && copyProps.has(node.name.text)) variants(node.initializer).forEach(remember);
     if (ts.isJsxElement(node) && textTags.has(node.openingElement.tagName.getText(file))) {
       const preserve = node.openingElement.attributes.properties.some((attribute) => ts.isJsxAttribute(attribute)
         && attribute.name.getText(file) === "translate" && attribute.initializer?.getText(file) === "{false}");

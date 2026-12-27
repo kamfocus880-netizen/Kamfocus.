@@ -11,7 +11,6 @@ import {
   lookupUiTranslation,
   normalizeNumericInput,
   resolveAppLocale,
-  translateUiTemplate,
   translateUiText,
   type AppLocale,
   type InterpolationValue,
@@ -122,14 +121,25 @@ export function useAppLocale(): AppLocale {
   return useContext(LocaleContext).locale;
 }
 
+function useLocaleRenderState() {
+  const { locale, catalogVersion } = useContext(LocaleContext);
+  return { locale, catalogVersion };
+}
+
 export function useLocalization() {
+  // React Compiler must not drop catalogVersion: translateUiText reads a module-level
+  // dictionary that is filled asynchronously on the web.
+  "use no memo";
   const { locale, preference, setPreference, catalogVersion } = useContext(LocaleContext);
   return useMemo(() => ({
     locale,
     isRTL: isRtlLocale(locale),
     languagePreference: preference ?? "auto",
     setLanguagePreference: setPreference,
-    t: (source: string, ...values: InterpolationValue[]) => translateUiTemplate(source, locale, ...values),
+    t: (source: string, ...values: InterpolationValue[]) => {
+      const translated = translateUiText(source, locale, catalogVersion);
+      return translated.replace(/\{(\d+)\}/g, (token, index: string) => values[Number(index)]?.toString() ?? token);
+    },
     number: (value: number, options?: Intl.NumberFormatOptions) => formatNumber(value, locale, options),
     date: (value: Date | string | number, options?: Intl.DateTimeFormatOptions) => formatDate(value, locale, options),
     error: (value: unknown) => localizeError(value, locale),
@@ -140,7 +150,8 @@ function isSymbolOnly(value: string): boolean {
   return value.trim().length === 0 || !/[\p{L}]/u.test(value);
 }
 
-function localizeChildren(children: ReactNode, locale: AppLocale): ReactNode {
+function localizeChildren(children: ReactNode, locale: AppLocale, catalogVersion: number): ReactNode {
+  if (catalogVersion < 0) return children;
   if (typeof children === "string") {
     if (isSymbolOnly(children)) return children;
     const exact = lookupUiTranslation(children, locale);
@@ -150,7 +161,7 @@ function localizeChildren(children: ReactNode, locale: AppLocale): ReactNode {
       const phrase = lookupUiTranslation(affix[2], locale);
       if (phrase !== undefined) return `${affix[1]}${phrase}${affix[3]}`;
     }
-    return translateUiText(children, locale);
+    return translateUiText(children, locale, catalogVersion);
   }
   if (typeof children === "number") return formatNumber(children, locale);
   if (!Array.isArray(children)) return children;
@@ -178,11 +189,11 @@ function localizeChildren(children: ReactNode, locale: AppLocale): ReactNode {
   if (!slots.length) {
     const whole = lookupUiTranslation(source, locale);
     if (whole !== undefined) return whole;
-    return children.map((child) => typeof child === "string" ? localizeChildren(child, locale) : child);
+    return children.map((child) => typeof child === "string" ? localizeChildren(child, locale, catalogVersion) : child);
   }
 
   const translated = lookupUiTranslation(source, locale);
-  if (translated === undefined) return translateUiText(source, locale);
+  if (translated === undefined) return translateUiText(source, locale, catalogVersion);
   const parts = translated.split(/(\{\d+\})/g);
   return parts.map((part) => {
     const slot = /^\{(\d+)\}$/.exec(part);
@@ -198,13 +209,15 @@ export const LocalizedText = forwardRef<NativeText, LocalizedTextProps>(function
   { children, translate = true, style, ...props },
   ref,
 ) {
-  const locale = useAppLocale();
-  const localized = translate ? localizeChildren(children, locale) : children;
+  "use no memo";
+  const { locale, catalogVersion } = useLocaleRenderState();
+  const localized = translate ? localizeChildren(children, locale, catalogVersion) : children;
   return <NativeText ref={ref} {...props} style={[isRtlLocale(locale) ? rtlText : ltrText, style]}>{localized}</NativeText>;
 });
 
 export const LocalizedTextInput = forwardRef<NativeTextInput, TextInputProps>(function LocalizedTextInput(props, ref) {
-  const locale = useAppLocale();
+  "use no memo";
+  const { locale, catalogVersion } = useLocaleRenderState();
   const { placeholder, accessibilityLabel, accessibilityHint, style, onChangeText, ...rest } = props;
   const numeric = !props.secureTextEntry && ["number-pad", "numeric", "decimal-pad", "phone-pad"].includes(props.keyboardType ?? "");
   return (
@@ -212,23 +225,24 @@ export const LocalizedTextInput = forwardRef<NativeTextInput, TextInputProps>(fu
       ref={ref}
       {...rest}
       onChangeText={numeric && onChangeText ? (value) => onChangeText(normalizeNumericInput(value)) : onChangeText}
-      placeholder={placeholder ? translateUiText(placeholder, locale) : placeholder}
-      accessibilityLabel={accessibilityLabel ? translateUiText(accessibilityLabel, locale) : accessibilityLabel}
-      accessibilityHint={accessibilityHint ? translateUiText(accessibilityHint, locale) : accessibilityHint}
+      placeholder={placeholder ? translateUiText(placeholder, locale, catalogVersion) : placeholder}
+      accessibilityLabel={accessibilityLabel ? translateUiText(accessibilityLabel, locale, catalogVersion) : accessibilityLabel}
+      accessibilityHint={accessibilityHint ? translateUiText(accessibilityHint, locale, catalogVersion) : accessibilityHint}
       style={[isRtlLocale(locale) && !numeric ? rtlText : ltrText, style]}
     />
   );
 });
 
 export const LocalizedPressable = forwardRef<NativeView, PressableProps>(function LocalizedPressable(props, ref) {
-  const locale = useAppLocale();
+  "use no memo";
+  const { locale, catalogVersion } = useLocaleRenderState();
   const { accessibilityLabel, accessibilityHint, ...rest } = props;
   return (
     <NativePressable
       ref={ref}
       {...rest}
-      accessibilityLabel={accessibilityLabel ? translateUiText(accessibilityLabel, locale) : accessibilityLabel}
-      accessibilityHint={accessibilityHint ? translateUiText(accessibilityHint, locale) : accessibilityHint}
+      accessibilityLabel={accessibilityLabel ? translateUiText(accessibilityLabel, locale, catalogVersion) : accessibilityLabel}
+      accessibilityHint={accessibilityHint ? translateUiText(accessibilityHint, locale, catalogVersion) : accessibilityHint}
     />
   );
 });

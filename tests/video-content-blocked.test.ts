@@ -1,8 +1,16 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ENV } from "../server/_core/env";
 import { pollGeminiOmniFlashVideo } from "../server/services/media-providers";
 import { classifyJobFailure, userFacingJobFailure } from "../shared/job-failure";
 
+const originalKey = ENV.geminiApiKey;
+
+beforeEach(() => {
+  ENV.geminiApiKey = "unit-test-key-never-sent-to-network";
+});
+
 afterEach(() => {
+  ENV.geminiApiKey = originalKey;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
