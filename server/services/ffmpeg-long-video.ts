@@ -8,6 +8,8 @@ import { DEFAULT_VIDEO_RESOLUTION, VIDEO_RESOLUTION_SIZE, type VideoResolution }
 export const LONG_VIDEO_WIDTH = VIDEO_RESOLUTION_SIZE[DEFAULT_VIDEO_RESOLUTION].width;
 export const LONG_VIDEO_HEIGHT = VIDEO_RESOLUTION_SIZE[DEFAULT_VIDEO_RESOLUTION].height;
 export const LONG_VIDEO_FPS = 24;
+/** Short dissolve at each join: hides a residual pose mismatch without a long ghosted overlap. */
+export const LONG_VIDEO_JOIN_CROSSFADE_SECONDS = 0.08;
 const AUDIO_RATE = 48_000;
 const MAX_SEGMENT_BYTES = 60 * 1024 * 1024;
 const MAX_FRAME_BYTES = 5 * 1024 * 1024;
@@ -63,8 +65,9 @@ export async function extractLastFrame(video: Buffer): Promise<Buffer> {
     const input = path.join(dir, "segment.mp4");
     const output = path.join(dir, "last.jpg");
     await writeFile(input, video);
-    // `-update 1` keeps overwriting the single image, so the file ends up holding the final frame.
-    await ffmpeg(["-sseof", "-1", "-i", input, "-an", "-update", "1", "-q:v", "2", output], 60_000);
+    // Decode the whole clip and keep overwriting one JPEG so the file holds the true final frame.
+    // Seeking with -sseof can land on a nearby keyframe and send a stale pose to the next sequence.
+    await ffmpeg(["-i", input, "-an", "-q:v", "2", "-update", "1", output], 60_000);
     const frame = await readFile(output);
     if (frame.length === 0 || frame.length > MAX_FRAME_BYTES) throw new Error("La dernière image du segment n’a pas pu être extraite.");
     return frame;
@@ -80,7 +83,7 @@ export async function extractLastFrame(video: Buffer): Promise<Buffer> {
 export async function assembleLongVideo(
   segments: { data: Buffer; seconds: number }[],
   targetSeconds: number,
-  options: { crossfadeSeconds?: number; resolution?: VideoResolution } = {},
+  options: { crossfadeSeconds?: number; resolution?: VideoResolution; trimContinuationStart?: boolean } = {},
 ): Promise<Buffer> {
   if (!segments.length) throw new Error("Aucun segment à assembler.");
   const canvas = VIDEO_RESOLUTION_SIZE[options.resolution ?? DEFAULT_VIDEO_RESOLUTION];
@@ -88,6 +91,7 @@ export async function assembleLongVideo(
     throw new Error("Un segment vidéo est vide ou trop volumineux.");
   }
   const crossfade = Math.max(0, Math.min(options.crossfadeSeconds ?? 0, 1));
+  const trimContinuation = options.trimContinuationStart === true;
   return withTempDir(async (dir) => {
     const normalized: string[] = [];
     for (const [index, segment] of segments.entries()) {
@@ -95,13 +99,17 @@ export async function assembleLongVideo(
       const output = path.join(dir, `norm-${index}.mp4`);
       await writeFile(input, segment.data);
       const { hasAudio } = await probe(input);
+      // Drop the duplicated opening frame of a continuation clip: the previous part already ended on it.
+      const trimFrames = trimContinuation && index > 0 ? 1 : 0;
+      const trimSeconds = trimFrames / LONG_VIDEO_FPS;
       // With a crossfade each joint overlaps, so every part except the last is held a bit longer.
       const length = segment.seconds + (crossfade && index < segments.length - 1 ? crossfade : 0);
-      const video = `[0:v]scale=${canvas.width}:${canvas.height}:force_original_aspect_ratio=decrease,`
+      const video = `[0:v]trim=start_frame=${trimFrames},setpts=PTS-STARTPTS,`
+        + `scale=${canvas.width}:${canvas.height}:force_original_aspect_ratio=decrease,`
         + `pad=${canvas.width}:${canvas.height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${LONG_VIDEO_FPS},format=yuv420p,`
         + `tpad=stop_mode=clone:stop_duration=${length}[v]`;
       const audio = hasAudio
-        ? `[0:a]aresample=${AUDIO_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,apad[a]`
+        ? `[0:a]atrim=start=${trimSeconds},asetpts=PTS-STARTPTS,aresample=${AUDIO_RATE}:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,apad[a]`
         : `[1:a]aformat=sample_fmts=fltp:channel_layouts=stereo[a]`;
       await ffmpeg([
         "-i", input,
@@ -110,7 +118,7 @@ export async function assembleLongVideo(
         "-map", "[v]", "-map", "[a]", "-t", String(length),
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-maxrate", "4M", "-bufsize", "8M",
         "-r", String(LONG_VIDEO_FPS), "-c:a", "aac", "-b:a", "160k", "-ar", String(AUDIO_RATE), "-ac", "2",
-        "-map_metadata", "-1", "-movflags", "+faststart", output,
+        "-fps_mode", "cfr", "-map_metadata", "-1", "-movflags", "+faststart", output,
       ]);
       normalized.push(output);
     }
@@ -127,14 +135,15 @@ export async function assembleLongVideo(
         const nextVideo = `[vx${index}]`;
         const nextAudio = `[ax${index}]`;
         parts.push(`${videoLabel}[${index}:v]xfade=transition=fade:duration=${crossfade}:offset=${offset}${nextVideo}`);
-        parts.push(`${audioLabel}[${index}:a]acrossfade=d=${crossfade}${nextAudio}`);
+        parts.push(`${audioLabel}[${index}:a]acrossfade=d=${crossfade}:c1=tri:c2=tri${nextAudio}`);
         videoLabel = nextVideo;
         audioLabel = nextAudio;
       }
       await ffmpeg([
         ...inputs, "-filter_complex", parts.join(";"), "-map", videoLabel, "-map", audioLabel,
         "-t", String(targetSeconds), "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-maxrate", "4M", "-bufsize", "8M",
-        "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", joined,
+        "-r", String(LONG_VIDEO_FPS), "-fps_mode", "cfr",
+        "-c:a", "aac", "-b:a", "160k", "-ar", String(AUDIO_RATE), "-ac", "2", "-movflags", "+faststart", joined,
       ], STEP_TIMEOUT_MS * 2);
     } else {
       const list = path.join(dir, "list.txt");

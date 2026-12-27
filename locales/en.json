@@ -1532,5 +1532,7 @@
   "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Voix IA + musique », sa mélodie exacte est conservée et une nouvelle voix est mixée par-dessus avec vos paroles.": "Import a reference song (MP3 or M4A, 8 MB max): with “AI voice + music”, its exact melody is kept and a new voice is mixed over it with your lyrics.",
   "Impossible d’ouvrir les fichiers audio. Vérifiez les autorisations et réessayez.": "Could not open audio files. Check permissions and try again.",
   "Voix du serveur": "Server voice",
+  "Voix arabe": "Arabic voice",
+  "Voix française": "French voice",
   "Voix IA + musique : une voix du serveur (Arabe ou Français) chante vos paroles de façon fluide et mélodique, sans ralentissement.": "AI voice + music: a server voice (Arabic or French) sings your lyrics smoothly and melodically, without slowing down."
 }

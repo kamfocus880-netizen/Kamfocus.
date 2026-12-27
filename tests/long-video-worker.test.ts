@@ -17,6 +17,22 @@ vi.mock("../server/services/ffmpeg-long-video", async (importOriginal) => ({
   extractLastFrame: vi.fn(async () => Buffer.from("jpeg-last-frame")),
   assembleLongVideo: vi.fn(async () => Buffer.from("assembled-mp4")),
 }));
+vi.mock("../server/services/video-continuity-reminder", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../server/services/video-continuity-reminder")>();
+  return {
+    ...original,
+    remindVideoContinuity: vi.fn(async (input: { fullPrompt: string; index: number; count: number; continuityFrame?: Buffer }) => ({
+      reminder: original.fallbackContinuityReminder({
+        bible: original.extractCharacterBible(input.fullPrompt),
+        index: input.index,
+        count: input.count,
+        continuityFrameAttached: Boolean(input.continuityFrame?.length),
+      }),
+      bible: original.extractCharacterBible(input.fullPrompt),
+      usedModel: false,
+    })),
+  };
+});
 
 import { getDb } from "../server/db";
 import { StorageUnavailableError, storagePut } from "../server/storage";
@@ -100,10 +116,13 @@ describe("orchestration des vidéos longues (fournisseur simulé)", () => {
     const second = starts[1].input as { type: string; mime_type?: string; text?: string }[];
     expect(second.at(-2)).toMatchObject({ type: "image", mime_type: "image/jpeg" });
     expect(second.at(-1)?.text).toContain("starting frame of this part");
+    expect(second.at(-1)?.text).toContain("Character and visual continuity lock");
+    expect(second.at(-1)?.text).toContain("same pose");
     expect(extractLastFrame).toHaveBeenCalledTimes(1); // not for the final segment
     expect(assembleLongVideo).toHaveBeenCalledTimes(1);
     expect(vi.mocked(assembleLongVideo).mock.calls[0][1]).toBe(30);
     expect(vi.mocked(assembleLongVideo).mock.calls[0][0].map((part) => part.seconds)).toEqual([15, 15]);
+    expect(vi.mocked(assembleLongVideo).mock.calls[0][2]).toMatchObject({ trimContinuationStart: true });
     expect(h.deps.saveCompletedMedia).toHaveBeenCalledTimes(1);
     expect(h.deps.failJob).not.toHaveBeenCalled();
     expect(longVideoProgress(h.row.requestPayload)).toEqual({ segmentsDone: 2, segmentCount: 2 });
@@ -137,7 +156,7 @@ describe("orchestration des vidéos longues (fournisseur simulé)", () => {
     expect(second).toContain("Do not restart the description from its beginning");
   });
 
-  it("15 s + photo de référence : le segment suivant n’envoie pas la dernière image (interpolation limitée à 10 s)", async () => {
+  it("15 s + photo de référence : le segment suivant envoie la dernière image seule (pas d’interpolation à 2 images)", async () => {
     const { loadVideoReferences } = await import("../server/services/video-references");
     vi.mocked(loadVideoReferences).mockResolvedValue([{ data: Buffer.from("ref-jpeg"), contentType: "image/jpeg" }]);
     const h = harness();
@@ -159,9 +178,15 @@ describe("orchestration des vidéos longues (fournisseur simulé)", () => {
     const images = (body: Record<string, unknown>) => (body.input as { type: string }[]).filter((part) => part.type === "image");
     expect(images(starts[0])).toHaveLength(1);
     expect(images(starts[1])).toHaveLength(1);
+    const firstImage = (starts[0].input as { type: string; data?: string }[]).find((part) => part.type === "image");
+    const secondImage = (starts[1].input as { type: string; data?: string }[]).find((part) => part.type === "image");
+    expect(firstImage?.data).toBe(Buffer.from("ref-jpeg").toString("base64"));
+    expect(secondImage?.data).toBe(Buffer.from("stored:" + h.state().segments[0].frameKey).toString("base64"));
     const text = (starts[1].input as { type: string; text?: string }[]).at(-1)?.text ?? "";
-    expect(text).toContain("There is no ending keyframe");
-    expect(text).not.toContain("starting frame of this part");
+    expect(text).toContain("starting frame of this part");
+    expect(text).toContain("Continuity-frame identity lock");
+    expect(text).toContain("Character and visual continuity lock");
+    expect(text).not.toContain("There is no ending keyframe");
     expect(h.deps.failJob).not.toHaveBeenCalled();
   });
 
@@ -401,8 +426,11 @@ describe("vidéos longues : nouvelle tentative de résolution puis canevas uniqu
     for (const text of texts) {
       expect(text).toContain("Réaliste 3D cinématique, style Unreal Engine");
       expect(text).toContain("STYLE VISUEL :");
+      expect(text).toContain("Character and visual continuity lock");
       expect(text).not.toContain("This part covers seconds");
     }
+    expect(texts[1]).toContain("KAM s’agenouille");
+    expect(h.state().characterBible).toContain("Réaliste 3D cinématique");
     expect(h.deps.saveCompletedMedia).toHaveBeenCalledTimes(1);
   });
 });

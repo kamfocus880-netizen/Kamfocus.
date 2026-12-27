@@ -1,10 +1,11 @@
 /**
  * Long videos (> 15 s, up to 120 s): one generation job whose request payload carries the state
- * of every segment. Segments are generated one after another. When there is no user reference,
- * the previous part’s last still is sent as the single starting frame (valid up to 15 s). When
- * the user also attached reference images, that still is only sent for clips of 10 s or less:
- * two images are treated as first/last-frame interpolation (max 10 s). Longer clips keep the
- * character references only and continue by prompt, then FFmpeg joins the parts.
+ * of every segment. Segments are generated one after another. The previous part’s last still is
+ * always sent as the continuity image (valid up to 15 s as a single starting frame). User
+ * reference photos travel with that still only for clips of 10 s or less, because two images on
+ * an 11–15 s clip can be treated as first/last-frame interpolation. Before every sequence an AI
+ * reminder restates the canonical character bible and the pose/camera/action to continue from,
+ * with a deterministic fallback if Gemini text is unavailable. FFmpeg then joins the parts.
  *
  * Resumable by design: every transition is persisted before the next provider call, a completed
  * segment is stored and never generated again, and a crash mid-start is not resubmitted blindly.
@@ -15,16 +16,18 @@ import { getDb } from "../db";
 import { storagePut } from "../storage";
 import { ProviderError, pollGeminiOmniFlashVideo, startGeminiOmniFlashVideo } from "./media-providers";
 import { loadVideoReferences } from "./video-references";
-import { assembleLongVideo, extractLastFrame } from "./ffmpeg-long-video";
+import { assembleLongVideo, extractLastFrame, LONG_VIDEO_JOIN_CROSSFADE_SECONDS } from "./ffmpeg-long-video";
 import { assembleVideoWithMusic } from "./ffmpeg-assembly";
 import { loadVideoMusic } from "./video-music";
 import type { StoredVideoMusic } from "../../shared/video-music";
 import { logResolutionFallback, preferredVideoResolution, resolutionRetryTarget, type VideoResolution } from "./video-resolution";
 import { rewriteVideoPromptForSafety, VIDEO_CONTENT_BLOCKED_FINAL_MESSAGE } from "./video-prompt-safety";
 import { MAX_GEMINI_OMNI_WAIT_MS, MAX_VIDEO_ATTEMPTS, geminiRetryDelayMs } from "./video-job-policy";
-import { isValidSegmentPlan, planVideoSegments, segmentContinuityPrompt, segmentScenePrompt, shouldAttachContinuityFrame } from "../../shared/video-segments";
+import { isValidSegmentPlan, planVideoSegments, segmentContinuityPrompt, segmentScenePrompt, shouldAttachContinuityFrame, shouldSendUserReferencesWithContinuity } from "../../shared/video-segments";
 import { videoPromptWithReferences, VIDEO_MAX_REFERENCES, type StoredVideoReference } from "../../shared/video-inspiration";
 import { videoPromptWithOriginalDialogue } from "../../shared/video-dialogue";
+import { appendContinuityReminder } from "../../shared/video-character-bible";
+import { remindVideoContinuity } from "./video-continuity-reminder";
 
 export const LONG_VIDEO_POLL_MS = 10_000;
 /** Whole-job budget: each segment may use the single-clip wait plus some retry time. */
@@ -53,6 +56,8 @@ export type LongVideoState = {
   /** Once set to 720p after a fallback (or if forced by env), remaining segments use 720p. */
   videoResolution?: VideoResolution;
   resolutionFallbackUsed?: boolean;
+  /** Canonical character bible reused by every later sequence reminder. */
+  characterBible?: string;
 };
 
 export type LongVideoRequest = {
@@ -143,7 +148,11 @@ export async function processLongVideoJob(job: Job, project: Project, request: L
       }
       const canvas: VideoResolution = state.segments.some((segment) => segment.resolution === "720p") || state.videoResolution === "720p"
         ? "720p" : "360p";
-      let assembled = await assembleLongVideo(parts, total, { resolution: canvas });
+      let assembled = await assembleLongVideo(parts, total, {
+        resolution: canvas,
+        crossfadeSeconds: LONG_VIDEO_JOIN_CROSSFADE_SECONDS,
+        trimContinuationStart: true,
+      });
       if (request.backgroundMusic) {
         const musicBytes = await loadVideoMusic(job.userId, job.id, request.backgroundMusic);
         assembled = await assembleVideoWithMusic(assembled, musicBytes);
@@ -197,16 +206,31 @@ export async function processLongVideoJob(job: Job, project: Project, request: L
       await persist({ delayMs: Math.min(120_000, 5_000 * 2 ** segment.errors), label: `${part} : nouvelle tentative prévue.` });
       return;
     }
-    const usedReferences = continuityFrame ? references.slice(0, VIDEO_MAX_REFERENCES - 1) : references;
+    const sendUserReferences = !continuityFrame || shouldSendUserReferencesWithContinuity(segment.seconds, references.length);
+    const usedReferences = sendUserReferences
+      ? (continuityFrame ? references.slice(0, VIDEO_MAX_REFERENCES - 1) : references)
+      : [];
     // Multi-scene scripts are split so each part only receives its own scenes (shared style kept on every part).
     const scenePrompt = segmentScenePrompt(request.prompt, index, count);
-    const prompt = videoPromptWithOriginalDialogue(segmentContinuityPrompt(
-      videoPromptWithReferences(scenePrompt.prompt, usedReferences.length, { opensVideo: index === 0 }), index, count, {
+    const continuity = await remindVideoContinuity({
+      fullPrompt: request.prompt,
+      segmentPrompt: scenePrompt.prompt,
+      index,
+      count,
+      continuityFrame: continuityFrame?.data,
+      previousBible: state.characterBible,
+    });
+    if (continuity.bible) state.characterBible = continuity.bible;
+    const prompt = videoPromptWithOriginalDialogue(appendContinuityReminder(segmentContinuityPrompt(
+      videoPromptWithReferences(scenePrompt.prompt, usedReferences.length, {
+        opensVideo: index === 0,
+        continuityFrame: Boolean(continuityFrame) && usedReferences.length === 0,
+      }), index, count, {
         continuityFrameAttached: Boolean(continuityFrame),
         referenceCount: usedReferences.length,
         segmentSeconds: state.segments.map((item) => item.seconds),
         scenesPartitioned: scenePrompt.partitioned,
-      }));
+      }), continuity.reminder));
 
     const resolution = state.videoResolution ?? preferredVideoResolution();
     segment.status = "starting";

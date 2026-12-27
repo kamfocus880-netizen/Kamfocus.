@@ -1532,5 +1532,7 @@
   "Importez une chanson de référence (MP3 ou M4A, 8 Mo max) : avec « Voix IA + musique », sa mélodie exacte est conservée et une nouvelle voix est mixée par-dessus avec vos paroles.": "استورد أغنية مرجعية (MP3 أو M4A، بحد أقصى 8 ميغابايت): مع «صوت الذكاء الاصطناعي + موسيقى» يتم الاحتفاظ بلحنها كما هو ويُمزج صوت جديد فوقه مع كلماتك.",
   "Impossible d’ouvrir les fichiers audio. Vérifiez les autorisations et réessayez.": "تعذّر فتح ملفات الصوت. تحقّق من الأذونات وحاول مجدداً.",
   "Voix du serveur": "صوت الخادم",
+  "Voix arabe": "صوت عربي",
+  "Voix française": "صوت فرنسي",
   "Voix IA + musique : une voix du serveur (Arabe ou Français) chante vos paroles de façon fluide et mélodique, sans ralentissement.": "صوت ذكاء اصطناعي + موسيقى: يغني صوت من الخادم (عربي أو فرنسي) كلماتك بسلاسة ولحن جميل دون بطء."
 }

@@ -18,7 +18,7 @@ import { loadVideoMusic } from "./video-music";
 import type { StoredVideoMusic } from "../../shared/video-music";
 import { loadMusicReferences } from "./music-references";
 import type { StoredMusicReference } from "../../shared/music-references";
-import { isLongVideoDuration, type VideoRequestDurationSeconds } from "../../shared/video-duration";
+import { DEFAULT_VIDEO_DURATION_SECONDS, isLongVideoDuration, MAX_SINGLE_CLIP_SECONDS, type VideoRequestDurationSeconds, type VideoResolution } from "../../shared/video-duration";
 import { processLongVideoJob } from "./long-video";
 import { preparePhotoEditInput, preparePhotoEditOriginal, loadPhotoEditImages } from "./photo-edit";
 import type { PhotoEditMode, StoredPhotoEditReference } from "../../shared/photo-edit";
@@ -45,9 +45,11 @@ import {
   geminiWaitStartedAt,
   refundPendingMessage,
 } from "./video-job-policy";
-import { DEFAULT_VIDEO_DURATION_SECONDS, type VideoResolution } from "../../shared/video-duration";
 import { logResolutionFallback, preferredVideoResolution, resolutionRetryTarget } from "./video-resolution";
 import { rewriteVideoPromptForSafety, VIDEO_CONTENT_BLOCKED_FINAL_MESSAGE } from "./video-prompt-safety";
+import { appendContinuityReminder } from "../../shared/video-character-bible";
+import { remindVideoContinuity } from "./video-continuity-reminder";
+import { parseMultiSceneScript } from "../../shared/video-segments";
 
 const MAX_ATTEMPTS = MAX_VIDEO_ATTEMPTS;
 const VIDEO_POLL_MS = 10_000;
@@ -335,8 +337,20 @@ export async function processClaimedJob(job: typeof generationJobs.$inferSelect)
             label: "Votre vidéo commence.",
           }, async () => {
             const resolution = request.videoResolution ?? preferredVideoResolution();
+            const durationSeconds = request.durationSeconds ?? DEFAULT_VIDEO_DURATION_SECONDS;
+            const needsContinuityReminder = !sourceVideo && (
+              durationSeconds >= MAX_SINGLE_CLIP_SECONDS || Boolean(parseMultiSceneScript(request.prompt))
+            );
+            const remindedPrompt = needsContinuityReminder
+              ? appendContinuityReminder(request.prompt, (await remindVideoContinuity({
+                fullPrompt: request.prompt,
+                segmentPrompt: request.prompt,
+                index: 0,
+                count: 1,
+              })).reminder)
+              : request.prompt;
             try {
-              return await startGeminiOmniFlashVideo(request.prompt, resolution, references, sourceVideo, request.durationSeconds ?? DEFAULT_VIDEO_DURATION_SECONDS);
+              return await startGeminiOmniFlashVideo(remindedPrompt, resolution, references, sourceVideo, durationSeconds);
             } catch (error) {
               const retryResolution = error instanceof ProviderError
                 ? resolutionRetryTarget(resolution, request.resolutionFallbackUsed === true, error)
@@ -345,7 +359,7 @@ export async function processClaimedJob(job: typeof generationJobs.$inferSelect)
                 logResolutionFallback("Video", `job ${job.id} HTTP ${(error as ProviderError).status}`, retryResolution);
                 request.videoResolution = retryResolution;
                 request.resolutionFallbackUsed = true;
-                return await startGeminiOmniFlashVideo(request.prompt, retryResolution, references, sourceVideo, request.durationSeconds ?? DEFAULT_VIDEO_DURATION_SECONDS);
+                return await startGeminiOmniFlashVideo(remindedPrompt, retryResolution, references, sourceVideo, durationSeconds);
               }
               throw error;
             }

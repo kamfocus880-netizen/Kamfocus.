@@ -32,13 +32,19 @@ export function isValidSegmentPlan(plan: readonly number[], totalSeconds: number
 /**
  * Gemini treats two input images as first/last-frame interpolation, which is limited to 10 s
  * and returns INVALID_ARGUMENT above that. A single starting or reference image is valid up to 15 s.
- * So a user reference plus the previous last frame cannot be sent together when the clip is 11–15 s.
+ * Continuation always attaches the previous last frame (valid up to 15 s as a single image).
+ * User reference photos travel with that still only when the clip is 10 s or shorter.
  */
 export const MAX_TWO_IMAGE_SECONDS = 10;
 
-export function shouldAttachContinuityFrame(seconds: number, referenceCount: number): boolean {
+export function shouldAttachContinuityFrame(seconds: number, _referenceCount = 0): boolean {
+  return Number.isInteger(seconds) && seconds >= MIN_SEGMENT_SECONDS && seconds <= MAX_SEGMENT_SECONDS;
+}
+
+/** True when user photos can be sent together with the previous last frame without interpolation. */
+export function shouldSendUserReferencesWithContinuity(seconds: number, referenceCount: number): boolean {
+  if (referenceCount <= 0) return false;
   if (!Number.isInteger(seconds) || seconds < MIN_SEGMENT_SECONDS || seconds > MAX_SEGMENT_SECONDS) return false;
-  if (referenceCount <= 0) return true;
   return seconds <= MAX_TWO_IMAGE_SECONDS;
 }
 
@@ -77,16 +83,16 @@ export function segmentContinuityPrompt(prompt: string, index: number, count: nu
     start = `This part opens the video: it starts at second 0 exactly on the first action of the description, already in progress, with no ${VIDEO_NO_INTRO_LIST}.`;
   } else if (frameAttached && referenceCount > 0) {
     // Two or more images: never describe them as first/last keyframes (that mode is capped at 10 s).
-    start = "The first attached image(s) are character or scene references, not starting or ending keyframes. The last attached image shows where the previous part ended: continue the action from that situation (same framing, subject positions, lighting and style). These images are references, not first and last keyframes. Do not interpolate between two keyframes.";
+    start = "The first attached image(s) are character or scene references, not starting or ending keyframes. The last attached image shows where the previous part ended: continue the action from that exact pose, limb positions, facing direction, camera path and speed (same framing, subject positions, lighting and style). These images are references, not first and last keyframes. Do not interpolate between two keyframes. Do not freeze, jump-cut or reset the motion at the start.";
   } else if (frameAttached) {
-    start = "The attached image is the starting frame of this part (the last still of the previous part): start from that exact frame (same framing, subject positions, lighting, colours and camera motion) and continue the action seamlessly. Do not show the image as a still, and add no intro, fade, title or cut at the start. Do not treat it as an ending keyframe.";
+    start = "The attached image is the starting frame of this part (the last still of the previous part): start from that exact frame (same pose, limb positions, facing direction, framing, subject positions, lighting, colours and camera motion already in progress) and continue the action seamlessly. Do not show the image as a still, and add no intro, fade, title, freeze or cut at the start. Do not treat it as an ending keyframe. Do not reverse direction or restart the movement.";
   } else {
-    start = "Continue the same story, place, characters, outfits, lighting and style as the previous part. There is no ending keyframe. Do not interpolate between two keyframes.";
+    start = "Continue the same story, place, characters, outfits, pose, camera path, lighting and style as the previous part. There is no ending keyframe. Do not interpolate between two keyframes. Do not freeze, jump-cut or reset the motion.";
   }
   const end = index === count - 1
     ? "This is the final part: bring the action to a natural ending."
     : "Do not end with a fade, title card, freeze or conclusion; the action continues in the next part.";
-  return `${prompt}\n\nContinuity instructions (English): ${position}${window} ${start}${index > 0 ? noRestart : ""} ${end} Keep the same characters, setting, style and ambient audio throughout.`;
+  return `${prompt}\n\nContinuity instructions (English): ${position}${window} ${start}${index > 0 ? noRestart : ""} ${end} Keep the same characters, faces, ages, hair, clothing, props, setting, style, motion and ambient audio throughout.`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -218,7 +224,7 @@ export function sceneRangeForSegment(sceneCount: number, index: number, count: n
 }
 
 export const SEGMENT_SCENE_CONTINUATION =
-  "Continue directly from the last frame of the previous segment. Depict ONLY the scenes below — do NOT restart or repeat earlier scenes. Keep exact same characters, clothing, and visual style.";
+  "Continue directly from the last frame of the previous segment. Depict ONLY the scenes below — do NOT restart or repeat earlier scenes. Keep exact same characters, faces, ages, hair, clothing, props, pose, camera path and visual style. Continue the motion already in progress: no freeze, jump-cut or direction reset.";
 
 export type SegmentScenePrompt = {
   prompt: string;

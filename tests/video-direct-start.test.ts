@@ -96,7 +96,7 @@ describe("la vidéo commence directement par la demande de l’utilisateur (seco
     expect(part2).toContain("This part covers seconds 15 to 30 of the 30-second video");
     expect(part2).toContain("Do not restart the description from its beginning");
     expect(part2).toContain("do not repeat actions already shown in the previous part(s)");
-    expect(part2).toContain("no intro, fade, title or cut at the start");
+    expect(part2).toContain("no intro, fade, title, freeze or cut at the start");
   });
 
   it("première partie d’une longue vidéo : démarre à la seconde 0 sur la première action, sans ouverture inventée", () => {

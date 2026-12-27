@@ -69,13 +69,17 @@ export const VIDEO_FACE_FOCUS_INSTRUCTION = "\n\nFace focus and framing (English
 export type VideoReferencePromptOptions = VideoDirectStartOptions & {
   /** False for a continuation part of a long video: it must not restart from the opening of the description. */
   opensVideo?: boolean;
+  /** True when the previous part's last frame is the only attached image (11–15 s continuation). */
+  continuityFrame?: boolean;
 };
 
 /** The user's description comes first and verbatim; the direct-start rule follows it immediately. */
 export function videoPromptWithReferences(prompt: string, count: number, options: VideoReferencePromptOptions = {}): string {
   const identityInstructions = count
     ? `\n\nReference identity instructions (English): Use the ${count} attached image(s) as the canonical visual references for the subject(s) they depict. When image 1 contains the main character, use it as the primary identity anchor. Keep each character's face shape, eye spacing, nose, mouth, skin tone, hair, age cues, distinctive marks, proportions and clothing as consistent as possible across every frame. Associate each reference only with its matching subject; never merge, swap or invent identities. Do not paste a static face onto a moving body. Still images define appearance, not motion, and are never shown as an opening still or title frame.${VIDEO_FACE_LOCK_INSTRUCTION}${VIDEO_FACE_FOCUS_INSTRUCTION}`
-    : "";
+    : options.continuityFrame
+      ? `\n\nContinuity-frame identity lock (English, highest priority): the attached image is the last frame of the previous sequence and the canonical appearance of every character currently on screen. Keep the exact same faces, ages, hair, skin tone, clothing, body proportions and props. Continue the pose and motion already visible in that frame. Do not recast, restyle or freeze the characters.${VIDEO_FACE_LOCK_INSTRUCTION}`
+      : "";
   const motionInstructions = "\n\nTemporal motion instructions (English): Animate actions continuously and coherently from frame to frame. Follow the action order, direction, pose changes, speed and timing described above; keep subject movement consistent with camera movement. Avoid lag, temporal drift, jitter, teleporting, frozen or duplicated limbs, ghosting, motion trails and abrupt speed changes. Keep pacing consistent within the requested duration, with no added pauses unless requested. A fixed image guides appearance only; provide a source video when an existing movement or exact timing must be matched.";
   const directStart = options.opensVideo === false ? "" : videoDirectStartInstruction(options);
   return `${prompt}${directStart}${identityInstructions}${motionInstructions}`;
