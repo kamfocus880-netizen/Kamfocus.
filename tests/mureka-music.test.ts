@@ -256,7 +256,7 @@ describe("chanson de référence audio : Mureka Remix", () => {
     expect(find(calls, "/v1/lyrics/generate")).toBeDefined();
     const remix = find(calls, "/v1/song/remix")!.body!;
     expect(String(remix.lyrics)).toContain("Paroles générées automatiquement");
-    expect(String(remix.prompt)).toContain("Additional user note");
+    expect(String(remix.prompt)).toContain("User note");
     expect(String(remix.prompt)).toContain("voix féminine");
   }, 30_000);
 
@@ -757,9 +757,10 @@ describe("paroles arabes chantées uniquement en arabe", () => {
     const stanzas = restored.split("\n\n");
     expect(stanzas.length).toBeGreaterThanOrEqual(4);
     const chorus = "يا إيلاف ديور\nحفرتي إسمك في حياتي\nفي تيك توك في آلاف الناس\nلكن إنتي براكي، إنتي غير\nشكراً على القوّة، شكراً على المحبّة\nالله يعوّضك أضعاف كل يوم\nيا إيلاف ديور\nمحفورة في قلبي طول العمر";
-    expect(stanzas.filter((stanza) => stanza === chorus)).toHaveLength(2);
-    expect(restored).not.toMatch(/\[/);
-    const words = (text: string) => text.split(/\s+/).filter(Boolean);
+    expect(stanzas.filter((stanza) => stanza.replace(/^\[[^\]]+\]\n/, "") === chorus)).toHaveLength(2);
+    expect(restored).toMatch(/\[Chorus\]/);
+    expect(restored).toMatch(/\[Verse/);
+    const words = (text: string) => text.replace(/\[[^\]]*\]/g, " ").split(/\s+/).filter(Boolean);
     expect(words(restored)).toEqual(words(block));
     // Des paroles déjà structurées ne sont pas modifiées.
     expect(restoreArabicStanzas(withBlank)).toBe(withBlank);
@@ -828,6 +829,8 @@ describe("voix serveur arabe et français sans ralentissement", () => {
     expect(detectVocalLanguage("وقت اللايف يفتح في وجوه كتار", "")).toBe("ar");
     expect(detectVocalLanguage("Hello world", "", "fr")).toBe("fr");
     expect(detectVocalLanguage("Hello world", "", "ar")).toBe("ar");
+    expect(detectVocalLanguage("You are my love and I will sing this song with you tonight", "")).toBe("en");
+    expect(detectVocalLanguage("আমি তোমাকে ভালোবাসি এই গান তোমার জন্য", "")).toBe("bn");
   });
 
   it("applique un verrou vocal français et arabe avec tempo naturel (sans ralentissement)", () => {

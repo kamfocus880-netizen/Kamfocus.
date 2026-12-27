@@ -19,7 +19,8 @@ import { adminProcedure, generationProcedure, publicProcedure, router, verifiedP
 import { storageGetClientUrl } from "./storage";
 import { createFingerprint } from "./services/fingerprint";
 import { huggingFaceEditModel, huggingFaceImageModel, GEMINI_OMNI_FLASH_MODEL, LYRIA_MODEL } from "./services/media-providers";
-import { murekaMusicModel, type MusicVoiceGender, type MusicVoiceLanguage } from "./services/mureka-music";
+import { type MusicVoiceGender, type MusicVoiceLanguage } from "./services/mureka-music";
+import { studioMusicProviderHint } from "./services/hybrid-music";
 import { createVideoComposition } from "./services/media-service";
 import { AppReleaseError, publishAppUpdate, readAppRelease } from "./services/app-release";
 import { MAX_VERSION_CODE, SEMVER_PATTERN, isSafeApkUrl } from "../shared/app-update";
@@ -325,8 +326,13 @@ async function createJob(input: {
   const projectId = stableId("project");
   const jobId = stableId("job");
   const fingerprint = createFingerprint();
-  const provider = input.kind === "image" ? "huggingface" : input.kind === "music" && ENV.murekaApiKey ? "mureka" : "google-gemini";
-  const model = input.model ?? (input.kind === "image" ? huggingFaceImageModel() : input.kind === "video" ? GEMINI_OMNI_FLASH_MODEL : ENV.murekaApiKey ? murekaMusicModel() : LYRIA_MODEL);
+  const musicHint = input.kind === "music" ? studioMusicProviderHint({
+    instrumental: input.musicInstrumental,
+    hasReference: Boolean(input.musicReferenceAudio),
+    language: input.musicVoiceLanguage && input.musicVoiceLanguage !== "auto" ? input.musicVoiceLanguage : undefined,
+  }) : null;
+  const provider = input.kind === "image" ? "huggingface" : input.kind === "music" ? musicHint!.provider : "google-gemini";
+  const model = input.model ?? (input.kind === "image" ? huggingFaceImageModel() : input.kind === "video" ? GEMINI_OMNI_FLASH_MODEL : musicHint?.model ?? LYRIA_MODEL);
   if (input.idempotencyKey) {
     const existing = await getUserJob(input.userId, jobId);
     if (existing) return { jobId: existing.id, projectId: existing.projectId };
@@ -942,7 +948,7 @@ export const appRouter = router({
       prompt: z.string().trim().max(3_000).default(""),
       lyrics: z.string().trim().max(5_000).optional(),
       instrumental: z.boolean().optional(),
-      voiceLanguage: z.enum(["auto", "ar", "fr"]).optional(),
+      voiceLanguage: z.enum(["auto", "ar", "fr", "en", "bn"]).optional(),
       voiceGender: z.enum(["auto", "male", "female"]).optional(),
       referenceAudio: videoMusicInputSchema.optional(),
       /** « Ma voix + mélodie » : voix réelle de l’utilisateur (enregistrée au micro ou importée). */
