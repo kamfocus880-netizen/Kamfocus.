@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SEGMENT_SCENE_CONTINUATION, isValidSegmentPlan, parseMultiSceneScript, planVideoSegments, segmentContinuityPrompt, segmentScenePrompt, shouldAttachContinuityFrame } from "../shared/video-segments";
+import { SEGMENT_SCENE_CONTINUATION, isValidSegmentPlan, parseMultiSceneScript, planVideoSegments, segmentContinuityPrompt, segmentScenePrompt, shouldAttachContinuityFrame, shouldSendUserReferencesWithContinuity } from "../shared/video-segments";
+import { extractCharacterBible, fallbackContinuityReminder } from "../shared/video-character-bible";
 import { LONG_VIDEO_DURATION_OPTIONS, VIDEO_REQUEST_DURATION_OPTIONS, isLongVideoDuration, videoRequestDurationSchema } from "../shared/video-duration";
 import { videoCreditsForDuration } from "../shared/pricing";
 
@@ -39,13 +40,17 @@ describe("découpage des vidéos longues", () => {
     expect(videoRequestDurationSchema.safeParse(100).success).toBe(false);
   });
 
-  it("n’attache la dernière image avec des références que jusqu’à 10 s", () => {
+  it("attache toujours la dernière image de continuité, et n’ajoute les photos utilisateur que jusqu’à 10 s", () => {
     expect(shouldAttachContinuityFrame(15, 0)).toBe(true);
-    expect(shouldAttachContinuityFrame(15, 1)).toBe(false);
+    expect(shouldAttachContinuityFrame(15, 1)).toBe(true);
     expect(shouldAttachContinuityFrame(10, 1)).toBe(true);
-    expect(shouldAttachContinuityFrame(12, 2)).toBe(false);
+    expect(shouldAttachContinuityFrame(12, 2)).toBe(true);
     expect(shouldAttachContinuityFrame(8, 1)).toBe(true);
     expect(shouldAttachContinuityFrame(2, 0)).toBe(false);
+    expect(shouldSendUserReferencesWithContinuity(15, 1)).toBe(false);
+    expect(shouldSendUserReferencesWithContinuity(10, 1)).toBe(true);
+    expect(shouldSendUserReferencesWithContinuity(12, 2)).toBe(false);
+    expect(shouldSendUserReferencesWithContinuity(8, 0)).toBe(false);
   });
 
   it("ajoute les consignes de continuité selon la position du segment et les images réellement envoyées", () => {
@@ -64,6 +69,7 @@ describe("découpage des vidéos longues", () => {
     const promptOnly = segmentContinuityPrompt("Une scène", 1, 3, { continuityFrameAttached: false, referenceCount: 1 });
     expect(promptOnly).toContain("There is no ending keyframe");
     expect(promptOnly).not.toContain("last attached image");
+    expect(withFrame).toContain("same pose, limb positions, facing direction");
     expect(segmentContinuityPrompt("Une scène", 2, 3)).toContain("final part");
   });
 });
@@ -85,6 +91,30 @@ FUITE : Plus loin dans la forêt, les 5 autres filles retrouvent les 2 hommes ma
 POURSUITE : KAM, portant toujours Focus évanouie dans ses bras, entend le moteur de la voiture s'éloigner. Il tente de les suivre, mais sa grande taille et sa démarche lourde ne lui permettent pas de courir vite. Il s'arrête au bord de la forêt, regarde la voiture disparaître, puis baisse les yeux vers Focus dans ses bras.
 
 STYLE VISUEL : Réaliste simple, textures correctes, mouvements de caméra fluides (travelling avant, plans larges, gros plans émotionnels), éclairage dramatique simple, sons ambiants de forêt, musique orchestrale mystérieuse, palette de couleurs verts profonds, bruns terreux et touches de bleu lumineux autour de la médaille. Rythme cinématographique lent.`;
+
+describe("bible personnage pour les séquences suivantes", () => {
+  it("extrait les descriptions d’apparence de tout l’épisode, y compris celles de la première scène", () => {
+    const bible = extractCharacterBible(EPISODE_7);
+    expect(bible).toContain("cheveux rouges");
+    expect(bible).toContain("Focus");
+    expect(bible).toContain("œil unique");
+    expect(bible).toContain("STYLE VISUEL");
+    expect(bible).not.toMatch(/^INTRODUCTION\s*:/m);
+  });
+
+  it("le rappel de repli verrouille personnages, pose et mouvement pour une suite", () => {
+    const reminder = fallbackContinuityReminder({
+      bible: extractCharacterBible(EPISODE_7),
+      index: 1,
+      count: 3,
+      continuityFrameAttached: true,
+    });
+    expect(reminder).toContain("Canonical character bible");
+    expect(reminder).toContain("cheveux rouges");
+    expect(reminder).toContain("same pose");
+    expect(reminder).toContain("Do not freeze, jump-cut");
+  });
+});
 
 const headingsOf = (text: string, labels: readonly string[]) => labels.filter((label) => text.includes(`${label} :`));
 

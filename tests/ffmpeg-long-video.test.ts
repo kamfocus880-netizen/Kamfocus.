@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { LONG_VIDEO_FPS, LONG_VIDEO_HEIGHT, LONG_VIDEO_WIDTH, assembleLongVideo, extractLastFrame } from "../server/services/ffmpeg-long-video";
+import { LONG_VIDEO_FPS, LONG_VIDEO_HEIGHT, LONG_VIDEO_JOIN_CROSSFADE_SECONDS, LONG_VIDEO_WIDTH, assembleLongVideo, extractLastFrame } from "../server/services/ffmpeg-long-video";
 
 const ffmpeg = process.env.FFMPEG_PATH?.trim() || "ffmpeg";
 const ffprobe = process.env.FFPROBE_PATH?.trim() || "ffprobe";
@@ -69,6 +69,22 @@ describe.skipIf(!available)("assemblage des vidéos longues (FFmpeg réel)", () 
     ];
     const out = probe(await assembleLongVideo(segments, 6, { crossfadeSeconds: 0.3 }));
     expect(Math.abs(out.duration - 6)).toBeLessThanOrEqual(0.25);
+  }, 120_000);
+
+  it("assemble avec fondu court et retire l’image d’ouverture dupliquée des suites", async () => {
+    const segments = [
+      { data: clip("join-a.mp4", 3, { color: "blue" }), seconds: 3 },
+      { data: clip("join-b.mp4", 3, { color: "red" }), seconds: 3 },
+    ];
+    const out = probe(await assembleLongVideo(segments, 6, {
+      crossfadeSeconds: LONG_VIDEO_JOIN_CROSSFADE_SECONDS,
+      trimContinuationStart: true,
+    }));
+    expect(Math.abs(out.duration - 6)).toBeLessThanOrEqual(0.25);
+    const video = out.streams.find((s) => s.codec_type === "video")!;
+    const audio = out.streams.find((s) => s.codec_type === "audio")!;
+    expect(video).toMatchObject({ r_frame_rate: `${LONG_VIDEO_FPS}/1` });
+    expect(audio).toMatchObject({ codec_name: "aac", channels: 2, sample_rate: "48000" });
   }, 120_000);
 
   it("extrait la dernière image d’un clip (JPEG)", async () => {
