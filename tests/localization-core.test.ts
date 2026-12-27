@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { uiCatalog } from "../lib/localization/catalog";
-import { formatDate, formatNumber, localizeError, normalizeNumericInput, resolveAppLocale, translateUiTemplate, translateUiText } from "../lib/localization/core";
+import { formatDate, formatNumber, isUiCatalogReady, localizeError, lookupUiTranslation, normalizeNumericInput, resolveAppLocale, translateUiTemplate, translateUiText } from "../lib/localization/core";
 
 describe("localisation automatique", () => {
   it.each([
@@ -22,6 +22,30 @@ describe("localisation automatique", () => {
     expect(translateUiText("Une phrase française inconnue", "en")).toBe("Translation unavailable");
     expect(translateUiText("Une phrase française inconnue", "ar")).toBe("الترجمة غير متاحة");
     expect(translateUiText("Une phrase française inconnue", "bn")).toBe("অনুবাদ উপলভ্য নয়");
+  });
+
+  it("affiche le français source tant que le dictionnaire n’est pas encore chargé", () => {
+    const originals = { en: uiCatalog.en, ar: uiCatalog.ar, bn: uiCatalog.bn };
+    uiCatalog.en = {};
+    uiCatalog.ar = {};
+    uiCatalog.bn = {};
+    try {
+      for (const locale of ["en", "ar", "bn"] as const) {
+        expect(isUiCatalogReady(locale)).toBe(false);
+        expect(translateUiText("Accueil", locale)).toBe("Accueil");
+        expect(translateUiText("Musique", locale)).toBe("Musique");
+        expect(translateUiText("Photos", locale)).toBe("Photos");
+        expect(lookupUiTranslation("Profil", locale)).toBe("Profil");
+        expect(translateUiText("Accueil", locale)).not.toMatch(/Translation unavailable|الترجمة غير متاحة|অনুবাদ উপলভ্য নয়/);
+      }
+    } finally {
+      uiCatalog.en = originals.en;
+      uiCatalog.ar = originals.ar;
+      uiCatalog.bn = originals.bn;
+    }
+    expect(isUiCatalogReady("en")).toBe(true);
+    expect(translateUiText("Accueil", "en")).toBe("Home");
+    expect(translateUiText("Musique", "en")).toBe("Music");
   });
 
   it("interpole les valeurs verbatim sans traduire ni reformuler le contenu utilisateur", () => {

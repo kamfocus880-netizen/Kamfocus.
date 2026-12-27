@@ -83,6 +83,23 @@ describe("rendu automatique des langues", () => {
     expect(renderLocale("en", createElement(LocalizedText, null, "Accueil"))).toContain('dir="ltr"');
   });
 
+  it("les libellés d’onglets ne restent pas sur le message de repli une fois le catalogue disponible", () => {
+    for (const locale of ["en", "ar", "bn"] as const) {
+      const html = renderLocale(locale, createElement("nav", null,
+        createElement(LocalizedText, null, "Accueil"),
+        createElement(LocalizedText, null, "Photos"),
+        createElement(LocalizedText, null, "Vidéos"),
+        createElement(LocalizedText, null, "Musique"),
+        createElement(LocalizedText, null, "Profil"),
+      ));
+      expect(html).not.toContain("Translation unavailable");
+      expect(html).not.toContain("الترجمة غير متاحة");
+      expect(html).not.toContain("অনুবাদ উপলভ্য নয়");
+      expect(html).toContain(uiCatalog[locale].Accueil);
+      expect(html).toContain(uiCatalog[locale].Musique);
+    }
+  });
+
   it("traduit une case de consentement sans supprimer son symbole", () => {
     const html = renderLocale("en", createElement(LocalizedText, null, "☑ J’autorise l’envoi de ces photos pour traitement et confirme avoir le droit de les utiliser."));
     expect(html).toContain("☑");

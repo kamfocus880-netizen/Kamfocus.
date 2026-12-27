@@ -54,10 +54,17 @@ function compileTemplate(source: string, translation: string): TemplateMatch {
   return { expression: new RegExp(expression), indexes, translation };
 }
 
+/** True once the EN/AR/BN dictionary is in memory. French is the source language. */
+export function isUiCatalogReady(locale: AppLocale): boolean {
+  if (locale === "fr") return true;
+  const catalog = uiCatalog[locale];
+  return Boolean(catalog && Object.keys(catalog).length > 0);
+}
+
 function getCatalogIndex(locale: TranslatedLocale): CatalogIndex {
   const catalog = uiCatalog[locale];
   const cached = catalogCache.get(locale);
-  if (cached?.catalog === catalog) return cached;
+  if (cached?.catalog === catalog && Object.keys(cached.catalog).length === Object.keys(catalog).length) return cached;
   const entries = Object.entries(catalog);
   const templates = entries
     .filter(([source]) => /\{\d+\}/.test(source))
@@ -82,6 +89,9 @@ export function resolveAppLocale(localeTagOrCode?: string | null): AppLocale {
 
 export function lookupUiTranslation(source: string, locale: AppLocale): string | undefined {
   if (locale === "fr") return source;
+  // Web dictionaries load asynchronously. Until they arrive, keep the French source
+  // instead of treating every label as a missing key.
+  if (!isUiCatalogReady(locale)) return source;
   const index = getCatalogIndex(locale);
   if (Object.prototype.hasOwnProperty.call(index.catalog, source)) return index.catalog[source];
   for (const template of index.templates) {
@@ -98,8 +108,12 @@ export function lookupUiTranslation(source: string, locale: AppLocale): string |
   return undefined;
 }
 
-export function translateUiText(source: string, locale: AppLocale): string {
+export function translateUiText(source: string, locale: AppLocale, catalogVersion = 0): string {
   if (locale === "fr") return source;
+  // catalogVersion is unused for the lookup itself; callers pass it so UI memoization
+  // recomputes after a lazy catalog load. A negative value is reserved and unused.
+  if (catalogVersion < 0) return source;
+  if (!isUiCatalogReady(locale)) return source;
   return lookupUiTranslation(source, locale) ?? missingMessage[locale];
 }
 
@@ -119,7 +133,7 @@ const FRENCH_MESSAGE_OVERRIDES: Record<string, string> = {
 export function localizeError(error: unknown, locale: AppLocale): string {
   const source = error instanceof Error ? error.message : typeof error === "string" ? error : "";
   if (locale === "fr" && Object.prototype.hasOwnProperty.call(FRENCH_MESSAGE_OVERRIDES, source)) return FRENCH_MESSAGE_OVERRIDES[source];
-  if (source && (Object.prototype.hasOwnProperty.call(uiCatalog.en, source) || getCatalogIndex("en").templates.some(({ expression }) => expression.test(source)))) {
+  if (source && isUiCatalogReady("en") && (Object.prototype.hasOwnProperty.call(uiCatalog.en, source) || getCatalogIndex("en").templates.some(({ expression }) => expression.test(source)))) {
     return translateUiText(source, locale);
   }
   return unknownErrorMessage[locale];
