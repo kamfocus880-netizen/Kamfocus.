@@ -77,6 +77,8 @@ const MUREKA_ALLOWED_REMIX_MODELS = new Set(["mureka-8", "mureka-9", "mureka-9.5
 
 export type MurekaUploadPurpose = "remix" | "instrumental" | "audio";
 export type MusicVoiceGender = "auto" | "male" | "female";
+/** Official Mureka stem models: v1 = 5 stems, v3 = vocal + instrumental. */
+export type MurekaStemModel = "audio-separation-1" | "audio-separation-2" | "audio-separation-3";
 
 export type MurekaReferenceAudio = {
   data: Buffer;
@@ -382,6 +384,13 @@ async function transcodeReferenceMp3(inputPath: string, outputPath: string, plan
  * MP3 (128 kbps, 44.1 kHz, stereo), so disguised MP4/AAC/WAV/OGG/WebM phone clips named ".mp3"
  * never fail, then applies the duration rules of the Mureka upload purpose.
  */
+export async function prepareMurekaReferenceMp3(
+  audio: MurekaReferenceAudio,
+  purpose: MurekaUploadPurpose,
+): Promise<{ data: Buffer; mime: string; fileName: string }> {
+  return prepareReferenceAudioForMureka(audio, purpose);
+}
+
 async function prepareReferenceAudioForMureka(
   audio: MurekaReferenceAudio,
   purpose: MurekaUploadPurpose,
@@ -717,13 +726,29 @@ async function downloadBinary(url: string, maxBytes: number): Promise<Buffer> {
   return media.data;
 }
 
-async function separateStems(audio: Buffer, contentType: "audio/mpeg" | "audio/mp4"): Promise<ZipEntry[]> {
+async function separateStems(
+  audio: Buffer,
+  contentType: "audio/mpeg" | "audio/mp4",
+  model: MurekaStemModel = "audio-separation-1",
+): Promise<ZipEntry[]> {
+  return separateMurekaSongStems(audio, contentType, model);
+}
+
+/** Calls Mureka `/v1/song/stem` and returns the ZIP entries of the separated tracks. */
+export async function separateMurekaSongStems(
+  audio: Buffer,
+  contentType: "audio/mpeg" | "audio/mp4",
+  model: MurekaStemModel = "audio-separation-1",
+): Promise<ZipEntry[]> {
+  if (!ENV.murekaApiKey) {
+    throw new Error("La clé Mureka API n’est pas configurée côté serveur.");
+  }
   const response = await fetch(`${MUREKA_API_BASE}/v1/song/stem`, {
     method: "POST",
     headers: murekaHeaders(true),
     body: JSON.stringify({
       url: `data:${contentType};base64,${audio.toString("base64")}`,
-      model: "audio-separation-1",
+      model,
     }),
     signal: AbortSignal.timeout(STEM_TIMEOUT_MS),
   });
