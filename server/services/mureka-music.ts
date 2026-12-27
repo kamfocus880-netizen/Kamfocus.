@@ -8,6 +8,49 @@ import { MUSIC_EXTRA_DETAILS_LABEL } from "../../shared/music-suggestions";
 import { videoMusicExtension, type VideoMusicContentType } from "../../shared/video-music";
 import { ProviderError, consumeMediaResponse } from "./media-providers";
 import { analyzeAndArrangeSongForMureka } from "./music-arranger";
+import {
+  buildMurekaRemixPrompt as buildCompatibleRemixPrompt,
+  compactMurekaPrompt as compactLanguagePrompt,
+  defaultSongPromptForLanguage,
+  detectVocalLanguage,
+  fallbackStructuredLyrics,
+  isArabicText,
+  isBengaliText,
+  isEnglishText,
+  isFrenchText,
+  lyricsAlreadyStructured,
+  lyricsGenerationPrompt,
+  lyricsMatchLanguage,
+  MUREKA_ARABIC_LANGUAGE_LOCK,
+  MUREKA_FRENCH_LANGUAGE_LOCK,
+  MUREKA_REMIX_FAITHFUL_PROMPT,
+  prepareArabicLyricsForMureka,
+  prepareLyricsForMureka,
+  restoreArabicStanzas,
+  userAsksSlowOrExplicitTempo,
+  withArabicLanguageLock,
+  withVocalLanguageLock,
+  type DetectedVocalLanguage,
+  type MusicVoiceLanguage,
+} from "./music-language";
+
+export {
+  detectVocalLanguage,
+  isArabicText,
+  isBengaliText,
+  isEnglishText,
+  isFrenchText,
+  MUREKA_ARABIC_LANGUAGE_LOCK,
+  MUREKA_FRENCH_LANGUAGE_LOCK,
+  MUREKA_REMIX_FAITHFUL_PROMPT,
+  prepareArabicLyricsForMureka,
+  prepareLyricsForMureka,
+  restoreArabicStanzas,
+  userAsksSlowOrExplicitTempo,
+  withArabicLanguageLock,
+  withVocalLanguageLock,
+};
+export type { MusicVoiceLanguage };
 
 const MUREKA_API_BASE = "https://api.mureka.ai";
 export const MUREKA_DEFAULT_MODEL = "mureka-9.5";
@@ -17,7 +60,8 @@ const MUREKA_LYRICS_MAX_CHARS = 5000;
 const MUREKA_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
 const MUREKA_MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 const MUREKA_REQUEST_TIMEOUT_MS = 60_000;
-const MUREKA_POLL_INTERVAL_MS = 4_000;
+const MUREKA_POLL_INTERVAL_MS = 2_000;
+const MUREKA_POLL_INTERVAL_LATE_MS = 3_500;
 const MUREKA_MAX_WAIT_MS = 300_000;
 const TRANSCODE_TIMEOUT_MS = 30_000;
 const PROBE_TIMEOUT_MS = 15_000;
@@ -32,7 +76,6 @@ export const MUREKA_DEFAULT_REMIX_MODEL = "mureka-9.5";
 const MUREKA_ALLOWED_REMIX_MODELS = new Set(["mureka-8", "mureka-9", "mureka-9.5"]);
 
 export type MurekaUploadPurpose = "remix" | "instrumental" | "audio";
-export type MusicVoiceLanguage = "auto" | "ar" | "fr";
 export type MusicVoiceGender = "auto" | "male" | "female";
 
 export type MurekaReferenceAudio = {
@@ -91,50 +134,12 @@ export function murekaRemixModel(): string {
   return MUREKA_DEFAULT_REMIX_MODEL;
 }
 
-/**
- * Faithful remix instruction: keep the uploaded reference audio's sound, groove, tempo, rhythm,
- * beat, instrumentation and arrangement, and only replace the sung words with the provided lyrics.
- */
-export const MUREKA_REMIX_FAITHFUL_PROMPT =
-  "Faithful remix of the uploaded reference audio: keep its exact original sound, groove, tempo, rhythm pattern, beat, instrumentation and arrangement as closely as possible, without changing the genre or style. Only replace the sung words with the provided lyrics, sung over the same music with a warm, expressive, energetic and joyful lead voice, rich and confident, never soft, timid or dull.";
-
-export function buildMurekaRemixPrompt(styleHint: string): string {
-  const hint = styleHint.replace(/\s+/g, " ").trim();
-  const prompt = hint
-    ? `${MUREKA_REMIX_FAITHFUL_PROMPT} Additional user note (keep the reference music unchanged unless explicitly asked): ${hint}`
-    : MUREKA_REMIX_FAITHFUL_PROMPT;
-  return prompt.length <= MUREKA_PROMPT_MAX_CHARS ? prompt : compactMurekaPrompt(prompt);
-}
-
-/**
- * Condenses a Kam Focus music prompt to Mureka's 1024-character limit while preserving
- * both the musical style brief and any user-written "Détails supplémentaires : ..." at the end.
- */
 export function compactMurekaPrompt(rawPrompt: string): string {
-  const normalized = rawPrompt.replace(/\r\n/g, "\n").replace(/[ \t]+/g, " ").trim();
-  if (normalized.length <= MUREKA_PROMPT_MAX_CHARS) return normalized;
-
-  const extraIdx = normalized.indexOf(MUSIC_EXTRA_DETAILS_LABEL);
-  if (extraIdx > 0) {
-    const basePart = normalized.slice(0, extraIdx).trim();
-    const extraPart = normalized.slice(extraIdx).trim();
-    const maxExtra = Math.min(extraPart.length, 380);
-    const trimmedExtra = extraPart.slice(0, maxExtra).trim();
-    const separator = "\n";
-    const budgetForBase = MUREKA_PROMPT_MAX_CHARS - trimmedExtra.length - separator.length;
-    if (budgetForBase > 120) {
-      const shortenedBase = trimAtBoundary(basePart, budgetForBase);
-      return `${shortenedBase}${separator}${trimmedExtra}`.slice(0, MUREKA_PROMPT_MAX_CHARS).trim();
-    }
-  }
-  return trimAtBoundary(normalized, MUREKA_PROMPT_MAX_CHARS);
+  return compactLanguagePrompt(rawPrompt, MUSIC_EXTRA_DETAILS_LABEL);
 }
 
-function trimAtBoundary(text: string, maxLen: number): string {
-  if (text.length <= maxLen) return text;
-  const slice = text.slice(0, maxLen);
-  const lastBreak = Math.max(slice.lastIndexOf(". "), slice.lastIndexOf("; "), slice.lastIndexOf(", "), slice.lastIndexOf(" "));
-  return (lastBreak > Math.floor(maxLen * 0.65) ? slice.slice(0, lastBreak) : slice).trim();
+export function buildMurekaRemixPrompt(styleHint: string, language: DetectedVocalLanguage = "other", gender?: "female" | "male"): string {
+  return buildCompatibleRemixPrompt(styleHint, language, gender);
 }
 
 /**
@@ -149,248 +154,7 @@ export function extractExplicitLyrics(text: string): string | null {
   return null;
 }
 
-const ARABIC_SCRIPT_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
-const ARABIC_SCRIPT_GLOBAL_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/g;
-const LATIN_LETTER_GLOBAL_RE = /[A-Za-z\u00C0-\u024F]/g;
-
-/** True when the text is written (mostly) in Arabic script. */
-export function isArabicText(text: string): boolean {
-  const arabic = (text.match(ARABIC_SCRIPT_GLOBAL_RE) ?? []).length;
-  if (arabic === 0) return false;
-  const latin = (text.match(LATIN_LETTER_GLOBAL_RE) ?? []).length;
-  // Arabic even when Latin section tags ([Intro], [Chorus]…) or a few Latin words are mixed in.
-  if (arabic >= 0.4 * (arabic + latin)) return true;
-  // Or at least one sung line written mainly in Arabic.
-  return text.split(/\r?\n/).some((line) => {
-    if (LATIN_SECTION_TAG_RE.test(line)) return false;
-    const a = (line.match(ARABIC_SCRIPT_GLOBAL_RE) ?? []).length;
-    const l = (line.match(LATIN_LETTER_GLOBAL_RE) ?? []).length;
-    return a > 0 && a >= l;
-  });
-}
-
-/**
- * Positive, concise Arabic style tags sent to Mureka when the lyrics are Arabic.
- * Music models read prompt words as style tags, so language names used in negative sentences
- * ("never ... English or French") are avoided: only positive Arabic tags are sent.
- */
-export const MUREKA_ARABIC_LANGUAGE_LOCK =
-  "Modern Standard Arabic pop song, melodic singing, expressive sung Arabic vocals, soaring catchy chorus, rich vocal melody with pitch variation, warm joyful native Arabic singer, sung exclusively in fluent Modern Standard Arabic, crisp natural vocal speed without slowing down or dragging";
-export const MUREKA_ARABIC_UPBEAT_TAGS = "upbeat lively natural tempo 122 BPM, oud, darbuka, festive celebratory groove, steady energetic rhythm, joyful";
-export const MUREKA_ARABIC_REFERENCE_TAGS = "melodic native Modern Standard Arabic singing locked tightly to the exact tempo and groove of the music, natural vocal speed without slowing down, catchy sung chorus";
-
-export const MUREKA_FRENCH_LANGUAGE_LOCK =
-  "French pop song, melodic singing, expressive sung French vocals, soaring catchy chorus, rich vocal melody with pitch variation, warm joyful native French singer, sung exclusively in fluent natural French, crisp natural vocal speed without slowing down or dragging";
-export const MUREKA_FRENCH_UPBEAT_TAGS = "upbeat lively natural tempo 118 BPM, steady energetic modern French pop groove, crisp vocal timing, joyful";
-export const MUREKA_FRENCH_REFERENCE_TAGS = "melodic native French singing locked tightly to the exact tempo and groove of the music, natural vocal speed without slowing down or dragging, catchy sung chorus";
-
-const FRENCH_DIACRITIC_RE = /[éèêëàâîïôùûçœæÉÈÊËÀÂÎÏÔÙÛÇŒÆ]/g;
-const FRENCH_WORD_RE = /\b(?:je|tu|il|elle|nous|vous|ils|elles|le|la|les|un|une|des|du|de|dans|pour|avec|sans|sur|sous|mais|ou|et|donc|car|que|qui|quoi|quand|comment|mon|ma|mes|ton|ta|tes|son|sa|ses|notre|votre|leur|c['’]est|j['’]ai|n['’]est|pas|plus|tout|tous|toute|toutes|merci|amour|vie|cœur|coeur|chanson|musique|voix|nuit|jour|toujours|jamais|ici|là|bien|très|trop)\b/gi;
-
-/** True when Latin-script text is clearly French. */
-export function isFrenchText(text: string): boolean {
-  if (!text.trim() || isArabicText(text)) return false;
-  const cleaned = text.replace(/\[[^\]]*\]/g, " ");
-  const words = cleaned.match(/[A-Za-zÀ-ɏ']+/g) ?? [];
-  if (!words.length) return false;
-  const frenchWords = (cleaned.match(FRENCH_WORD_RE) ?? []).length;
-  const diacritics = (cleaned.match(FRENCH_DIACRITIC_RE) ?? []).length;
-  return frenchWords >= 2 || (frenchWords >= 1 && diacritics >= 1) || diacritics >= 3;
-}
-
-/** Resolves the effective vocal language from explicit server voice selection or lyrics/style auto-detection. */
-export function detectVocalLanguage(
-  lyrics: string,
-  style = "",
-  explicit?: MusicVoiceLanguage,
-): "ar" | "fr" | "other" {
-  if (explicit === "ar" || explicit === "fr") return explicit;
-  if (isArabicText(lyrics)) return "ar";
-  if (isFrenchText(lyrics)) return "fr";
-  if (isArabicText(style)) return "ar";
-  if (isFrenchText(style)) return "fr";
-  return "other";
-}
-
-const SLOW_REQUEST_RE = /\b(?:slow|ballad|lent|lente|calm|calme|sad|triste|soft|douce?|mélancoli\w*|melancoli\w*|romantic|romantique)\b|\b\d{2}\s*bpm\b|(?:بطيء|بطيئة|هادئ|هادئة|حزين|حزينة|رومانسي)/i;
-
-/** True when the user explicitly asks for a slow, calm or sad song, or gives an explicit tempo. */
-export function userAsksSlowOrExplicitTempo(text: string): boolean {
-  return SLOW_REQUEST_RE.test(text);
-}
-
-const LATIN_SECTION_TAG_RE = /^\s*[\[(【]\s*(?:verse|chorus|bridge|intro|outro|pre[- ]?chorus|post[- ]?chorus|hook|refrain|couplet|pont|interlude|instrumental|solo|break|drop|end)\b[^\])】]*[\])】]\s*[:：]?\s*/i;
-const LATIN_SECTION_WORD_LINE_RE = /^\s*(?:verse|chorus|bridge|intro|outro|pre[- ]?chorus|hook|refrain|couplet|pont)\s*\d*\s*[:：]\s*$/i;
-
-/**
- * Prepares Arabic lyrics for Mureka without changing a single Arabic word:
- * - keeps the standard Latin section tags ([Intro], [Verse 1], [Chorus]…) exactly as written: they are the
- *   structural markers Mureka recognises to sing verses and a melodic chorus (the 20:38 Arabic song that was
- *   sung melodically was sent with these tags). Arabic bracket tags ([مقدمة]، [مقطع]…) are not recognised and
- *   are converted back to the standard markers;
- * - when the Arabic lyrics arrive as one single block without tags and without blank lines, restores the song
- *   structure as blank-line stanzas (repeated chorus detected) so the singer does not recite a continuous text;
- * - removes trailing copied notes placed after a "***" separator (e.g. a style suggestion written for another tool);
- * - removes trailing lines written only in Latin letters that are not sung Arabic lyrics (style notes in English/French);
- * - removes empty parentheses left by the cleanup.
- */
-export function prepareArabicLyricsForMureka(lyrics: string): string {
-  let text = lyrics.replace(/\r\n/g, "\n");
-  const sep = text.search(/\n\s*\*{3,}\s*(?:\n|$)/);
-  if (sep > 0 && ARABIC_SCRIPT_RE.test(text.slice(0, sep))) text = text.slice(0, sep);
-  const lines = text.split("\n").map((line) => line
-    .replace(LATIN_SECTION_TAG_RE, (tag) => standardSectionTag(tag))
-    .replace(ARABIC_SECTION_TAG_LINE_RE, (tag) => latinSectionTagFromArabic(tag))
-    .replace(/\(\s*\)|\[\s*\]/g, "").trimEnd());
-  // Trailing non-Arabic note lines (Latin letters only) after the last Arabic line are not lyrics.
-  let end = lines.length;
-  while (end > 0) {
-    const line = lines[end - 1].trim();
-    const latinOnly = !ARABIC_SCRIPT_RE.test(line) && /[A-Za-z\u00C0-\u024F]/.test(line);
-    if (!line || LATIN_SECTION_WORD_LINE_RE.test(line) || latinOnly) {
-      end -= 1;
-      continue;
-    }
-    break;
-  }
-  const cleaned = lines
-    .slice(0, end)
-    .filter((line) => !LATIN_SECTION_WORD_LINE_RE.test(line))
-    .join("\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-  return restoreArabicStanzas(cleaned).slice(0, MUREKA_LYRICS_MAX_CHARS);
-}
-
-/** Normalises one Latin section tag to a clean standard marker line, e.g. "[Chorus]". */
-export function standardSectionTag(tag: string): string {
-  const inner = tag.replace(/^\s*[\[(【]\s*/, "").replace(/\s*[\])】]\s*[:：]?\s*$/, "").trim();
-  return "[" + inner + "]\n";
-}
-
-const ARABIC_SECTION_TAG_LINE_RE = /^\s*[\[(【]\s*(?:مقدمة|مقدّمة|مقطع|كوبليه|لازمة|اللازمة|قرار|جسر|خاتمة|فاصل موسيقي)\s*\d*\s*[\])】]\s*[:：]?\s*/;
-const LATIN_TAG_BY_ARABIC: [RegExp, string][] = [
-  [/^(?:مقدمة|مقدّمة)/, "Intro"],
-  [/^خاتمة/, "Outro"],
-  [/^(?:لازمة|اللازمة|قرار)/, "Chorus"],
-  [/^جسر/, "Bridge"],
-  [/^فاصل موسيقي/, "Interlude"],
-  [/^(?:مقطع|كوبليه)/, "Verse"],
-];
-
-/** Converts an Arabic bracket tag back to the standard structural marker Mureka recognises. */
-export function latinSectionTagFromArabic(tag: string): string {
-  const word = tag.replace(/^\s*[\[(【]\s*/, "");
-  for (const [re, latin] of LATIN_TAG_BY_ARABIC) if (re.test(word)) return "[" + latin + "]\n";
-  return "";
-}
-
-const ANY_SECTION_TAG_LINE_RE = /^\s*[\[(【][^\])】]*[\])】]\s*$/;
-
-function normalizeStanzaLine(line: string): string {
-  return line.replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
-}
-
-/**
- * Restores blank-line stanzas in Arabic lyrics written as one continuous block (no section tags, no blank lines),
- * without changing any word. A block of lines repeated later in the song is treated as the chorus: a blank line is
- * placed before and after each occurrence. Remaining long runs are split into stanzas of about 4–6 lines,
- * preferably after a line ending with sentence punctuation.
- */
-export function restoreArabicStanzas(lyrics: string): string {
-  const text = lyrics.replace(/\r\n/g, "\n").trim();
-  const lines = text.split("\n");
-  if (lines.some((l) => !l.trim()) || lines.some((l) => ANY_SECTION_TAG_LINE_RE.test(l))) return text;
-  const sung = lines.map((l) => l.trim()).filter(Boolean);
-  if (sung.length < 8) return text;
-  const norm = sung.map(normalizeStanzaLine);
-
-  // Longest block (2–8 lines) that appears at least twice.
-  let best: { start: number; len: number; starts: number[] } | null = null;
-  for (let len = Math.min(8, Math.floor(sung.length / 2)); len >= 2; len -= 1) {
-    for (let i = 0; i + len <= sung.length; i += 1) {
-      const block = norm.slice(i, i + len).join("\n");
-      if (!block.trim()) continue;
-      const starts: number[] = [];
-      for (let j = 0; j + len <= sung.length; j += 1) {
-        if (norm.slice(j, j + len).join("\n") === block && (starts.length === 0 || j >= starts[starts.length - 1] + len)) starts.push(j);
-      }
-      if (starts.length >= 2 && (!best || len > best.len)) best = { start: i, len, starts };
-    }
-    if (best) break;
-  }
-
-  const breaks = new Set<number>(); // blank line BEFORE this index
-  const chorus = new Set<number>();
-  if (best) {
-    for (const st of best.starts) {
-      chorus.add(st);
-      if (st > 0) breaks.add(st);
-      if (st + best.len < sung.length) breaks.add(st + best.len);
-    }
-  }
-  // Split long non-chorus runs into stanzas of 4–6 lines.
-  const boundaries = [0, ...[...breaks].sort((a, b) => a - b), sung.length];
-  for (let b = 0; b + 1 < boundaries.length; b += 1) {
-    const from = boundaries[b];
-    const to = boundaries[b + 1];
-    if (chorus.has(from) || to - from <= 7) continue;
-    let k = from;
-    while (to - k > 7) {
-      let cut = k + 5;
-      for (const c of [k + 4, k + 5, k + 6]) {
-        if (c < to && /[.!?؟…]\s*$/.test(sung[c - 1])) { cut = c; break; }
-      }
-      if (to - cut < 3) cut = to - 3;
-      breaks.add(cut);
-      k = cut;
-    }
-  }
-  const out: string[] = [];
-  sung.forEach((line, i) => {
-    if (i > 0 && breaks.has(i)) out.push("");
-    out.push(line);
-  });
-  return out.join("\n");
-}
-
-/**
- * Adds positive Arabic style tags to a Mureka style prompt when the song is Arabic.
- * - keepReferenceTempo: the melody comes from the user's reference song, so no tempo is imposed.
- * - otherwise an upbeat tempo is requested unless the user explicitly asked for slow/calm or gave a tempo.
- */
-/**
- * Adds positive server-side vocal language & natural-tempo tags to a Mureka prompt for Arabic or French.
- * Prevents language drift and prevents slowed/stretched singing unless the user explicitly asked for slow/ballad.
- */
-export function withVocalLanguageLock(
-  prompt: string,
-  language: "ar" | "fr" | "other",
-  options: { keepReferenceTempo?: boolean; userText?: string; gender?: "female" | "male" } = {},
-): string {
-  if (language === "other") return prompt;
-  const parts = [language === "ar" ? MUREKA_ARABIC_LANGUAGE_LOCK : MUREKA_FRENCH_LANGUAGE_LOCK];
-  if (options.gender === "male") {
-    parts.push(language === "ar" ? "expressive male Arabic lead singer" : "expressive male French lead singer");
-  } else if (options.gender === "female") {
-    parts.push(language === "ar" ? "expressive female Arabic lead singer" : "expressive female French lead singer");
-  }
-  const userText = (options.userText ?? "") + " " + prompt;
-  if (options.keepReferenceTempo) {
-    parts.push(language === "ar" ? MUREKA_ARABIC_REFERENCE_TAGS : MUREKA_FRENCH_REFERENCE_TAGS);
-  } else if (!userAsksSlowOrExplicitTempo(userText)) {
-    parts.push(language === "ar" ? MUREKA_ARABIC_UPBEAT_TAGS : MUREKA_FRENCH_UPBEAT_TAGS);
-  }
-  parts.push(prompt.trim());
-  return compactMurekaPrompt(parts.filter(Boolean).join(", "));
-}
-
-export function withArabicLanguageLock(prompt: string, arabic: boolean, options: { keepReferenceTempo?: boolean; userText?: string } = {}): string {
-  return withVocalLanguageLock(prompt, arabic ? "ar" : "other", options);
-}
-
 const MUREKA_LYRIC_TAG = /\[(?:verse|chorus|bridge|intro|outro|pre-chorus|hook|couplet|refrain|pont)\b[^\]]*\]/i;
-const MUREKA_DEFAULT_SONG_PROMPT = "Chanson moderne et mélodieuse, voix naturelle, production soignée";
 const MUREKA_DEFAULT_INSTRUMENTAL_PROMPT = "Musique instrumentale moderne et mélodieuse, production soignée";
 const MUREKA_REFERENCE_ONLY_LYRICS_PROMPT = "Chanson dans le style et le rythme de la chanson de référence, voix naturelle";
 
@@ -673,16 +437,9 @@ async function uploadMurekaFile(audio: MurekaReferenceAudio, purpose: MurekaUplo
   return parsed.id;
 }
 
-async function generateMurekaLyrics(prompt: string, language?: "ar" | "fr" | "other"): Promise<{ lyrics: string; title: string | null }> {
-  const arabicRequest = language === "ar" || (language !== "fr" && isArabicText(prompt));
-  const frenchRequest = !arabicRequest && (language === "fr" || isFrenchText(prompt));
-  const lyricsPrompt = compactMurekaPrompt(
-    arabicRequest
-      ? `اكتب كلمات الأغنية كاملة باللغة العربية الفصحى المبسطة (العربية الدولية الواضحة السهلة الغناء) فقط، دون أي لهجة محلية ثقيلة ودون أي كلمة بلغة أخرى، بمقاطع قصيرة إيقاعية متوازنة سهلة الغناء. الموضوع: ${prompt}`
-      : frenchRequest
-        ? `Écris les paroles complètes de la chanson uniquement en français naturel et fluide, avec des couplets et un refrain courts, mélodiques et rythmés faciles à chanter. Thème : ${prompt}`
-        : prompt,
-  );
+async function generateMurekaLyrics(prompt: string, language: DetectedVocalLanguage = "other"): Promise<{ lyrics: string; title: string | null }> {
+  const resolved = language === "other" ? detectVocalLanguage("", prompt) : language;
+  const lyricsPrompt = compactMurekaPrompt(lyricsGenerationPrompt(prompt, resolved) || prompt);
   try {
     const response = await fetch(`${MUREKA_API_BASE}/v1/lyrics/generate`, {
       method: "POST",
@@ -693,9 +450,9 @@ async function generateMurekaLyrics(prompt: string, language?: "ar" | "fr" | "ot
     if (response.ok) {
       const parsed = (await response.json()) as MurekaLyricsResponse;
       const generated = typeof parsed.lyrics === "string" ? parsed.lyrics.trim() : "";
-      if (generated.length >= 16 && (!arabicRequest || isArabicText(generated))) {
+      if (generated.length >= 16 && lyricsMatchLanguage(generated, resolved)) {
         return {
-          lyrics: generated.slice(0, MUREKA_LYRICS_MAX_CHARS),
+          lyrics: prepareLyricsForMureka(generated, resolved).slice(0, MUREKA_LYRICS_MAX_CHARS),
           title: typeof parsed.title === "string" && parsed.title.trim() ? parsed.title.trim().slice(0, 160) : null,
         };
       }
@@ -703,10 +460,8 @@ async function generateMurekaLyrics(prompt: string, language?: "ar" | "fr" | "ot
   } catch (error) {
     console.warn("[Mureka] lyrics/generate fallback:", error instanceof Error ? error.message.slice(0, 180) : "unknown");
   }
-  // Safe fallback if lyrics generation temporarily fails: format a clean structured song sketch.
-  const theme = prompt.replace(/\s+/g, " ").trim().slice(0, 260);
   return {
-    lyrics: (arabicRequest ? `${theme}\n\n${theme}` : `[Verse 1]\n${theme}\n\n[Chorus]\n${theme}`).slice(0, MUREKA_LYRICS_MAX_CHARS),
+    lyrics: fallbackStructuredLyrics(prompt, resolved).slice(0, MUREKA_LYRICS_MAX_CHARS),
     title: null,
   };
 }
@@ -723,8 +478,13 @@ async function pollMurekaTask(
   const startedAt = Date.now();
   let lastPercent = 30;
   let transientErrors = 0;
+  let polls = 0;
   while (Date.now() - startedAt < MUREKA_MAX_WAIT_MS) {
-    await sleep(MUREKA_POLL_INTERVAL_MS);
+    if (polls > 0) {
+      const elapsed = Date.now() - startedAt;
+      await sleep(elapsed < 20_000 ? MUREKA_POLL_INTERVAL_MS : MUREKA_POLL_INTERVAL_LATE_MS);
+    }
+    polls += 1;
     let response: Response;
     try {
       response = await fetch(`${MUREKA_API_BASE}/v1/${endpoint}/query/${encodeURIComponent(taskId)}`, {
@@ -1092,7 +852,7 @@ async function mixVocalsOverMelody(dir: string, bedWav: string, vocalsPath: stri
   const voiceWav = path.join(dir, "voice-processed.wav");
   await ffmpegRun([
     "-i", vocalsPath,
-    "-af", `aresample=44100:async=1:first_pts=0,aformat=channel_layouts=stereo,${MELODY_VOICE_CHAIN},asetpts=PTS-STARTPTS`,
+    "-af", `aresample=44100,aformat=channel_layouts=stereo,${MELODY_VOICE_CHAIN},asetpts=PTS-STARTPTS`,
     "-c:a", "pcm_f32le", "-ar", "44100", "-ac", "2",
     voiceWav,
   ], "La préparation de la voix a dépassé le délai autorisé.");
@@ -1103,8 +863,8 @@ async function mixVocalsOverMelody(dir: string, bedWav: string, vocalsPath: stri
     bedPcm ? activeRmsDb(bedPcm) : null,
   );
 
-  const filter = `[0:a]aresample=44100:async=1:first_pts=0,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume=${dbToGain(gains.bedDb)}[bed];`
-    + `[1:a]aresample=44100:async=1:first_pts=0,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume=${dbToGain(gains.voiceDb)},apad=pad_dur=2,asplit=2[vox][sc];`
+  const filter = `[0:a]aresample=44100,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume=${dbToGain(gains.bedDb)}[bed];`
+    + `[1:a]aresample=44100,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,volume=${dbToGain(gains.voiceDb)},apad=pad_dur=2,asplit=2[vox][sc];`
     + `[bed][sc]${MELODY_SIDECHAIN}[bedduck];`
     + `[bedduck][vox]amix=inputs=2:duration=shortest:dropout_transition=0:normalize=0,${MELODY_MASTER_LOUDNESS},alimiter=limit=0.95[aout]`;
   await ffmpegRun([
@@ -1150,21 +910,32 @@ export async function mixUserVoiceOverReferenceMelody(input: {
     const voiceInput = path.join(dir, "user-voice-input." + voiceExt);
     const voiceWav = path.join(dir, "user-voice.wav");
     await writeFile(voiceInput, input.userVoice.data);
+    const decodedVoice = path.join(dir, "user-voice-decoded.wav");
     try {
-      await ffmpegRun(["-i", voiceInput, "-map", "0:a:0", "-vn", "-c:a", "pcm_s16le", "-ar", "44100", "-ac", "2", voiceWav], "La lecture de votre voix a dépassé le délai autorisé.");
+      await ffmpegRun(["-i", voiceInput, "-map", "0:a:0", "-vn", "-c:a", "pcm_s16le", "-ar", "44100", "-ac", "2", decodedVoice], "La lecture de votre voix a dépassé le délai autorisé.");
     } catch {
       throw new Error("Votre enregistrement de voix n’a pas pu être lu. Réessayez avec un autre fichier ou enregistrez à nouveau.");
     }
-    const voiceSeconds = await probeAudioDurationSeconds(voiceWav);
+    const voiceSeconds = await probeAudioDurationSeconds(decodedVoice);
     if (voiceSeconds !== null && voiceSeconds < USER_VOICE_MIN_SECONDS) {
       throw new Error("Votre voix est trop courte (moins de 3 secondes). Enregistrez ou importez une voix plus longue.");
     }
     if (voiceSeconds !== null && voiceSeconds > USER_VOICE_MAX_SECONDS) {
       throw new Error("Votre voix dépasse 10 minutes. Utilisez un enregistrement plus court.");
     }
-    const voiceLevel = await measureMeanVolumeDb(voiceWav);
+    const voiceLevel = await measureMeanVolumeDb(decodedVoice);
     if (voiceLevel !== null && voiceLevel < USER_VOICE_SILENCE_DB) {
       throw new Error("Votre enregistrement de voix est silencieux. Vérifiez votre micro et réessayez.");
+    }
+    try {
+      await ffmpegRun([
+        "-i", decodedVoice,
+        "-af", "silenceremove=start_periods=1:start_threshold=-40dB:start_silence=0.05,asetpts=PTS-STARTPTS",
+        "-c:a", "pcm_s16le", "-ar", "44100", "-ac", "2",
+        voiceWav,
+      ], "La lecture de votre voix a dépassé le délai autorisé.");
+    } catch {
+      await ffmpegRun(["-i", decodedVoice, "-c:a", "pcm_s16le", "-ar", "44100", "-ac", "2", voiceWav], "La lecture de votre voix a dépassé le délai autorisé.");
     }
 
     if (input.report) await input.report(30, "Séparation de la mélodie de référence…");
@@ -1206,13 +977,15 @@ export async function generateMurekaMusic(input: {
   const model = murekaMusicModel();
   const isInstrumental = input.instrumental === true;
 
-  let referenceFileId: string | null = null;
-  if (input.referenceAudio) {
-    if (input.report) await input.report(16, "Envoi de la chanson de référence…");
-    referenceFileId = await uploadMurekaFile(input.referenceAudio, isInstrumental ? "instrumental" : "remix");
-  }
+  const uploadPromise = input.referenceAudio
+    ? (async () => {
+        if (input.report) await input.report(16, "Envoi de la chanson de référence…");
+        return uploadMurekaFile(input.referenceAudio!, isInstrumental ? "instrumental" : "remix");
+      })()
+    : Promise.resolve(null);
 
   if (isInstrumental) {
+    const referenceFileId = await uploadPromise;
     if (input.report) await input.report(26, "Lancement de la création instrumentale…");
     const body: Record<string, unknown> = {
       model,
@@ -1263,48 +1036,46 @@ export async function generateMurekaMusic(input: {
   }
 
   const vocalLanguage = detectVocalLanguage(finalLyrics, split.style + "\n" + input.prompt, input.voiceLanguage);
-  const arabicSong = vocalLanguage === "ar";
-  if (arabicSong) {
-    const cleaned = prepareArabicLyricsForMureka(finalLyrics);
-    if (cleaned) finalLyrics = cleaned;
-  }
+  const preparedLyrics = prepareLyricsForMureka(finalLyrics, vocalLanguage);
+  if (preparedLyrics) finalLyrics = preparedLyrics;
 
   const explicitGender = input.voiceGender === "male" || input.voiceGender === "female" ? input.voiceGender : undefined;
   const gender = explicitGender ?? detectVocalGender(split.style + "\n" + input.prompt);
 
-  // Real multimodal AI pre-processor (Gemini): analyzes user lyrics (exact language/dialect)
-  // and reference audio (tempo, groove, melody, phrasing) to reorganize the song into singable sections
-  // aligned with the melody strictly in the user's entered language.
-  if (input.report) await input.report(14, "Analyse IA des paroles et de la mélodie…");
-  const arranged = await analyzeAndArrangeSongForMureka({
-    rawLyrics: finalLyrics,
-    rawStyle: split.style,
-    referenceAudio: input.referenceAudio,
-    userGender: gender,
-    preferredLanguage: vocalLanguage === "ar" || vocalLanguage === "fr" ? vocalLanguage : undefined,
-  });
-  if (arranged) {
-    finalLyrics = arranged.arrangedLyrics;
+  // Gemini is skipped when lyrics already have Mureka section tags: deterministic prep is faster
+  // and avoids rewriting the user's words. Unstructured lyrics still get a short AI arrangement.
+  let arrangedStyle = split.style;
+  if (!lyricsAlreadyStructured(finalLyrics)) {
+    if (input.report) await input.report(14, "Analyse IA des paroles et de la mélodie…");
+    const arranged = await analyzeAndArrangeSongForMureka({
+      rawLyrics: finalLyrics,
+      rawStyle: split.style,
+      referenceAudio: input.referenceAudio,
+      userGender: gender,
+      preferredLanguage: vocalLanguage === "other" ? undefined : vocalLanguage,
+    });
+    if (arranged) {
+      const rearranged = prepareLyricsForMureka(arranged.arrangedLyrics, vocalLanguage);
+      if (rearranged) finalLyrics = rearranged;
+      arrangedStyle = arranged.murekaStylePrompt || split.style;
+    }
   }
-  const effectiveStyle = arranged?.murekaStylePrompt || split.style;
+  const effectiveStyle = arrangedStyle;
+  const referenceFileId = await uploadPromise;
 
   if (input.report) await input.report(28, "Lancement de la création musicale…");
   // With a reference audio, use Mureka Remix to preserve the exact sound, tempo, rhythm and
   // instrumentation of the uploaded track; without one, keep the fast and inexpensive song generation.
   const useRemix = Boolean(referenceFileId);
   const songModel = useRemix ? murekaRemixModel() : model;
-  const defaultPromptForLang = vocalLanguage === "ar"
-    ? "أغنية عربية فصحى حديثة، غناء عربي لحني أصيل، إيقاع حيوي طبيعي"
-    : vocalLanguage === "fr"
-      ? "Chanson française moderne, chant mélodique fluide, voix française naturelle, rythme entraînant"
-      : MUREKA_DEFAULT_SONG_PROMPT;
+  const defaultPromptForLang = defaultSongPromptForLanguage(vocalLanguage);
   const songBody: Record<string, unknown> = useRemix
     ? {
         upload_audio_id: referenceFileId,
         model: songModel,
         n: 1,
         lyrics: finalLyrics,
-        prompt: withVocalLanguageLock(buildMurekaRemixPrompt(effectiveStyle), vocalLanguage, { keepReferenceTempo: true, userText: split.style, gender }),
+        prompt: buildMurekaRemixPrompt(effectiveStyle, vocalLanguage, gender),
       }
     : {
         model,

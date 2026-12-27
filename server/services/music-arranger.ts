@@ -3,12 +3,13 @@ import { ENV } from "../_core/env";
 const GOOGLE_API = "https://generativelanguage.googleapis.com/v1beta";
 export const GEMINI_MUSIC_ARRANGER_MODELS = ["gemini-3-flash-preview", "gemini-3.5-flash-lite"] as const;
 export const GEMINI_MUSIC_ARRANGER_MODEL = GEMINI_MUSIC_ARRANGER_MODELS[0];
-const ARRANGER_TIMEOUT_MS = 28_000;
+const ARRANGER_TIMEOUT_MS = 12_000;
 const ARRANGER_MAX_REFERENCE_BYTES = 10 * 1024 * 1024;
 const ARRANGER_PROMPT_MAX_CHARS = 480;
 const ARRANGER_LYRICS_MAX_CHARS = 5000;
 
 const ARABIC_CHAR_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/g;
+const BENGALI_CHAR_RE = /[\u0980-\u09FF]/g;
 const LATIN_CHAR_RE = /[A-Za-z\u00C0-\u024F]/g;
 const SECTION_TAG_LINE_RE = /^\s*\[(?:intro|verse|chorus|pre-chorus|post-chorus|bridge|outro|interlude|hook|refrain|couplet|pont)[^\]]*\]\s*$/i;
 const RECITATION_TRIGGER_RE = /\b(?:clear\s+arabic\s+pronunciation|clear\s+pronunciation|pronunciation|tight\s+rhythmic\s+phrasing|lock\s+every\s+syllable|syllable[- ]by[- ]syllable|syllables?|spoken[- ]word|recitation|recited|declaimed)\b/gi;
@@ -42,7 +43,7 @@ export type ArrangeSongInput = {
     fileName?: string;
   };
   userGender?: "female" | "male";
-  preferredLanguage?: "ar" | "fr";
+  preferredLanguage?: "ar" | "fr" | "en" | "bn";
 };
 
 type GeminiTextResponse = {
@@ -73,6 +74,21 @@ function countArabicChars(text: string): number {
 
 function countLatinChars(text: string): number {
   return (text.match(LATIN_CHAR_RE) ?? []).length;
+}
+
+function countBengaliChars(text: string): number {
+  return (text.match(BENGALI_CHAR_RE) ?? []).length;
+}
+
+function isMainlyBengali(text: string): boolean {
+  const withoutTags = text
+    .split(/\r?\n/)
+    .filter((line) => !SECTION_TAG_LINE_RE.test(line))
+    .join("\n");
+  const bengali = countBengaliChars(withoutTags);
+  if (bengali < 8) return false;
+  const latin = countLatinChars(withoutTags);
+  return bengali >= 0.45 * (bengali + latin);
 }
 
 function isMainlyArabic(text: string): boolean {
@@ -117,8 +133,9 @@ export function validateGeminiArrangement(
   parsed: RawGeminiArrangement,
 ): ArrangedSongResult | null {
   const inputIsArabic = isMainlyArabic(rawLyrics);
+  const inputIsBengali = isMainlyBengali(rawLyrics);
   const rawArranged = typeof parsed.arrangedLyrics === "string" ? parsed.arrangedLyrics : "";
-  const cleanedArranged = inputIsArabic
+  const cleanedArranged = inputIsArabic || inputIsBengali
     ? rawArranged
         .replace(/\r\n/g, "\n")
         .split("\n")
@@ -126,7 +143,7 @@ export function validateGeminiArrangement(
           const t = line.trim();
           if (SECTION_TAG_LINE_RE.test(t)) return true;
           // Drop Latin-only parenthetical stage directions like "(Rhythmic percussion and oud melody)"
-          if (/^\([^)]*[A-Za-z][^)]*\)$/.test(t) && countArabicChars(t) === 0) return false;
+          if (/^\([^)]*[A-Za-z][^)]*\)$/.test(t) && countArabicChars(t) === 0 && countBengaliChars(t) === 0) return false;
           return true;
         })
         .join("\n")
@@ -154,9 +171,16 @@ export function validateGeminiArrangement(
       return null;
     }
   }
+  if (inputIsBengali) {
+    const outBengali = countBengaliChars(outputNonTags);
+    const outLatin = countLatinChars(outputNonTags);
+    if (outBengali < 12 || outBengali / Math.max(1, outBengali + outLatin) < 0.85) {
+      return null;
+    }
+  }
 
   const rawPrompt = typeof parsed.murekaStylePrompt === "string" ? parsed.murekaStylePrompt : "";
-  const murekaStylePrompt = sanitizeMurekaStylePrompt(rawPrompt, inputIsArabic);
+  const murekaStylePrompt = sanitizeMurekaStylePrompt(rawPrompt, inputIsArabic || inputIsBengali);
   if (!murekaStylePrompt) return null;
 
   const detectedLanguage = typeof parsed.detectedLanguage === "string" && parsed.detectedLanguage.trim()
@@ -206,15 +230,19 @@ function buildArrangerInstruction(input: ArrangeSongInput): string {
       : "No reference audio is attached. Design a musical structure and upbeat, memorable melodic groove that fits the user's lyrics and style.",
     "",
     "STRICT RULES (NEVER VIOLATE):",
-    "1. MUREKA-COMPATIBLE LANGUAGE LOCK (MODERN STANDARD ARABIC FOR ARABIC): Detect the language of the user's lyrics. If the lyrics are in Arabic (including regional/colloquial dialects such as Chadian or Sudanese Arabic) or Arabic server voice is selected, adapt EVERY sung line into clean, natural, singable Modern Standard Arabic (العربية الفصحى المبسطة — clear international Arabic) that Mureka pronounces and sings smoothly without stretching or garbling, converting heavy dialectal spellings into fluent international Arabic while preserving the exact meaning, emotion, dedication, and every proper name untouched. For French or any other language, keep EVERY sung word 100% in fluent, natural lyrics of that exact language. NEVER mix languages and NEVER alter proper names.",
+    "1. LANGUAGE LOCK: Detect the language of the user's lyrics (Arabic, French, English, Bengali, or the selected server voice). Keep EVERY sung word 100% in the user's original language and wording. Do NOT translate, do NOT rewrite Arabic dialect into another register, and do NOT mix languages. NEVER alter proper names. Only split long lines, restore verses/chorus, and keep the lyrics easy to sing clearly.",
     "2. REORGANIZE TO FIT THE MELODY: Transform the user's raw text into a clean, singable song structure using standard English section markers ONLY on their own lines: [Intro], [Verse 1], [Chorus], [Verse 2], [Chorus], [Bridge], [Outro]. NEVER put parenthetical instrumental cues or stage directions like (Oud melody) inside arrangedLyrics. Break overly long prose-like lines into balanced, rhythmic, singable lines whose cadence and breath pauses match the reference melody's tempo and groove. Make the [Chorus] catchy, melodic, and repeated cleanly.",
     "3. REMOVE META-NOTES FROM LYRICS: Strip any non-lyric instructions (e.g. text after ***, Suno style notes, 'Instruction homme...') out of arrangedLyrics and reflect their musical/vocal intent in murekaStylePrompt instead.",
     "4. MUREKA STYLE PROMPT (murekaStylePrompt): Write concise, positive English music tags (max 420 chars) for Mureka:",
     input.preferredLanguage === "ar"
-      ? "   - SERVER VOICE LOCK: MODERN STANDARD ARABIC. Specify ONLY native Modern Standard Arabic singing ('Modern Standard Arabic pop song, expressive melodic Arabic singing, native Arabic singer, sung exclusively in fluent Modern Standard Arabic'). NEVER mention any other language and keep every lyric line in clean international Arabic (العربية الفصحى المبسطة)."
+      ? "   - SERVER VOICE LOCK: ARABIC. Specify ONLY native Arabic singing ('Arabic pop song, expressive melodic Arabic singing, native Arabic singer, sung exclusively in Arabic'). NEVER mention any other language. Keep every lyric line in the user's original Arabic wording."
       : input.preferredLanguage === "fr"
         ? "   - SERVER VOICE LOCK: FRENCH. Specify ONLY native French singing ('French pop song, expressive melodic French singing, native French singer, sung exclusively in fluent French'). NEVER mention any other language and keep every lyric line in natural French."
-        : "   - Specify ONLY the user's exact vocal language (e.g. 'Modern Standard Arabic pop song, expressive melodic Arabic singing, native Arabic singer, sung exclusively in fluent Modern Standard Arabic' or 'French pop song, native French singer, sung exclusively in fluent French'). NEVER mention any other language even negatively.",
+        : input.preferredLanguage === "en"
+          ? "   - SERVER VOICE LOCK: ENGLISH. Specify ONLY native English singing ('English pop song, expressive melodic English singing, native English singer, sung exclusively in fluent English'). NEVER mention any other language and keep every lyric line in natural English."
+          : input.preferredLanguage === "bn"
+            ? "   - SERVER VOICE LOCK: BENGALI. Specify ONLY native Bengali singing ('Bengali pop song, expressive melodic Bengali singing, native Bengali singer, sung exclusively in fluent Bengali'). NEVER mention any other language and keep every lyric line in natural Bengali."
+            : "   - Specify ONLY the user's exact vocal language (Arabic, French, English or Bengali). NEVER mention any other language even negatively.",
     "   - Emphasize MELODIC SINGING AT NATURAL FLUID SPEED (e.g. 'soaring sung melody, expressive pitch variation, catchy melodic chorus, warm energetic lead vocal, natural fluid singing speed without slowing down or dragging'). NEVER use words that cause recitation or spoken-word delivery (NEVER write 'pronunciation', 'syllable', 'tight rhythmic phrasing', 'spoken', or 'recite').",
     "   - Describe the musical genre, natural lively tempo/groove (avoid slow dragging ballad tempo unless explicitly requested), instruments, and mood matching the reference audio (if attached) or the user's style.",
     `   - ${genderNote}`,
@@ -271,7 +299,10 @@ export async function analyzeAndArrangeSongForMureka(input: ArrangeSongInput): P
 
   try {
     let body: GeminiTextResponse | null = null;
+    const deadline = Date.now() + ARRANGER_TIMEOUT_MS;
     for (const model of GEMINI_MUSIC_ARRANGER_MODELS) {
+      const remaining = deadline - Date.now();
+      if (remaining < 1_500) break;
       const response = await fetch(`${GOOGLE_API}/models/${model}:generateContent`, {
         method: "POST",
         headers: {
@@ -285,7 +316,7 @@ export async function analyzeAndArrangeSongForMureka(input: ArrangeSongInput): P
             temperature: 0.35,
           },
         }),
-        signal: AbortSignal.timeout(ARRANGER_TIMEOUT_MS),
+        signal: AbortSignal.timeout(remaining),
       });
       if (response.ok) {
         body = (await response.json()) as GeminiTextResponse;

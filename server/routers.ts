@@ -942,7 +942,7 @@ export const appRouter = router({
       prompt: z.string().trim().max(3_000).default(""),
       lyrics: z.string().trim().max(5_000).optional(),
       instrumental: z.boolean().optional(),
-      voiceLanguage: z.enum(["auto", "ar", "fr"]).optional(),
+      voiceLanguage: z.enum(["auto", "ar", "fr", "en", "bn"]).optional(),
       voiceGender: z.enum(["auto", "male", "female"]).optional(),
       referenceAudio: videoMusicInputSchema.optional(),
       /** « Ma voix + mélodie » : voix réelle de l’utilisateur (enregistrée au micro ou importée). */

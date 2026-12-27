@@ -122,9 +122,11 @@ describe("APK Android : import et écoute audio natifs + configuration EAS", () 
     expect(eas.build.preview.env?.EXPO_PUBLIC_API_BASE_URL).toBe("https://kamfocus.com");
   });
 
-  it("demande l'arabe standard moderne (العربية الفصحى المبسطة) pour une compatibilité optimale avec Mureka", () => {
+  it("conserve les paroles arabes d’origine et verrouille la langue pour Mureka", () => {
     const src = readFileSync("server/services/music-arranger.ts", "utf8");
-    expect(src).toContain("Modern Standard Arabic");
-    expect(src).toContain("العربية الفصحى المبسطة");
+    expect(src).toContain("Keep EVERY sung word 100% in the user's original language");
+    expect(src).toContain("SERVER VOICE LOCK: ARABIC");
+    expect(src).toContain("SERVER VOICE LOCK: BENGALI");
+    expect(src).toContain("SERVER VOICE LOCK: ENGLISH");
   });
 });
