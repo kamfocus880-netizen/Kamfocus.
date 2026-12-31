@@ -7,3 +7,5 @@ What changed relative to the previous hosted build is in [CHANGELOG.md](CHANGELO
 ## Images
 
 On GitHub, the PNG/JPG files live as base64 text in `binary-assets/`. Run `pnpm assets:restore` (or `node scripts/restore-binary-assets.mjs`) after cloning. The Dockerfile and EAS builds do it automatically.
+
+<!-- Ilaaf: petite amélioration demandée par Abdoulaye Habib. -->
